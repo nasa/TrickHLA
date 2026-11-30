@@ -167,7 +167,7 @@ void ItemQueue::push( // RETURN: -- None.
  * @brief Prints the 'head' pointers for all elements in the queue.
  * @param name Name of the caller.
  * */
-void ItemQueue::dump_linked_list(
+void ItemQueue::print_linked_list(
    string const &name )
 {
    // When auto_unlock_mutex goes out of scope it automatically unlocks the

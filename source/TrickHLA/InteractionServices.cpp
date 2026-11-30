@@ -726,7 +726,7 @@ void InteractionServices::convert_data_before_checkpoint()
       }
 
       if ( DebugHandler::show( DEBUG_LEVEL_11_TRACE, DEBUG_SOURCE_INTER_SERVICES ) ) {
-         interactions_queue.dump_linked_list( "InteractionServices::convert_data_before_checkpoint()" );
+         interactions_queue.print_linked_list( "InteractionServices::convert_data_before_checkpoint()" );
       }
 
       size_t           i;
