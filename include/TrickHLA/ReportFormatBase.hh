@@ -53,7 +53,7 @@ enum class THLAReportFormatEnum : uint16_t {
    REPORT_FORMAT_CSV   = 0x0001, ///< Comma separated value format.
    REPORT_FORMAT_MD    = 0x0002, ///< Markdown format.
    REPORT_FORMAT_LATEX = 0x0004, ///< LaTeX format.
-   REPORT_FORMAT_ALL   = 0xFFFF  ///< Gereat rports in all formats.
+   REPORT_FORMAT_ALL   = 0xFFFF  ///< Generate reports in all formats.
 };
 
 /*! @brief Convert a THLAReportFormatEnum value into a string representation.
@@ -68,7 +68,7 @@ enum class THLAReportDetailEnum : uint8_t {
    REPORT_DETAIL_MINIMAL = 1, ///< Minimal reporting detail, basically names and counts.
    REPORT_DETAIL_NOMINAL = 2, ///< Typical reporting detail, includes more details associated with Objects, Interaction, etc.
    REPORT_DETAIL_VERBOSE = 3, ///< Verbose reporting detail, includes all available reporting data.
-   REPORT_DETAIL_LAST    = 3  ///< Marker for the last eumeration value.
+   REPORT_DETAIL_LAST    = 3  ///< Marker for the last enumeration value.
 };
 
 /*
