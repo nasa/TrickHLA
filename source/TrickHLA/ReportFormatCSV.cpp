@@ -238,7 +238,6 @@ void ReportFormatCSV::generate_report()
 
          for ( int i = 0; i < object_service->obj_count; ++i ) {
             for ( int j = 0; j < object_service->objects[i].get_attribute_count(); ++j ) {
-               objects_file << object_service->objects[i].get_FOM_name() << "." << object_service->objects[i].get_name() << "." << object_service->objects[i].get_attributes()[j].get_FOM_name() << ",";
                objects_file << object_service->objects[i].get_FOM_name() << ",";
                objects_file << object_service->objects[i].get_name() << ",";
                objects_file << object_service->objects[i].get_attributes()[j].get_FOM_name() << ",";
