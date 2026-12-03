@@ -16,6 +16,7 @@ NASA, Johnson Space Center\n
 
 @tldh
 @trick_link_dependency{ReportFormatCSV.cpp}
+@trick_link_dependency{Attribute.cpp}
 @trick_link_dependency{DebugHandler.cpp}
 @trick_link_dependency{Federate.cpp}
 @trick_link_dependency{Interaction.cpp}
