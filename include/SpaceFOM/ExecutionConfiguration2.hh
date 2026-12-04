@@ -61,7 +61,7 @@ class ExecutionConfiguration2 : public SpaceFOM::ExecutionConfiguration
 
   public:
    // The members below are part of the FOM data ExCO exchange.
-   int64_t hla_base_time_multiplier; /**< @trick_units{--} Base time multiplier, extended ExCO attribute. */
+   int64_t logical_time_multiplier; /**< @trick_units{--} HLA logical time multiplier, extended ExCO attribute. */
 
   public:
    // Public constructors and destructors.

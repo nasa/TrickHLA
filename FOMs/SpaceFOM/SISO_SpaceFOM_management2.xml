@@ -7,7 +7,7 @@
         <modificationDate>2023-07-14</modificationDate>
         <securityClassification>unclassified</securityClassification>
         <purpose>Defines the augmented set of Execution Configuration Object (ExCO) parameters.</purpose>
-        <applicationDomain></applicationDomain>
+        <applicationDomain/>
         <description>Contains the augmented set of Execution Configuration Object (ExCO) parameters.</description>
         <useLimitation></useLimitation>
         <poc>
@@ -46,7 +46,7 @@ Orlando, FL 32878-1238, USA
                     <sharing>Neither</sharing>
                     <semantics>This is the augmented federation Execution Configuration Object (ExCO).  This object defines the augmented set of attributes necessary to coordinate federation and federate execution time lines and execution mode transitions in a SISO Space Reference FOM compliant federation execution.</semantics>
                     <attribute>
-                        <name>hla_base_time_multiplier</name>
+                        <name>logical_time_multiplier</name>
                         <dataType>BaseTimeMultiplier</dataType>
                         <updateType>Static</updateType>
                         <updateCondition>At initialization</updateCondition>
@@ -54,7 +54,7 @@ Orlando, FL 32878-1238, USA
                         <sharing>PublishSubscribe</sharing>
                         <transportation>HLAreliable</transportation>
                         <order>Receive</order>
-                        <semantics>The HLA base time multiplier for the HLA 64-bit integer time used for the Lookahead and Timestamp values.</semantics>
+                        <semantics>The HLA logical time multiplier for the HLA 64-bit integer time used for the Lookahead and Timestamp values.</semantics>
                     </attribute>
                 </objectClass>
             </objectClass>

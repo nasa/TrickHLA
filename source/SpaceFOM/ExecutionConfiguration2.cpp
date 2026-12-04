@@ -93,7 +93,7 @@ extern ATTRIBUTES attrSpaceFOM__ExecutionConfiguration2[]; // NOLINT(bugprone-re
  */
 ExecutionConfiguration2::ExecutionConfiguration2()
    : SpaceFOM::ExecutionConfiguration(),
-     hla_base_time_multiplier( Int64BaseTime::get_base_time_multiplier() )
+     logical_time_multiplier( Int64BaseTime::get_base_time_multiplier() )
 {
    return;
 }
@@ -104,7 +104,7 @@ ExecutionConfiguration2::ExecutionConfiguration2()
 ExecutionConfiguration2::ExecutionConfiguration2(
    string const &s_define_name )
    : SpaceFOM::ExecutionConfiguration( s_define_name ),
-     hla_base_time_multiplier( Int64BaseTime::get_base_time_multiplier() )
+     logical_time_multiplier( Int64BaseTime::get_base_time_multiplier() )
 {
    return;
 }
@@ -194,8 +194,8 @@ void ExecutionConfiguration2::configure_attributes()
    this->attributes[6].config       = CONFIG_INITIALIZE_AND_INTERMITTENT;
    this->attributes[6].rti_encoding = ENCODING_BIG_ENDIAN;
 
-   this->attributes[7].FOM_name     = "hla_base_time_multiplier";
-   this->attributes[7].trick_name   = S_define_name + string( ".hla_base_time_multiplier" );
+   this->attributes[7].FOM_name     = "logical_time_multiplier";
+   this->attributes[7].trick_name   = S_define_name + string( ".logical_time_multiplier" );
    this->attributes[7].config       = CONFIG_INITIALIZE_AND_INTERMITTENT;
    this->attributes[7].rti_encoding = ENCODING_LITTLE_ENDIAN;
 }
@@ -205,8 +205,8 @@ void ExecutionConfiguration2::configure_attributes()
 */
 void ExecutionConfiguration2::pack()
 {
-   // Set the ExCO base units by converting what the time base enum is set to.
-   this->hla_base_time_multiplier = Int64BaseTime::get_base_time_multiplier();
+   // Set the ExCO base units by converting what the time base is set to.
+   this->logical_time_multiplier = Int64BaseTime::get_base_time_multiplier();
 
    // Call the parent implementation.
    ExecutionConfiguration::pack();
@@ -215,7 +215,7 @@ void ExecutionConfiguration2::pack()
       ostringstream msg;
       msg << "\n"
           << "-- Extended ExCO Attributes --\n"
-          << "   hla_base_time_multiplier: " << hla_base_time_multiplier
+          << "   logical_time_multiplier: " << logical_time_multiplier
           << " " << Int64BaseTime::get_base_unit() << "\n"
           << "=============================================================\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
@@ -237,7 +237,7 @@ void ExecutionConfiguration2::unpack()
       ostringstream msg;
       msg << "\n"
           << "-- Extended ExCO Attributes --\n"
-          << "   hla_base_time_multiplier: " << hla_base_time_multiplier
+          << "   logical_time_multiplier: " << logical_time_multiplier
           << " " << Int64BaseTime::get_base_unit() << "\n"
           << "=============================================================\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
@@ -248,7 +248,7 @@ void ExecutionConfiguration2::unpack()
  *  @return Base time multiplier. */
 int64_t ExecutionConfiguration2::get_exco_base_time_multiplier() const
 {
-   return hla_base_time_multiplier;
+   return logical_time_multiplier;
 }
 
 void ExecutionConfiguration2::print_execution_configuration() const
@@ -270,7 +270,7 @@ void ExecutionConfiguration2::print_execution_configuration() const
           << "      next_execution_mode: " << SpaceFOM::execution_mode_enum_to_string( SpaceFOM::execution_mode_int16_to_enum( next_execution_mode ) ) << "\n"
           << "   least_common_time_step: " << least_common_time_step << " " << Int64BaseTime::get_base_unit() << "\n"
           << "-- Extended ExCO Attributes --\n"
-          << " hla_base_time_multiplier: " << hla_base_time_multiplier << " " << Int64BaseTime::get_base_unit() << "\n"
+          << "  logical_time_multiplier: " << logical_time_multiplier << " " << Int64BaseTime::get_base_unit() << "\n"
           << "=============================================================\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
