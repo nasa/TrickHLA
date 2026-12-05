@@ -41,7 +41,7 @@ NASA, Johnson Space Center\n
 // System include files.
 #include <fstream>
 #include <iostream>
-#include <set>
+#include <set> // NOLINT(misc-include-cleaner)
 #include <sstream>
 #include <stdexcept>
 #include <string>
