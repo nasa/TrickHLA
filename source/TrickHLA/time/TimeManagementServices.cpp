@@ -417,12 +417,12 @@ void TimeManagementServices::refresh_HLA_time_constants()
 
 void TimeManagementServices::scale_trick_tics_to_HLA_base_time_multiplier()
 {
-   int64_t const time_res  = Int64BaseTime::get_base_time_multiplier();
-   int64_t       tic_value = exec_get_time_tic_value();
+   int64_t tic_value = exec_get_time_tic_value();
 
    // Scale up the Trick time Tic value to support the HLA base time units.
-   // Trick Time Tics is limited to a value of 2^31.
-   while ( ( tic_value < time_res ) && ( tic_value < std::numeric_limits< int >::max() ) ) {
+   // Trick Time Tics is limited to a value of (2^31 - 1) = 2,147,483,647.
+   while ( ( tic_value < Int64BaseTime::get_base_time_multiplier() )
+           && ( tic_value < std::numeric_limits< int >::max() ) ) {
       tic_value *= 10;
    }
 
@@ -441,10 +441,11 @@ void TimeManagementServices::scale_trick_tics_to_HLA_base_time_multiplier()
    } else {
       ostringstream errmsg;
       errmsg << "Trick cannot represent the required time Tic value "
-             << setprecision( 18 ) << time_res
+             << setprecision( 18 ) << tic_value
              << " in order to support the HLA base unit of '"
              << Int64BaseTime::get_base_unit()
-             << "'.\n";
+             << "' for the HLA base time multiplier of "
+             << Int64BaseTime::get_base_time_multiplier() << ".\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 }
