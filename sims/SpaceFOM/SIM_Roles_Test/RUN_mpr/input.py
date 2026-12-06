@@ -1,7 +1,7 @@
 ##############################################################################
 # PURPOSE:
 #    (This is a Python input file for configuring the Space Reference FOM
-#     example Root Reference Frame Publisher (RRFP) federate run.)
+#     example Root Reference Frame Publisher (RRFP) Federate run.)
 #
 # REFERENCE:
 #    (Trick 17 documentation.)
@@ -32,7 +32,7 @@ else:
 if trickhla_home not in sys.path:
    sys.path.append(trickhla_home)
 
-# Load the SpaceFOM specific federate configuration object.
+# Load the SpaceFOM specific Federate configuration object.
 from TrickHLA_data.SpaceFOM.SpaceFOMFederateConfig import *
 
 # Load the SpaceFOM specific reference frame configuration object.
@@ -176,7 +176,7 @@ federation_name = "SpaceFOM_Roles_Test"
 # Set the default Root Reference Frame name.
 root_frame_name = "RootFrame"
 
-# Set the default additional required federate name.
+# Set the default additional required fed_config name.
 req_federate = None
 
 parse_command_line()
@@ -206,7 +206,7 @@ roles_sim_config.start_in_freeze()
 # Set up the HLA interfaces.
 # =========================================================================
 # Instantiate the Python SpaceFOM configuration object.
-federate = SpaceFOMFederateConfig(
+fed_config = SpaceFOMFederateConfig(
    thla_federate=THLA.federate,
    thla_control=THLA.execution_control,
    thla_config=THLA.ExCO,
@@ -218,63 +218,62 @@ federate = SpaceFOMFederateConfig(
 # Set the name of the ExCO S_define instance.
 # We do not need to do this since we're using the ExCO default_data job
 # to configure the ExCO. This is only needed for input file configuration.
-# federate.set_config_S_define_name( 'THLA_INIT.ExCO' )
+# fed_config.set_config_S_define_name( 'THLA_INIT.ExCO' )
 
 # Set the debug output level.
 if verbose == True:
-   federate.set_debug_level(trick.TrickHLA.DEBUG_LEVEL_4_TRACE)
+   fed_config.set_debug_level(trick.TrickHLA.DEBUG_LEVEL_4_TRACE)
 else:
-   federate.set_debug_level(trick.TrickHLA.DEBUG_LEVEL_0_TRACE)
+   fed_config.set_debug_level(trick.TrickHLA.DEBUG_LEVEL_0_TRACE)
 
 # --------------------------------------------------------------------------
-# Configure this federate SpaceFOM roles for this federate.
+# Configure this Federate SpaceFOM roles for this Federate.
 # --------------------------------------------------------------------------
-federate.set_master_role(True)  # This is the Master federate.
-federate.set_pacing_role(True)  # This is the Pacing federate.
-federate.set_RRFP_role(True)  # This is the Root Reference Frame Publisher.
+fed_config.set_master_role(True)  # This is the Master Federate.
+fed_config.set_pacing_role(True)  # This is the Pacing Federate.
+fed_config.set_RRFP_role(True)  # This is the Root Reference Frame Publisher.
 
 # --------------------------------------------------------------------------
 # Add in known required federates.
 # --------------------------------------------------------------------------
-# This is the RRFP federate.
+# This is the RRFP Federate.
 # It doesn't really need to know about any other federates.
-federate.add_known_federate(True, str(federate.federate.name))
+fed_config.add_known_federate(True, str(fed_config.federate.name))
 
 if req_federate == None:
-   # Default Other federate that is required.
-   federate.add_known_federate(True, "Other")
+   # Default Other Federate that is required.
+   fed_config.add_known_federate(True, "Other")
 else:
-   federate.add_known_federate(True, str(req_federate))
+   fed_config.add_known_federate(True, str(req_federate))
 
 # --------------------------------------------------------------------------
 # Configure the CRC.
 # --------------------------------------------------------------------------
 # Pitch specific local settings designator:
-# THLA.federate.rti_address = 'localhost:8989'
 THLA.federate.local_settings = "crcHost = localhost:8989"
 
 # --------------------------------------------------------------------------
-# Set up federate time related parameters.
+# Set up Federate time related parameters.
 # --------------------------------------------------------------------------
 # Compute TT for 04 Jan 2019 12:00 PM. = 18487.75(days) + 37.0(s) + 32.184(s)
-federate.set_scenario_timeline_epoch(
+fed_config.set_scenario_timeline_epoch(
    float((18487.75 * 24.0 * 60.0 * 60.0) + 37.0 + 32.184)
 )
 
 # Specify the HLA base time unit (default: trick.HLA_BASE_TIME_MICROSECONDS)
 # and scale the Trick time tics value.
-federate.set_HLA_base_time_unit_and_scale_trick_tics(trick.HLA_BASE_TIME_MICROSECONDS)
+fed_config.set_HLA_base_time_unit_and_scale_trick_tics(trick.HLA_BASE_TIME_MICROSECONDS)
 
-# Must specify a federate HLA lookahead value in seconds.
-federate.set_lookahead_time(0.250)
+# Must specify a Federate HLA lookahead value in seconds.
+fed_config.set_lookahead_time(0.250)
 
 # Must specify the Least Common Time Step for all federates in the
 # federation execution.
-federate.set_least_common_time_step(0.250)
+fed_config.set_least_common_time_step(0.250)
 
 # Setup Time Management parameters.
-federate.set_time_regulating(True)
-federate.set_time_constrained(True)
+fed_config.set_time_regulating(True)
+fed_config.set_time_constrained(True)
 
 # --------------------------------------------------------------------------
 # Set up CTE time line.
@@ -286,7 +285,7 @@ if use_cte:
    THLA.execution_control.cte_timeline = trick.sim_services.alloc_type(
       1, "TrickHLA::TimeOfDayCTETimeline"
    )
-   federate.set_time_padding(1.0)
+   fed_config.set_time_padding(1.0)
 
 # ---------------------------------------------------------------------------
 # Set up for Root Reference Frame data.
@@ -333,7 +332,7 @@ ref_frame_tree.leaf_frame_data.state.time = 0.0
 # If it is NOT the RRFP, it will subscribe to the frame.
 # ---------------------------------------------------------------------------
 root_frame = SpaceFOMRefFrameObject(
-   create_frame_object=federate.is_RRFP,
+   create_frame_object=fed_config.is_RRFP,
    frame_instance_name=root_frame_name,
    frame_S_define_instance=root_ref_frame.frame_packing,
    frame_S_define_instance_name="root_ref_frame.frame_packing",
@@ -343,9 +342,9 @@ root_frame = SpaceFOMRefFrameObject(
 # Set the debug flag for the root reference frame.
 root_ref_frame.frame_packing.debug = verbose
 
-# Set the root frame for the federate.
+# Set the root frame for the Federate.
 # This also adds it to the list of managed objects.
-federate.set_root_frame(root_frame)
+fed_config.set_root_frame(root_frame)
 
 # Set the lag compensation parameters.
 # NOTE: The ROOT REFERENCE FRAME never needs to be compensated!
@@ -370,7 +369,7 @@ frame_A = SpaceFOMRefFrameObject(
 leaf_ref_frame.frame_packing.debug = verbose
 
 # Add this reference frame to the list of managed object.
-federate.add_fed_object(frame_A)
+fed_config.add_fed_object(frame_A)
 
 # Set the lag compensation parameters.
 # The reality is that the ROOT REFERENCE FRAME never needs to be compensated!
@@ -382,20 +381,20 @@ leaf_ref_frame.lag_compensation.set_integ_dt(0.025)
 frame_A.set_lag_comp_type(trick.TrickHLA.LAG_COMPENSATION_RECEIVE_SIDE)
 
 # ---------------------------------------------------------------------------
-# Add the HLA SimObjects associated with this federate.
+# Add the HLA SimObjects associated with this Federate.
 # This is really only useful for turning on and off HLA objects.
 # This doesn't really apply to these example simulations which are only HLA.
 # ---------------------------------------------------------------------------
-federate.add_sim_object(THLA)
-federate.add_sim_object(THLA_INIT)
-federate.add_sim_object(root_ref_frame)
-federate.add_sim_object(leaf_ref_frame)
+fed_config.add_sim_object(THLA)
+fed_config.add_sim_object(THLA_INIT)
+fed_config.add_sim_object(root_ref_frame)
+fed_config.add_sim_object(leaf_ref_frame)
 
 # ---------------------------------------------------------------------------
-# Make sure that the Python federate configuration object is initialized.
+# Make sure that the Python Federate configuration object is initialized.
 # ---------------------------------------------------------------------------
-# federate.disable()
-federate.initialize()
+# fed_config.disable()
+fed_config.initialize()
 
 # ---------------------------------------------------------------------------
 # Set up simulation termination time.

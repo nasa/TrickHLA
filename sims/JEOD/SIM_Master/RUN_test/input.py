@@ -1,7 +1,7 @@
 ##############################################################################
 # PURPOSE:
 #    (This is a Python input file for configuring the Space Reference FOM
-#     example Master federate run.)
+#     example Master Federate run.)
 #
 # REFERENCE:
 #    (Trick documentation.)
@@ -33,7 +33,7 @@ else:
 if trickhla_home not in sys.path:
    sys.path.append(trickhla_home)
 
-# Load the SpaceFOM specific federate configuration object.
+# Load the SpaceFOM specific Federate configuration object.
 from TrickHLA_data.SpaceFOM.SpaceFOMFederateConfig import *
 
 # Load the SpaceFOM specific reference frame configuration object.
@@ -175,7 +175,7 @@ dynamics.dyn_manager.deriv_ephem_update = True
 # Set up the HLA interfaces.
 # =========================================================================
 # Instantiate the Python SpaceFOM configuration object.
-federate = SpaceFOMFederateConfig(
+fed_config = SpaceFOMFederateConfig(
    thla_federate=THLA.federate,
    thla_control=THLA.execution_control,
    thla_config=THLA.ExCO,
@@ -187,66 +187,64 @@ federate = SpaceFOMFederateConfig(
 # Set the name of the ExCO S_define instance.
 # We do not need to do this since we're using the ExCO default_data job
 # to configure the ExCO. This is only needed for input file configuration.
-# federate.set_config_S_define_name( 'THLA_INIT.ExCO' )
+# fed_config.set_config_S_define_name( 'THLA_INIT.ExCO' )
 
 # Set the debug output level.
 if verbose == True:
-   # federate.set_debug_level( trick.TrickHLA.DEBUG_LEVEL_4_TRACE )
-   federate.set_debug_level(trick.TrickHLA.DEBUG_LEVEL_6_TRACE)
-   federate.set_debug_source(trick.TrickHLA.DEBUG_SOURCE_ALL_MODULES)
-   # federate.set_debug_source( trick.TrickHLA.DEBUG_SOURCE_OBJECT + trick.TrickHLA.DEBUG_SOURCE_ATTRIBUTE )
+   # fed_config.set_debug_level( trick.TrickHLA.DEBUG_LEVEL_4_TRACE )
+   fed_config.set_debug_level(trick.TrickHLA.DEBUG_LEVEL_6_TRACE)
+   fed_config.set_debug_source(trick.TrickHLA.DEBUG_SOURCE_ALL_MODULES)
+   # fed_config.set_debug_source( trick.TrickHLA.DEBUG_SOURCE_OBJECT + trick.TrickHLA.DEBUG_SOURCE_ATTRIBUTE )
 else:
-   # federate.set_debug_level( trick.TrickHLA.DEBUG_LEVEL_0_TRACE )
-   federate.set_debug_level(trick.TrickHLA.DEBUG_LEVEL_1_TRACE)
+   # fed_config.set_debug_level( trick.TrickHLA.DEBUG_LEVEL_0_TRACE )
+   fed_config.set_debug_level(trick.TrickHLA.DEBUG_LEVEL_1_TRACE)
 
 # --------------------------------------------------------------------------
-# Configure this federate SpaceFOM roles for this federate.
+# Configure this Federate SpaceFOM roles for this Federate.
 # --------------------------------------------------------------------------
-federate.set_master_role(True)  # This is the Master federate.
-federate.set_pacing_role(True)  # This is also the Pacing federate.
-federate.set_RRFP_role(False)  # This is NOT the Root Reference Frame Publisher.
+fed_config.set_master_role(True)  # This is the Master Federate.
+fed_config.set_pacing_role(True)  # This is also the Pacing Federate.
+fed_config.set_RRFP_role(False)  # This is NOT the Root Reference Frame Publisher.
 
 # --------------------------------------------------------------------------
 # Add in known required federates.
 # --------------------------------------------------------------------------
-federate.add_known_federate(True, str(federate.federate.name))
-federate.add_known_federate(True, "JEODRefFrames")
+fed_config.add_known_federate(True, str(fed_config.federate.name))
+fed_config.add_known_federate(True, "JEODRefFrames")
 
 # --------------------------------------------------------------------------
 # Configure the CRC.
 # --------------------------------------------------------------------------
 # Pitch specific local settings designator:
 THLA.federate.local_settings = "crcHost = localhost:8989"
-# MAK specific local settings designator, which is anything from the rid.mtl file:
-# THLA.federate.local_settings = '(setqb RTI_tcpForwarderAddr \'192.168.15.3\') (setqb RTI_distributedForwarderPort 5000)'
 
 # --------------------------------------------------------------------------
-# Set up federate related time related parameters.
+# Set up Federate related time related parameters.
 # --------------------------------------------------------------------------
 # Pull the scenario timeline epoch from JEOD.
-federate.set_scenario_timeline_epoch(jeod_time.time_tt.trunc_julian_time * 86400.0)
+fed_config.set_scenario_timeline_epoch(jeod_time.time_tt.trunc_julian_time * 86400.0)
 
-# Must specify a federate HLA lookahead value in seconds.
-federate.set_lookahead_time(0.250)
+# Must specify a Federate HLA lookahead value in seconds.
+fed_config.set_lookahead_time(0.250)
 
 # Must specify the Least Common Time Step for all federates in the
 # federation execution.
-federate.set_least_common_time_step(0.250)
+fed_config.set_least_common_time_step(0.250)
 
 # Must specify a Trick software frame that meets the time constraints
 # for the Least Common Time Step (LCTS) value set in the ExCO by the
-# Master federate. (LCTS >= RT) && (LCTS % RT = 0)
+# Master Federate. (LCTS >= RT) && (LCTS % RT = 0)
 trick.exec_set_software_frame(0.250)
 trick.exec_set_freeze_frame(0.250)
 
 # NOTE: Need more than enough time padding for the MTR message
 # to propagate to all federates in time for the coordinated CTE
 # go to run message to have a valid pending CTE start time.
-federate.set_time_padding(1.0)
+fed_config.set_time_padding(1.0)
 
 # Setup Time Management parameters.
-federate.set_time_regulating(True)
-federate.set_time_constrained(True)
+fed_config.set_time_regulating(True)
+fed_config.set_time_constrained(True)
 
 # --------------------------------------------------------------------------
 # Set up CTE time line.
@@ -272,27 +270,27 @@ moon_centered_fixed.frame_packing.debug = verbose
 mars_centered_fixed.frame_packing.debug = verbose
 
 # ---------------------------------------------------------------------------
-# Add the HLA SimObjects associated with this federate.
+# Add the HLA SimObjects associated with this Federate.
 # This is really only useful for turning on and off HLA objects.
 # ---------------------------------------------------------------------------
-federate.add_sim_object(THLA)
-federate.add_sim_object(THLA_INIT)
-federate.add_sim_object(ref_frame_tree)
-federate.add_sim_object(solar_system_barycenter)
-federate.add_sim_object(sun_inertial)
-federate.add_sim_object(earth_moon_barycenter)
-federate.add_sim_object(earth_centered_inertial)
-federate.add_sim_object(moon_centered_inertial)
-federate.add_sim_object(mars_centered_inertial)
-federate.add_sim_object(earth_centered_fixed)
-federate.add_sim_object(moon_centered_fixed)
-federate.add_sim_object(mars_centered_fixed)
+fed_config.add_sim_object(THLA)
+fed_config.add_sim_object(THLA_INIT)
+fed_config.add_sim_object(ref_frame_tree)
+fed_config.add_sim_object(solar_system_barycenter)
+fed_config.add_sim_object(sun_inertial)
+fed_config.add_sim_object(earth_moon_barycenter)
+fed_config.add_sim_object(earth_centered_inertial)
+fed_config.add_sim_object(moon_centered_inertial)
+fed_config.add_sim_object(mars_centered_inertial)
+fed_config.add_sim_object(earth_centered_fixed)
+fed_config.add_sim_object(moon_centered_fixed)
+fed_config.add_sim_object(mars_centered_fixed)
 
 # ---------------------------------------------------------------------------
-# Make sure that the Python federate configuration object is initialized.
+# Make sure that the Python Federate configuration object is initialized.
 # ---------------------------------------------------------------------------
-# federate.disable()
-federate.initialize()
+# fed_config.disable()
+fed_config.initialize()
 
 # ---------------------------------------------------------------------------
 # Set up simulation termination time.

@@ -1,6 +1,6 @@
 ##############################################################################
 # PURPOSE:
-#    (This is a Python input file for configuring the Propagated federate
+#    (This is a Python input file for configuring the Propagated Federate
 #     for the sine wave example that uses the Space Reference FOM.)
 #
 # REFERENCE:
@@ -38,7 +38,7 @@ from TrickHLA_data.sine.SineObject import *
 # Import the Basic Root Reverence Frame Tree configuration object.
 from TrickHLA_data.SpaceFOM.BasicRefFrameTree import *
 
-# Load the SpaceFOM specific federate configuration object.
+# Load the SpaceFOM specific Federate configuration object.
 from TrickHLA_data.SpaceFOM.SpaceFOMFederateConfig import *
 
 # Load the SpaceFOM specific reference frame configuration object.
@@ -180,7 +180,7 @@ log_sine_states("P", 0.250)
 # Set up the HLA interfaces.
 # =========================================================================
 # Instantiate the Python SpaceFOM configuration object.
-federate = SpaceFOMFederateConfig(
+fed_config = SpaceFOMFederateConfig(
    thla_federate=THLA.federate,
    thla_control=THLA.execution_control,
    thla_config=THLA.ExCO,
@@ -192,38 +192,38 @@ federate = SpaceFOMFederateConfig(
 # Set the name of the ExCO S_define instance.
 # We do not need to do this since we're using the ExCO default_data job
 # to configure the ExCO. This is only needed for input file configuration.
-# federate.set_config_S_define_name( 'THLA_INIT.ExCO' )
+# fed_config.set_config_S_define_name( 'THLA_INIT.ExCO' )
 
 # Set the debug output level.
 if verbose == True:
-   federate.set_debug_level(trick.TrickHLA.DEBUG_LEVEL_4_TRACE)
+   fed_config.set_debug_level(trick.TrickHLA.DEBUG_LEVEL_4_TRACE)
 else:
-   federate.set_debug_level(trick.TrickHLA.DEBUG_LEVEL_0_TRACE)
+   fed_config.set_debug_level(trick.TrickHLA.DEBUG_LEVEL_0_TRACE)
 
 # --------------------------------------------------------------------------
-# Configure this federate SpaceFOM roles for this federate.
+# Configure this Federate SpaceFOM roles for this Federate.
 # --------------------------------------------------------------------------
-federate.set_master_role(False)  # This is NOT the Master federate.
-federate.set_pacing_role(False)  # This is NOT the Pacing federate.
-federate.set_RRFP_role(False)  # This is NOT the Root Reference Frame Publisher.
+fed_config.set_master_role(False)  # This is NOT the Master Federate.
+fed_config.set_pacing_role(False)  # This is NOT the Pacing Federate.
+fed_config.set_RRFP_role(False)  # This is NOT the Root Reference Frame Publisher.
 
 # --------------------------------------------------------------------------
 # Add in known required federates.
 # --------------------------------------------------------------------------
-federate.add_known_federate(True, "A-side-Federate")
-federate.add_known_federate(True, str(federate.federate.name))
+fed_config.add_known_federate(True, "A-side-Federate")
+fed_config.add_known_federate(True, str(fed_config.federate.name))
 
 # --------------------------------------------------------------------------
 # Configure the FOM modules.
 # --------------------------------------------------------------------------
-federate.add_FOM_module("FOMs/sine/Sine_FOM.xml")
+fed_config.add_FOM_module("FOMs/sine/Sine_FOM.xml")
 
 # --------------------------------------------------------------------------
 # Configure the multiphase initialization sync-points.
 # --------------------------------------------------------------------------
-federate.add_multiphase_init_sync_point("Ownership_transfer_init_phase")
-federate.add_multiphase_init_sync_point("Analytic_init_phase")
-federate.add_multiphase_init_sync_point("Propagated_init_phase")
+fed_config.add_multiphase_init_sync_point("Ownership_transfer_init_phase")
+fed_config.add_multiphase_init_sync_point("Analytic_init_phase")
+fed_config.add_multiphase_init_sync_point("Propagated_init_phase")
 
 # --------------------------------------------------------------------------
 # Configure the CRC.
@@ -232,7 +232,7 @@ federate.add_multiphase_init_sync_point("Propagated_init_phase")
 THLA.federate.local_settings = "crcHost = localhost:8989"
 
 # --------------------------------------------------------------------------
-# Set up federate related time related parameters.
+# Set up Federate related time related parameters.
 # --------------------------------------------------------------------------
 if analytic_federate == True:
    # Set the simulation timeline to be used for time computations.
@@ -249,19 +249,19 @@ else:
 
 # Specify the HLA base time unit (default: trick.HLA_BASE_TIME_MICROSECONDS)
 # and scale the Trick time tics value.
-federate.set_HLA_base_time_unit_and_scale_trick_tics(trick.HLA_BASE_TIME_MICROSECONDS)
+fed_config.set_HLA_base_time_unit_and_scale_trick_tics(trick.HLA_BASE_TIME_MICROSECONDS)
 
-# Must specify a federate HLA lookahead value in seconds.
-federate.set_lookahead_time(0.250)
+# Must specify a Federate HLA lookahead value in seconds.
+fed_config.set_lookahead_time(0.250)
 
 # Must specify a Trick software frame that meets the time constraints
 # for the Least Common Time Step (LCTS) value set in the ExCO by the
-# Master federate. (LCTS >= RT) && (LCTS % RT = 0)
+# Master Federate. (LCTS >= RT) && (LCTS % RT = 0)
 trick.exec_set_software_frame(0.250)
 
 # Setup Time Management parameters.
-federate.set_time_regulating(True)
-federate.set_time_constrained(True)
+fed_config.set_time_regulating(True)
+fed_config.set_time_constrained(True)
 
 # ---------------------------------------------
 # Set up the initial Sine states
@@ -275,12 +275,12 @@ P.packing.buff_size = 10
 P.packing.buff = trick.sim_services.alloc_type(P.packing.buff_size, "unsigned char")
 
 # We are taking advantage of the input file to specify a unique name for the
-# sim-data name field for the P-side federate.
+# sim-data name field for the P-side Federate.
 A.sim_data.name = "A.name.P-side"
 P.sim_data.name = "P.name.P-side"
 
 # We are taking advantage of the input file to specify a unique name and
-# message for the P-side federate interaction handler.
+# message for the P-side Federate interaction handler.
 A.interaction_handler.name = "P-side: A.interaction_hdlr.name"
 P.interaction_handler.name = "P-side: P.interaction_hdlr.name"
 
@@ -308,7 +308,7 @@ sine_A = SineObject(
 )
 
 # Add this sine object to the list of managed objects.
-federate.add_fed_object(sine_A)
+fed_config.add_fed_object(sine_A)
 
 sine_P = SineObject(
    sine_create_object=True,
@@ -324,7 +324,7 @@ sine_P = SineObject(
 )
 
 # Add this sine object to the list of managed objects.
-federate.add_fed_object(sine_P)
+fed_config.add_fed_object(sine_P)
 
 # ---------------------------------------------------------------------------
 # Set up the Basic Root Reference Frame object for discovery.
@@ -332,34 +332,34 @@ federate.add_fed_object(sine_P)
 # If it is NOT the RRFP, it will subscribe to the frame.
 # ---------------------------------------------------------------------------
 root_frame_tree = BasicRefFrameTree(
-   federate_config=federate,
+   federate_config=fed_config,
    ref_tree_sim_obj=ref_frame_tree,
    root_frame_sim_obj=root_ref_frame,
    tree_debug=False,
 )
 
 # ---------------------------------------------------------------------------
-# Add the HLA SimObjects associated with this federate.
+# Add the HLA SimObjects associated with this Federate.
 # This is really only useful for turning on and off HLA objects.
 # This doesn't really apply to these example simulations which are only HLA.
 # ---------------------------------------------------------------------------
-federate.add_sim_object(THLA)
-federate.add_sim_object(root_ref_frame)
-federate.add_sim_object(A)
-federate.add_sim_object(P)
+fed_config.add_sim_object(THLA)
+fed_config.add_sim_object(root_ref_frame)
+fed_config.add_sim_object(A)
+fed_config.add_sim_object(P)
 
 if analytic_federate == True:
-   federate.add_sim_object(THLA_INIT_A)
+   fed_config.add_sim_object(THLA_INIT_A)
    THLA_INIT_P.disable_all_jobs()
 else:
-   federate.add_sim_object(THLA_INIT_P)
+   fed_config.add_sim_object(THLA_INIT_P)
    THLA_INIT_A.disable_all_jobs()
 
 # ---------------------------------------------------------------------------
-# Make sure that the Python federate configuration object is initialized.
+# Make sure that the Python Federate configuration object is initialized.
 # ---------------------------------------------------------------------------
-# federate.disable()
-federate.initialize()
+# fed_config.disable()
+fed_config.initialize()
 
 # ---------------------------------------------------------------------------
 # Set up simulation termination time.
@@ -368,7 +368,7 @@ if run_duration:
    trick.sim_services.exec_set_terminate_time(run_duration)
 
 # ---------------------------------------------------------------------------
-# Send a timed MTR request to the Master federate.
+# Send a timed MTR request to the Master Federate.
 # ---------------------------------------------------------------------------
 # Send an interaction.
 # trick.add_read( 3.0 , """THLA.execution_control.send_MTR_interaction( trick.SpaceFOM.MTR_GOTO_FREEZE )""" )

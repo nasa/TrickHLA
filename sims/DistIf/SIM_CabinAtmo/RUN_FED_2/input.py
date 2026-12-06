@@ -205,16 +205,15 @@ trick.add_read(5.0, """cabinAtmo.conservation.setReference = True""")
 cabinAtmo.exchangeData = False
 cabinAtmo.conservation.isBsideHla = True
 
-# When using HLA, modelB in this sim is tied to modelA in the other federate,
+# When using HLA, modelB in this sim is tied to modelA in the other Federate,
 # not to the modelA in this sim, so the conservation checks model doesn't work.
 # trick.add_read(1.0, """cabinAtmo.conservation.setReference = True""")
 
 # Configure the CRC, the default is the local host but can be overridden
 # with command line arguments --crcHost and --crcPort or --settings.
-# THLA.federate.local_settings = 'crcHost = localhost:8989'
 THLA.federate.local_settings = local_settings
 
-# Configure the federate
+# Configure the Federate
 Federation_name = "FLUID_DIST_IF_DEMO"
 Federate_name = "FED_2"
 
@@ -222,7 +221,7 @@ Federate_name = "FED_2"
 sys.path.append("../../../")
 from TrickHLA_data.TrickHLA.TrickHLAFederateConfig import *
 
-federate = TrickHLAFederateConfig(
+fed_config = TrickHLAFederateConfig(
    thla_federate=THLA.federate,
    thla_control=THLA.execution_control,
    thla_config=THLA.simple_sim_config,
@@ -231,34 +230,34 @@ federate = TrickHLAFederateConfig(
    thla_enabled=True,
 )
 
-federate.fix_var_server_source_address()
+fed_config.fix_var_server_source_address()
 
 # Add required federates.
-federate.add_known_federate(True, "FED_1")
-federate.add_known_federate(True, "FED_2")
+fed_config.add_known_federate(True, "FED_1")
+fed_config.add_known_federate(True, "FED_2")
 
 # Set time management parameters
-federate.set_HLA_base_time_unit(trick.HLA_BASE_TIME_10_NANOSECONDS)
-federate.set_lookahead_time(0.1)
-federate.set_least_common_time_step(0.1)
-federate.set_time_regulating(True)
-federate.set_time_constrained(True)
+fed_config.set_HLA_base_time_unit(trick.HLA_BASE_TIME_10_NANOSECONDS)
+fed_config.set_lookahead_time(0.1)
+fed_config.set_least_common_time_step(0.1)
+fed_config.set_time_regulating(True)
+fed_config.set_time_constrained(True)
 
 # Add the sim configuration FOM.
-federate.add_FOM_module("FOMs/DistIf/SimpleSimConfigFOM.xml")
+fed_config.add_FOM_module("FOMs/DistIf/SimpleSimConfigFOM.xml")
 
 # Configure the Fluid Distributed Interface messages
-federate.add_FOM_module("FOMs/DistIf/FluidDistIfFOM.xml")
+fed_config.add_FOM_module("FOMs/DistIf/FluidDistIfFOM.xml")
 from Modified_data.DistIf.FluidDistIfObjectConfig import *
 
-# Interfaces between modelB in this federate (FED_2) to modelA in the other FED_1:
+# Interfaces between modelB in this Federate (FED_2) to modelA in the other FED_1:
 data_obj = FluidDistIfAToBObjectConfig(
    thla_federate_name="FluidDistIf_Vestibule_1A_to_2B",
    bus_name="cabinAtmo.modelB.mVestibule.mIf",
    isBusA=False,
    FOM_type="FluidDistIfDataBase.FluidDistIfData_6_4",
 )
-federate.add_fed_object(data_obj)
+fed_config.add_fed_object(data_obj)
 
 data_obj = FluidDistIfAToBObjectConfig(
    thla_federate_name="FluidDistIf_Vestibule_2B_to_1A",
@@ -266,7 +265,7 @@ data_obj = FluidDistIfAToBObjectConfig(
    isBusA=True,
    FOM_type="FluidDistIfDataBase.FluidDistIfData_6_4",
 )
-federate.add_fed_object(data_obj)
+fed_config.add_fed_object(data_obj)
 
 data_obj = FluidDistIfAToBObjectConfig(
    thla_federate_name="FluidDistIf_IMV_1A_to_2B",
@@ -274,7 +273,7 @@ data_obj = FluidDistIfAToBObjectConfig(
    isBusA=False,
    FOM_type="FluidDistIfDataBase.FluidDistIfData_6_4",
 )
-federate.add_fed_object(data_obj)
+fed_config.add_fed_object(data_obj)
 
 data_obj = FluidDistIfAToBObjectConfig(
    thla_federate_name="FluidDistIf_IMV_2B_to_1A",
@@ -282,16 +281,16 @@ data_obj = FluidDistIfAToBObjectConfig(
    isBusA=True,
    FOM_type="FluidDistIfDataBase.FluidDistIfData_6_4",
 )
-federate.add_fed_object(data_obj)
+fed_config.add_fed_object(data_obj)
 
-# Interfaces between modelA in this federate (FED_2) to modelB in the other FED_1:
+# Interfaces between modelA in this Federate (FED_2) to modelB in the other FED_1:
 data_obj = FluidDistIfAToBObjectConfig(
    thla_federate_name="FluidDistIf_Vestibule_2A_to_1B",
    bus_name="cabinAtmo.modelA.mVestibule.mIf",
    isBusA=False,
    FOM_type="FluidDistIfDataBase.FluidDistIfData_6_4",
 )
-federate.add_fed_object(data_obj)
+fed_config.add_fed_object(data_obj)
 
 data_obj = FluidDistIfAToBObjectConfig(
    thla_federate_name="FluidDistIf_Vestibule_1B_to_2A",
@@ -299,7 +298,7 @@ data_obj = FluidDistIfAToBObjectConfig(
    isBusA=True,
    FOM_type="FluidDistIfDataBase.FluidDistIfData_6_4",
 )
-federate.add_fed_object(data_obj)
+fed_config.add_fed_object(data_obj)
 
 data_obj = FluidDistIfAToBObjectConfig(
    thla_federate_name="FluidDistIf_IMV_2A_to_1B",
@@ -307,7 +306,7 @@ data_obj = FluidDistIfAToBObjectConfig(
    isBusA=False,
    FOM_type="FluidDistIfDataBase.FluidDistIfData_6_4",
 )
-federate.add_fed_object(data_obj)
+fed_config.add_fed_object(data_obj)
 
 data_obj = FluidDistIfAToBObjectConfig(
    thla_federate_name="FluidDistIf_IMV_1B_to_2A",
@@ -315,7 +314,7 @@ data_obj = FluidDistIfAToBObjectConfig(
    isBusA=True,
    FOM_type="FluidDistIfDataBase.FluidDistIfData_6_4",
 )
-federate.add_fed_object(data_obj)
+fed_config.add_fed_object(data_obj)
 
 # Configure the Conservation parameters HLA data messages
 from Modified_data.DistIf.ConserveParamsObjectConfig import *
@@ -326,7 +325,7 @@ data_obj = ConserveParamsObjectConfig(
    isOwner=True,
    FOM_type="ConservationParams",
 )
-federate.add_fed_object(data_obj)
+fed_config.add_fed_object(data_obj)
 
 data_obj = ConserveParamsObjectConfig(
    thla_federate_name="ConservationData_1_to_2",
@@ -334,7 +333,7 @@ data_obj = ConserveParamsObjectConfig(
    isOwner=False,
    FOM_type="ConservationParams",
 )
-federate.add_fed_object(data_obj)
+fed_config.add_fed_object(data_obj)
 
-# After all configuration is defined, initialize the federate
-federate.initialize()
+# After all configuration is defined, initialize the Federate
+fed_config.initialize()

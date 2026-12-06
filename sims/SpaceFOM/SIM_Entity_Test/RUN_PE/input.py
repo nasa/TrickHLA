@@ -1,7 +1,7 @@
 ##############################################################################
 # PURPOSE:
 #    (This is a Python input file for configuring the Space Reference FOM
-#     example early joiner federate run.)
+#     example early joiner Federate run.)
 #
 # REFERENCE:
 #    (Trick 17 documentation.)
@@ -35,7 +35,7 @@ if trickhla_home not in sys.path:
 
 from TrickHLA_data.SpaceFOM.SpaceFOMDynamicalEntityObject import *
 
-# Load the SpaceFOM specific federate configuration object.
+# Load the SpaceFOM specific Federate configuration object.
 from TrickHLA_data.SpaceFOM.SpaceFOMFederateConfig import *
 
 # Load the SpaceFOM specific entity configuration objects.
@@ -57,7 +57,7 @@ def print_usage_message():
    )
    print("  -de [name]            : Name of the DynamicalEntity, default is Voyager.")
    print(
-      "  --dyn_fed [name]      : Name of the DynamicalEntity federate, default is DynamicalEntity."
+      "  --dyn_fed [name]      : Name of the DynamicalEntity Federate, default is DynamicalEntity."
    )
    print("  --nostop              : Set no stop time on simulation.")
    print("  -pe [name]            : Name of the PhysicalEntity, default is Enterprise.")
@@ -192,7 +192,7 @@ federation_name = "SpaceFOM_Roles_Test"
 # Set the default DynamicalEntity instance name.
 dyn_entity_name = "Voyager"
 
-# Set the default DynamicalEntity federate name.
+# Set the default DynamicalEntity Federate name.
 dyn_federate_name = "DynamicalEntity"
 
 # Set the default PhysicalEntity instance name.
@@ -321,39 +321,39 @@ de_dynamics.entity.de_data.torque = [0.0, 0.0, 0.0]
 # Set up the HLA interfaces.
 # =========================================================================
 # Instantiate the Python SpaceFOM configuration object.
-federate = SpaceFOMFederateConfig(
+fed_config = SpaceFOMFederateConfig(
    THLA.federate, THLA.execution_control, THLA.ExCO, federation_name, federate_name, True
 )
 
 # Set the name of the ExCO S_define instance.
 # We do not need to do this since we're using the ExCO default_data job
 # to configure the ExCO. This is only needed for input file configuration.
-# federate.set_config_S_define_name( 'THLA_INIT.ExCO' )
+# fed_config.set_config_S_define_name( 'THLA_INIT.ExCO' )
 
 # Set the debug output level.
 if verbose == True:
-   # federate.set_debug_level( trick.TrickHLA.DEBUG_LEVEL_4_TRACE )
-   federate.set_debug_level(trick.TrickHLA.DEBUG_LEVEL_6_TRACE)
-   federate.set_debug_source(trick.TrickHLA.DEBUG_SOURCE_ALL_MODULES)
-   # federate.set_debug_source( trick.TrickHLA.DEBUG_SOURCE_OBJECT + trick.TrickHLA.DEBUG_SOURCE_ATTRIBUTE )
+   # fed_config.set_debug_level( trick.TrickHLA.DEBUG_LEVEL_4_TRACE )
+   fed_config.set_debug_level(trick.TrickHLA.DEBUG_LEVEL_6_TRACE)
+   fed_config.set_debug_source(trick.TrickHLA.DEBUG_SOURCE_ALL_MODULES)
+   # fed_config.set_debug_source( trick.TrickHLA.DEBUG_SOURCE_OBJECT + trick.TrickHLA.DEBUG_SOURCE_ATTRIBUTE )
 else:
-   federate.set_debug_level(trick.TrickHLA.DEBUG_LEVEL_0_TRACE)
+   fed_config.set_debug_level(trick.TrickHLA.DEBUG_LEVEL_0_TRACE)
 
 # --------------------------------------------------------------------------
-# Configure this federate SpaceFOM roles for this federate.
+# Configure this Federate SpaceFOM roles for this Federate.
 # --------------------------------------------------------------------------
-federate.set_master_role(False)  # This is NOT the Master federate.
-federate.set_pacing_role(False)  # This is NOT the Pacing federate.
-federate.set_RRFP_role(False)  # This is NOT the Root Reference Frame Publisher.
+fed_config.set_master_role(False)  # This is NOT the Master Federate.
+fed_config.set_pacing_role(False)  # This is NOT the Pacing Federate.
+fed_config.set_RRFP_role(False)  # This is NOT the Root Reference Frame Publisher.
 
 # --------------------------------------------------------------------------
 # Add in known required federates.
 # --------------------------------------------------------------------------
-# This is the PhysicalEntity test federate.
+# This is the PhysicalEntity test Federate.
 # It doesn't really need to know about any other federates.
-federate.add_known_federate(True, str(federate.federate.name))
-federate.add_known_federate(True, "MPR")
-federate.add_known_federate(True, dyn_federate_name)
+fed_config.add_known_federate(True, str(fed_config.federate.name))
+fed_config.add_known_federate(True, "MPR")
+fed_config.add_known_federate(True, dyn_federate_name)
 
 # --------------------------------------------------------------------------
 # Configure the CRC.
@@ -361,23 +361,23 @@ federate.add_known_federate(True, dyn_federate_name)
 # Pitch specific local settings designator:
 THLA.federate.local_settings = "crcHost = localhost:8989"
 # MAK specific local settings designator, which is anything from the rid.mtl file:
-# THLA.federate.local_settings = '(setqb RTI_tcpForwarderAddr \'192.168.15.3\') (setqb RTI_distributedForwarderPort 5000)'
+# THLA.fed_config.local_settings = '(setqb RTI_tcpForwarderAddr \'192.168.15.3\') (setqb RTI_distributedForwarderPort 5000)'
 
 # --------------------------------------------------------------------------
-# Set up federate related time related parameters.
+# Set up Federate related time related parameters.
 # --------------------------------------------------------------------------
-# Must specify a federate HLA lookahead value in seconds.
-federate.set_lookahead_time(0.250)
+# Must specify a Federate HLA lookahead value in seconds.
+fed_config.set_lookahead_time(0.250)
 
 # Must specify a Trick software frame that meets the time constraints
 # for the Least Common Time Step (LCTS) value set in the ExCO by the
-# Master federate. (LCTS >= RT) && (LCTS % RT = 0)
+# Master Federate. (LCTS >= RT) && (LCTS % RT = 0)
 trick.exec_set_software_frame(0.250)
 trick.exec_set_freeze_frame(0.250)
 
 # Setup Time Management parameters.
-federate.set_time_regulating(True)
-federate.set_time_constrained(True)
+fed_config.set_time_regulating(True)
+fed_config.set_time_constrained(True)
 
 # --------------------------------------------------------------------------
 # Set up CTE time line.
@@ -393,7 +393,7 @@ federate.set_time_constrained(True)
 # If it is NOT the RRFP, it will subscribe to the frame.
 # ---------------------------------------------------------------------------
 root_frame = SpaceFOMRefFrameObject(
-   create_frame_object=federate.is_RRFP,
+   create_frame_object=fed_config.is_RRFP,
    frame_instance_name="RootFrame",
    frame_S_define_instance=root_ref_frame.frame_packing,
    frame_S_define_instance_name="root_ref_frame.frame_packing",
@@ -403,8 +403,8 @@ root_frame = SpaceFOMRefFrameObject(
 # Set the debug flag for the root reference frame.
 root_ref_frame.frame_packing.debug = verbose
 
-# Set the root frame for the federate.
-federate.set_root_frame(root_frame)
+# Set the root frame for the Federate.
+fed_config.set_root_frame(root_frame)
 
 # Set the lag compensation parameters.
 # NOTE: The ROOT REFERENCE FRAME never needs to be compensated!
@@ -429,7 +429,7 @@ frame_A = SpaceFOMRefFrameObject(
 leaf_ref_frame.frame_packing.debug = verbose
 
 # Add this reference frame to the list of managed object.
-federate.add_fed_object(frame_A)
+fed_config.add_fed_object(frame_A)
 
 # Set the lag compensation parameters.
 leaf_ref_frame.lag_compensation.debug = verbose
@@ -462,7 +462,7 @@ phy_entity = SpaceFOMPhysicalEntityObject(
 physical_entity.entity_packing.debug = verbose
 
 # Add this Entity to the list of managed object.
-federate.add_fed_object(phy_entity)
+fed_config.add_fed_object(phy_entity)
 
 # Set the lag compensation parameters.
 physical_entity.lag_compensation.debug = verbose
@@ -489,7 +489,7 @@ phy_interface = SpaceFOMPhysicalInterfaceObject(
 physical_interface.interface_packing.debug = verbose
 
 # Add this Entity to the list of managed object.
-federate.add_fed_object(phy_interface)
+fed_config.add_fed_object(phy_interface)
 
 # Let's give the PhysicalEntity some non-zero values.
 physical_interface.interface_packing.set_parent(phy_entity_name)
@@ -516,7 +516,7 @@ dyn_entity = SpaceFOMDynamicalEntityObject(
 dynamical_entity.entity_packing.debug = verbose
 
 # Add this Entity to the list of managed object.
-federate.add_fed_object(dyn_entity)
+fed_config.add_fed_object(dyn_entity)
 
 # Set the lag compensation parameters.
 dynamical_entity.lag_compensation.debug = verbose
@@ -527,22 +527,22 @@ dynamical_entity.lag_compensation.set_integ_dt(0.025)
 dyn_entity.set_lag_comp_type(trick.TrickHLA.LAG_COMPENSATION_RECEIVE_SIDE)
 
 # ---------------------------------------------------------------------------
-# Add the HLA SimObjects associated with this federate.
+# Add the HLA SimObjects associated with this Federate.
 # This is really only useful for turning on and off HLA objects.
 # This doesn't really apply to these example simulations which are only HLA.
 # ---------------------------------------------------------------------------
-federate.add_sim_object(THLA)
-federate.add_sim_object(THLA_INIT)
-federate.add_sim_object(root_ref_frame)
-federate.add_sim_object(leaf_ref_frame)
-federate.add_sim_object(physical_entity)
-federate.add_sim_object(dynamical_entity)
+fed_config.add_sim_object(THLA)
+fed_config.add_sim_object(THLA_INIT)
+fed_config.add_sim_object(root_ref_frame)
+fed_config.add_sim_object(leaf_ref_frame)
+fed_config.add_sim_object(physical_entity)
+fed_config.add_sim_object(dynamical_entity)
 
 # ---------------------------------------------------------------------------
-# Make sure that the Python federate configuration object is initialized.
+# Make sure that the Python Federate configuration object is initialized.
 # ---------------------------------------------------------------------------
-# federate.disable()
-federate.initialize()
+# fed_config.disable()
+fed_config.initialize()
 
 # ---------------------------------------------------------------------------
 # Set up simulation termination time.
@@ -551,7 +551,7 @@ if run_duration:
    trick.sim_services.exec_set_terminate_time(run_duration)
 
 # ---------------------------------------------------------------------------
-# Send a timed MTR request to the Master federate.
+# Send a timed MTR request to the Master Federate.
 # ---------------------------------------------------------------------------
 # Send an interaction.
 # trick.add_read( 3.0 , """THLA.execution_control.send_MTR_interaction( trick.SpaceFOM.MTR_GOTO_FREEZE )""" )
