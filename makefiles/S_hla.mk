@@ -96,7 +96,7 @@ ifeq ($(IS_PITCH_RTI),1)
          # so set it and pass it to Trick so the simulation executable can run.
          export PRTI6_ROOT = ${RTI_HOME}
          export TRICK_GTE_EXT += PRTI6_ROOT
-         $(info ${AMBER_TXT}S_hla.mk:WARNING: PRTI6_ROOT environment variable is not set! Setting PRTI6_ROOT = ${PRTI6_ROOT}${RESET_TXT})
+         $(info ${AMBER_TXT}S_hla.mk:WARNING: PRTI6_ROOT environment variable is not set. Setting PRTI6_ROOT = ${PRTI6_ROOT}${RESET_TXT})
       endif
    endif
    ifdef PRTI1516E_HOME
