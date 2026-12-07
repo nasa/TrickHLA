@@ -230,12 +230,7 @@ void ReportFormatCSV::generate_report()
       // Write HLA Objects to CSV file
       if ( object_service->obj_count > 0 ) {
 
-         objects_file << "Object FOM Name,";
-         objects_file << "Object Name,";
-         objects_file << "Attribute FOM Name,";
-         objects_file << federate->get_federate_name() << " Publish" << ",";
-         objects_file << federate->get_federate_name() << " Subscribe" << ",";
-         objects_file << federate->get_federate_name() << '\n';
+         objects_file << "Object FOM Name,Object Name,Attribute FOM Name,Publish,Subscribe,Trick Variable\n";
 
          for ( int i = 0; i < object_service->obj_count; ++i ) {
             for ( int j = 0; j < object_service->objects[i].get_attribute_count(); ++j ) {
