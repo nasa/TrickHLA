@@ -211,7 +211,7 @@ void ReportFormatCSV::generate_report()
             msg << "\t" << "Parameters:\n";
             for ( int j = 0; j < interaction_service->interactions[i].get_parameter_count(); ++j ) {
                msg << "\t\t" << interaction_service->interactions[i].get_parameters()[j].get_FOM_name();
-               msg << "\t" << interaction_service->interactions[i].get_parameters()[j].get_trick_name();
+               msg << "\t" << interaction_service->interactions[i].get_parameters()[j].get_trick_name() << '\n';
             }
          }
       }
@@ -260,8 +260,17 @@ void ReportFormatCSV::generate_report()
       // Write HLA Interactions to CSV file
       if ( interaction_service->inter_count > 0 ) {
 
-         // TODO
-         interactions_file << "TO DO";
+         interactions_file << "Interaction FOM Name,Parameter FOM Name,Publish,Subscribe,Trick Variable\n";
+
+         for ( int i = 0; i < interaction_service->inter_count; ++i ) {
+            for ( int j = 0; j < interaction_service->interactions[i].get_parameter_count(); ++j ) {
+               interactions_file << interaction_service->interactions[i].get_FOM_name() << ",";
+               interactions_file << interaction_service->interactions[i].get_parameters()[j].get_FOM_name() << ",";
+               interactions_file << ( interaction_service->interactions[i].is_publish() ? "True" : "False") << ",";
+               interactions_file << ( interaction_service->interactions[i].is_subscribe() ? "True" : "False") << ",";
+               interactions_file << interaction_service->interactions[i].get_parameters()[j].get_trick_name() << '\n';
+            }
+         }
 
          msg << "List of HLA Interactions written to " + interactions_file_name << '\n';
          if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_REPORTING_SERVICES ) ) {
