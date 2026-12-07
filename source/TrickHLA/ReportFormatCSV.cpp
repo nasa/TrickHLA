@@ -295,6 +295,7 @@ void ReportFormatCSV::open_report_files()
                                    + federate->get_federation_name() + "__"
                                    + federate->get_federate_name() + "__objects.csv";
       objects_file.open( obj_file_name );
+      objects_file_name = obj_file_name;
    }
 
    if ( interaction_service->inter_count > 0 ) {
@@ -302,6 +303,7 @@ void ReportFormatCSV::open_report_files()
                                      + federate->get_federation_name() + "__"
                                      + federate->get_federate_name() + "__interactions.csv";
       interactions_file.open( inter_file_name );
+      interactions_file_name = inter_file_name;
    }
    return;
 }
