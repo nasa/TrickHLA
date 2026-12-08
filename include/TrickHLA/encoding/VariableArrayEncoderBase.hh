@@ -136,7 +136,7 @@ class VariableArrayEncoderBase : public EncoderBase
 
    std::string type_name; ///< @trick_units{--} String representation of the data type or user defined type.
 
-   std::size_t type_size; ///< @trick_units{--} The primative variable size in bytes.
+   std::size_t type_size; ///< @trick_units{--} The primitive variable size in bytes.
 
    void *var_address; ///< @trick_units{--} Address of the actual trick variable.
 
