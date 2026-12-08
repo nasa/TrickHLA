@@ -175,7 +175,7 @@ long long TSyncCTETimeline::wall_clock_time()
 }
 
 /*!
- * @details This function is empty
+ * @details Stop and/or close the TSync clock.
  */
 int TSyncCTETimeline::clock_stop()
 {

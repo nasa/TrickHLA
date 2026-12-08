@@ -146,7 +146,7 @@ class ExecutionConfigurationBase : public Object, public Packing
       this->pending_update = false;
    }
 
-   /*! @brief Get the reference to the associated TrickHLA::ExecutionControlBase object.
+   /*! @brief Set the reference to the associated TrickHLA::ExecutionControlBase object.
     *  @param exec_control Pointer to the associated TrickHLA::ExecutionControlBase object. */
    virtual void set_execution_control( ExecutionControlBase *exec_control );
 

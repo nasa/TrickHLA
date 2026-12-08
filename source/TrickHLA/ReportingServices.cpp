@@ -75,8 +75,6 @@ ReportingServices::ReportingServices( Federate &fed )
 }
 
 /*!
- * @details Free up the Trick allocated memory associated with the attributes
- * of this class.
  * @job_class{shutdown}
  */
 ReportingServices::~ReportingServices()

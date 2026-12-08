@@ -73,8 +73,6 @@ ReportFormatCSV::ReportFormatCSV( ReportingServices &service )
 }
 
 /*!
- * @details Free up the Trick allocated memory associated with the attributes
- * of this class.
  * @job_class{shutdown}
  */
 ReportFormatCSV::~ReportFormatCSV()

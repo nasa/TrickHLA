@@ -94,7 +94,7 @@ SyncPointList::SyncPointList(
 }
 
 /*!
- * @details This is a pure virtual destructor.
+ * @details This is a virtual destructor.
  * @job_class{shutdown}
  */
 SyncPointList::~SyncPointList()

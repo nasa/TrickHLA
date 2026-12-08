@@ -1,7 +1,7 @@
 /*!
 @file TrickHLA/time/TimeOfDayTimeline.cpp
 @ingroup TrickHLA
-@brief This class represents the simulation timeline.
+@brief This class represents the time of day timeline.
 
 @copyright Copyright 2019 United States Government as represented by the
 Administrator of the National Aeronautics and Space Administration.

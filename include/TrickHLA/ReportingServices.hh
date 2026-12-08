@@ -89,7 +89,7 @@ class ReportingServices : public CheckpointConversionBase
    //
    // Public constructors and destructor.
    //
-   /*! @brief Default constructor for the TrickHLA Federate class.
+   /*! @brief Initialization constructor for the TrickHLA ReportingServices class.
     *  @param fed Associated Federate instance. */
    explicit ReportingServices( Federate &fed );
    /*! @brief Destructor for the TrickHLA ReportingServices class. */

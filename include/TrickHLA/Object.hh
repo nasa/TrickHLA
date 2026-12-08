@@ -418,8 +418,8 @@ class Object : public CheckpointConversionBase
       this->instance_handle = id;
    }
 
-   /*! @brief Check if the HLA Object instance handle is valid for this object.
-    *  @param id The HLA ObjectClassHandle to test.
+   /*! @brief Check if an HLA Object instance handle matches this object's Object instance handle.
+    *  @param id The HLA ObjectInstanceHandle to test.
     *  @return True if the HLA ObjectIntanceHandle matches the one for this object instance. */
    bool is_instance_handle( RTI1516_NAMESPACE::ObjectInstanceHandle const &id ) const
    {

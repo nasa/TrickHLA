@@ -1,7 +1,7 @@
 /*!
 @file TrickHLA/encoding/Float64ToLogicalTimeEncoder.hh
 @ingroup TrickHLA
-@brief This class represents the char array ASCII string encoder implementation.
+@brief This class represents the Float64 logical time encoder implementation.
 
 @copyright Copyright 2025 United States Government as represented by the
 Administrator of the National Aeronautics and Space Administration.

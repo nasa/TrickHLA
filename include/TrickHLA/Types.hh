@@ -211,7 +211,7 @@ typedef enum {
    DEBUG_SOURCE_INTER_SERVICES        = 0x00000004, ///< Adds TrickHLA::InteractionServices debug messages
    DEBUG_SOURCE_TIME_MGMT_SERVICES    = 0x00000008, ///< Adds TrickHLA::TimeManagementServices debug messages
    DEBUG_SOURCE_SAVE_RESTORE_SERVICES = 0x00000010, ///< Adds TrickHLA::SaveRestoreServices debug messages
-   DEBUG_SOURCE_REPORTING_SERVICES    = 0x00000020, ///< Adds TrickHLA::SaveRestoreServices debug messages
+   DEBUG_SOURCE_REPORTING_SERVICES    = 0x00000020, ///< Adds TrickHLA::ReportingServices debug messages
    DEBUG_SOURCE_FEDERATE              = 0x00000040, ///< Adds TrickHLA::Federate debug messages
    DEBUG_SOURCE_FED_AMB               = 0x00000080, ///< Adds TrickHLA::FedAmb debug messages
    DEBUG_SOURCE_EXECUTION_CONTROL     = 0x00000100, ///< Adds TrickHLA::ExecutionControl (and subclass) debug messages

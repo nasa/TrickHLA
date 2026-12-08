@@ -137,7 +137,7 @@ class SyncPoint : public CheckpointConversionBase
       return this->label;
    }
 
-   /*! @brief Get the synchronization point label.
+   /*! @brief Set the synchronization point label.
     *  @param lbl The synchronization point label. */
    virtual void set_label( std::wstring const &lbl )
    {

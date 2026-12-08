@@ -387,7 +387,7 @@ bool ExecutionConfigurationBase::wait_for_update() // RETURN: -- None.
    return true;
 }
 
-/*! @brief Get the reference to the associated TrickHLA::ExecutionControlBase object.
+/*! @brief Set the reference to the associated TrickHLA::ExecutionControlBase object.
  *  @param exec_control Pointer to the associated TrickHLA::ExecutionControlBase object. */
 void ExecutionConfigurationBase::set_execution_control(
    ExecutionControlBase *exec_control )

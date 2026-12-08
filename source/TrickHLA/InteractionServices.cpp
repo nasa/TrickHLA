@@ -126,7 +126,7 @@ void InteractionServices::restart_initialization()
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
-   // Verify the user specified object and interaction arrays and counts.
+   // Verify the user specified interaction arrays and counts.
    verify_interaction_arrays();
 
    // The set_master() function set's additional parameter so call it again to

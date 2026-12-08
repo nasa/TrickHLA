@@ -180,8 +180,7 @@ Object::Object()
 }
 
 /*!
- * @details Frees memory allocated, and remove this object from the federation
- * execution.
+ * @details Clean up this object as appropriate.
  * @job_class{shutdown}
  */
 Object::~Object()

@@ -95,7 +95,7 @@ class SyncPointList : public CheckpointConversionBase
    /*! @brief Constructor for the TrickHLA SyncPointList class. */
    explicit SyncPointList( std::string const &name );
 
-   /*! @brief Pure virtual destructor for the TrickHLA SyncPointList class. */
+   /*! @brief Virtual destructor for the TrickHLA SyncPointList class. */
    virtual ~SyncPointList() override;
 
   public:

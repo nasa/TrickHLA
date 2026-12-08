@@ -769,9 +769,6 @@ void TrickThreadCoordinator::refresh_thread_base_times()
    }
 }
 
-/*!
- * @brief Announce all the HLA data was sent.
- */
 void TrickThreadCoordinator::announce_data_available()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_5_TRACE, DEBUG_SOURCE_THREAD_COORDINATOR ) ) {
@@ -802,9 +799,6 @@ void TrickThreadCoordinator::announce_data_available()
    }
 }
 
-/*!
- * @brief Announce all the HLA data was sent.
- */
 void TrickThreadCoordinator::announce_data_sent()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_5_TRACE, DEBUG_SOURCE_THREAD_COORDINATOR ) ) {
@@ -852,7 +846,7 @@ void TrickThreadCoordinator::wait_to_send_data()
 }
 
 /*!
- * @brief Trick main thread will wait for all associated Trick child threads
+ * @details Trick main thread will wait for all associated Trick child threads
  * to have called the wait_to_send_data() function from S_define sim-object
  * to indicate they are ready to send data.
  */
@@ -992,9 +986,6 @@ void TrickThreadCoordinator::wait_to_send_data_for_main_thread()
    }
 }
 
-/*!
- * @brief Wait for the HLA data to be sent for all Trick child threads.
- */
 void TrickThreadCoordinator::wait_to_send_data_for_child_thread(
    unsigned int const thread_id )
 {

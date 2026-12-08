@@ -1,5 +1,5 @@
 /*!
-@file TrickHLA/time/Timeline.cpp
+@file TrickHLA/time/Int64Time.cpp
 @ingroup TrickHLA
 @brief This class represents the HLA time.
 

@@ -153,7 +153,7 @@ class SaveRestoreServices : public CheckpointConversionBase
    //
    // Public constructors and destructor.
    //
-   /*! @brief Default constructor for the TrickHLA Federate class.
+   /*! @brief Initialization constructor for the TrickHLA SaveRestoreServices class.
     *  @param fed Associated Federate instance. */
    explicit SaveRestoreServices( Federate &fed );
    /*! @brief Destructor for the TrickHLA SaveRestoreServices class. */
@@ -314,8 +314,8 @@ class SaveRestoreServices : public CheckpointConversionBase
     *  @param label Desired Restore label. */
    void restore_set_label( std::wstring const &label );
 
-   /*! @brief Get the current Federate HLA Save label.
-    *  @return Federate HLA Save lable. */
+   /*! @brief Get the current Federate HLA Restore label.
+    *  @return Federate HLA Restore lable. */
    std::wstring const &restore_get_label()
    {
       return ( restore_label );
@@ -344,8 +344,7 @@ class SaveRestoreServices : public CheckpointConversionBase
       return ( restore_state );
    }
 
-   /*! @brief Request that the Federation Restore with the associated Restore label.
-    *  @param label The HLA Restore label. */
+   /*! @brief Request that the Federation Restore status from the RTI ambassador. */
    void restore_request_status();
 
    /*! @brief Routine to check if the restore request status in complete. */
@@ -367,7 +366,7 @@ class SaveRestoreServices : public CheckpointConversionBase
    /*! @brief Function called when a Restore request fails. */
    void restore_request_failed();
 
-   /*! @brief Function called when a Restore request succeeds. */
+   /*! @brief Function called when waiting for a Restore to begin. */
    void restore_waiting_for_begun();
 
    /*! @brief Function called when a Restore has begun. */

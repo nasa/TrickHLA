@@ -204,11 +204,11 @@ class TrickThreadCoordinator
   private:
    // Do not allow the copy constructor or assignment operator.
    TrickThreadCoordinator();
-   /*! @brief Copy constructor for TimeManagement class.
+   /*! @brief Copy constructor for TrickThreadCoordinator class.
     *  @details This constructor is private to prevent inadvertent copies. */
    TrickThreadCoordinator( TrickThreadCoordinator const &rhs );
 
-   /*! @brief Assignment operator for TimeManagement class.
+   /*! @brief Assignment operator for TrickThreadCoordinator class.
     *  @details This assignment operator is private to prevent inadvertent copies. */
    TrickThreadCoordinator &operator=( TrickThreadCoordinator const &rhs );
 };

@@ -68,11 +68,11 @@ class SleepTimeout
    /*! @brief Default constructor for the TrickHLA SleepTimeout class. */
    SleepTimeout();
 
-   /*! @brief Constructor for TrickHLA SleepTimeout class, uses default sleep time of 10,000 microsecond.
+   /*! @brief Constructor for TrickHLA SleepTimeout class, uses default sleep time of 1000 microsecond.
     *  @param timeout_seconds Timeout time in seconds. */
    explicit SleepTimeout( double const timeout_seconds );
 
-   /*! @brief Constructor for TrickHLA SleepTimeout class, uses a default timeout of 10 seconds.
+   /*! @brief Constructor for TrickHLA SleepTimeout class, uses a default timeout of 30 seconds.
     *  @param sleep_micros Time to sleep in microseconds. */
    explicit SleepTimeout( long const sleep_micros );
 

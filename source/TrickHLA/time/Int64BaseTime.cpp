@@ -1,5 +1,5 @@
 /*!
-@file TrickHLA/time/Timeline.cpp
+@file TrickHLA/time/Int64BaseTime.cpp
 @ingroup TrickHLA
 @brief This class represents an integer time for a given base time unit.
 

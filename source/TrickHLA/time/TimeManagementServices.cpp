@@ -139,7 +139,7 @@ TimeManagementServices::TimeManagementServices(
 {
    // Register the default Simulation and Scenario Timelines with the
    // Trick Memory Manager.  We need to do this for Trick checkpoint
-   // and load checkpoint work properly when using the default
+   // and load checkpoint to work properly when using the default
    // timelines.  These will be assigned to the ExecutionControlBase
    // class in its constructors.  The ExecutionControl instance can
    // override these if needed.
@@ -177,6 +177,10 @@ TimeManagementServices::TimeManagementServices(
  */
 TimeManagementServices::~TimeManagementServices()
 {
+   // Unregister the default timeline registrations with the Trick Memory Manager.
+   trick_MM->delete_var( &TrickHLA::def_sim_timeline );
+   trick_MM->delete_var( &TrickHLA::def_scenario_timeline );
+
    // Make sure we destroy the mutex.
    time_adv_state_mutex.destroy();
 }
