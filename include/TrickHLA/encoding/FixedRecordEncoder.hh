@@ -94,7 +94,8 @@ class FixedRecordEncoder : public EncoderBase
 
    virtual std::string to_string() override
    {
-      return "FixedRecordEncoder[" + data_name + "]";
+      return "FixedRecordEncoder[bytes:" + std::to_string( get_data_size() )
+             + ", " + data_name + "]";
    }
 
   private:

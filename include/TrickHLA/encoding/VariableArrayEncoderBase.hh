@@ -96,7 +96,8 @@ class VariableArrayEncoderBase : public EncoderBase
 
    virtual std::string to_string() override
    {
-      return "VariableArrayEncoderBase[" + data_name + "]";
+      return "VariableArrayEncoderBase[bytes:" + std::to_string( get_data_size() )
+             + ", " + data_name + "]";
    }
 
    void calculate_var_element_count();
@@ -134,6 +135,8 @@ class VariableArrayEncoderBase : public EncoderBase
    TRICK_TYPE type; ///< @trick_units{--} The trick variable type.
 
    std::string type_name; ///< @trick_units{--} String representation of the data type or user defined type.
+
+   std::size_t type_size; ///< @trick_units{--} The primative variable size in bytes.
 
    void *var_address; ///< @trick_units{--} Address of the actual trick variable.
 

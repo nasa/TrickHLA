@@ -94,7 +94,8 @@ class CharUnicodeStringEncoder : public VariableArrayEncoderBase
 
    virtual std::string to_string() override
    {
-      return "CharUnicodeStringEncoder[" + data_name + "]";
+      return "CharUnicodeStringEncoder[bytes:" + std::to_string( get_data_size() )
+             + ", " + data_name + "]";
    }
 
   protected:

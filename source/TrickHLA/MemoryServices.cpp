@@ -67,12 +67,12 @@ MemoryServices::~MemoryServices()
 
 void *MemoryServices::declare_var( char const *declaration )
 {
-   return ( trick_MM->declare_var( declaration ) );
+   return trick_MM->declare_var( declaration );
 }
 
 void *MemoryServices::declare_var( char const *enh_type_spec, size_t n_elems )
 {
-   return ( trick_MM->declare_var( enh_type_spec, (int)n_elems ) );
+   return trick_MM->declare_var( enh_type_spec, (int)n_elems );
 }
 
 bool MemoryServices::delete_var( std::string const &var_name )
@@ -85,9 +85,9 @@ bool MemoryServices::delete_var( std::string const &var_name )
          errmsg << "Could not delete variable: '" << var_name << "'\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
-      return ( false );
+      return false;
    }
-   return ( true );
+   return true;
 }
 
 size_t MemoryServices::get_static_var_element_count(
@@ -113,14 +113,19 @@ size_t MemoryServices::get_static_var_element_count(
    return count;
 }
 
+std::size_t MemoryServices::get_sizeof_type( std::string const &type_name )
+{
+   return trick_MM->sizeof_type( type_name.c_str() );
+}
+
 char *MemoryServices::cstrdup( char const *input )
 {
-   return ( trick_MM->mm_strdup( input ) );
+   return trick_MM->mm_strdup( input );
 }
 
 char *MemoryServices::cstrdup( std::string const &input )
 {
-   return ( cstrdup( const_cast< char * >( input.c_str() ) ) );
+   return cstrdup( const_cast< char * >( input.c_str() ) );
 }
 
 wchar_t *MemoryServices::cwstrdup( char const *input )
@@ -143,7 +148,7 @@ wchar_t *MemoryServices::cwstrdup( char const *input )
    }
 
    /** @li Return the address of the new allocation.*/
-   return ( destination );
+   return destination;
 }
 
 wchar_t *MemoryServices::cwstrdup( wchar_t const *input )
@@ -162,10 +167,10 @@ wchar_t *MemoryServices::cwstrdup( wchar_t const *input )
       std::wcsncpy( destination, input, size - 1 ); // flawfinder: ignore
       destination[size - 1] = L'\0';
    }
-   return ( destination );
+   return destination;
 }
 
 wchar_t *MemoryServices::cwstrdup( std::wstring const &input )
 {
-   return ( cwstrdup( const_cast< wchar_t * >( input.c_str() ) ) );
+   return cwstrdup( const_cast< wchar_t * >( input.c_str() ) );
 }

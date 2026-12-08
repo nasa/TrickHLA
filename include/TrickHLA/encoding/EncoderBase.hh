@@ -90,7 +90,8 @@ class EncoderBase : public RTI1516_NAMESPACE::DataElement
 
    virtual std::string to_string()
    {
-      return "EncoderBase[" + data_name + "]";
+      return "EncoderBase[bytes:" + std::to_string( get_data_size() )
+             + ", " + data_name + "]";
    }
 
 #if !defined( SWIG )
