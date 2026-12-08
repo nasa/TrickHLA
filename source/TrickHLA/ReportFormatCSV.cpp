@@ -264,8 +264,8 @@ void ReportFormatCSV::generate_report()
             for ( int j = 0; j < interaction_service->interactions[i].get_parameter_count(); ++j ) {
                interactions_file << interaction_service->interactions[i].get_FOM_name() << ",";
                interactions_file << interaction_service->interactions[i].get_parameters()[j].get_FOM_name() << ",";
-               interactions_file << ( interaction_service->interactions[i].is_publish() ? "True" : "False") << ",";
-               interactions_file << ( interaction_service->interactions[i].is_subscribe() ? "True" : "False") << ",";
+               interactions_file << ( interaction_service->interactions[i].is_publish() ? "True" : "False" ) << ",";
+               interactions_file << ( interaction_service->interactions[i].is_subscribe() ? "True" : "False" ) << ",";
                interactions_file << interaction_service->interactions[i].get_parameters()[j].get_trick_name() << '\n';
             }
          }

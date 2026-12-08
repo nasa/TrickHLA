@@ -95,7 +95,8 @@ class Float64ToLogicalTimeEncoder : public VariableArrayEncoderBase
 
    virtual std::string to_string() override
    {
-      return "Float64ToLogicalTimeEncoder[" + data_name + "]";
+      return "Float64ToLogicalTimeEncoder[bytes:" + std::to_string( get_data_size() )
+             + ", " + data_name + "]";
    }
 
   protected:

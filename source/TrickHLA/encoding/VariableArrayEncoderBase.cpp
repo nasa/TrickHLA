@@ -62,6 +62,7 @@ VariableArrayEncoderBase::VariableArrayEncoderBase(
      address( addr ),
      type( ( attr != nullptr ) ? attr->type : TRICK_VOID ),
      type_name( ( attr != nullptr ) ? attr->type_name : "UNSUPPORTED_TYPE" ),
+     type_size( ( attr != nullptr ) ? MemoryServices::get_sizeof_type( attr->type_name ) : 0 ),
      var_address( nullptr ),
      var_element_count( 0 ),
      data_elements()
@@ -136,18 +137,17 @@ size_t VariableArrayEncoderBase::get_data_size()
          }
          case TRICK_WSTRING: {
             if ( is_dynamic_array() ) {
-               size_t const   wchar_size = sizeof( wchar_t );
                wstring const *wstr_array = *static_cast< std::wstring ** >( address );
                for ( size_t i = 0; i < var_element_count; ++i ) {
-                  byte_count += ( wchar_size * wstr_array[i].size() ); // cppcheck-suppress [useStlAlgorithm]
+                  byte_count += sizeof( wchar_t ) * wstr_array[i].size(); // cppcheck-suppress [useStlAlgorithm]
                }
             } else {
-               byte_count = var_element_count;
+               byte_count = sizeof( wchar_t ) * var_element_count;
             }
             break;
          }
          default: {
-            byte_count = var_element_count;
+            byte_count = type_size * var_element_count;
             break;
          }
       }

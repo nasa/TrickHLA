@@ -122,8 +122,23 @@ void FixedRecordEncoder::update_after_decode(
 
 size_t FixedRecordEncoder::get_data_size()
 {
-   // TODO: Implement this function.
+   size_t byte_count = 0;
 
-   DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Not Supported!\n" );
-   return 0;
+   HLAfixedRecord const *fixed_rec = dynamic_cast< HLAfixedRecord * >( this->data_encoder );
+
+   if ( fixed_rec != nullptr ) {
+      for ( size_t i = 0; i < fixed_rec->size(); ++i ) {
+         try {
+            DataElement &data_elem = const_cast< DataElement & >(
+               dynamic_cast< DataElement const & >( fixed_rec->get( i ) ) );
+
+            EncoderBase &element_encoder = dynamic_cast< EncoderBase & >( data_elem );
+            byte_count += element_encoder.get_data_size();
+         } catch ( std::bad_cast &e ) {
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                                     "Unexpected encoder that does not extend EncoderBase!\n" );
+         }
+      }
+   }
+   return byte_count;
 }

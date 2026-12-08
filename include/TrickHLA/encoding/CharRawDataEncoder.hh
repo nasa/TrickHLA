@@ -104,7 +104,8 @@ class CharRawDataEncoder : public VariableArrayEncoderBase
 
    virtual std::string to_string() override
    {
-      return "CharRawDataEncoder[" + data_name + "]";
+      return "CharRawDataEncoder[bytes:" + std::to_string( get_data_size() )
+             + ", " + data_name + "]";
    }
 
   private:

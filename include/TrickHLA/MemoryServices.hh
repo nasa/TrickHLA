@@ -84,6 +84,11 @@ class MemoryServices
     * @return The number of elements in the memory allocation.  */
    static std::size_t get_static_var_element_count( ATTRIBUTES *attr );
 
+   /*! @brief Get the number of bytes for the specified Trick type.
+    * @param type_name Trick type name.
+    * @return The number of bytes for the type  */
+   static std::size_t get_sizeof_type( std::string const &type_name );
+
    //--------------------------------------------------------------------------
    // String memory management functions.
    //--------------------------------------------------------------------------

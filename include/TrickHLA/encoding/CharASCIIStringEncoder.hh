@@ -93,7 +93,8 @@ class CharASCIIStringEncoder : public VariableArrayEncoderBase
 
    virtual std::string to_string() override
    {
-      return "CharASCIIStringEncoder[" + data_name + "]";
+      return "CharASCIIStringEncoder[bytes:" + std::to_string( get_data_size() )
+             + ", " + data_name + "]";
    }
 
   protected:

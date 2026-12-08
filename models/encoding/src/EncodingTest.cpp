@@ -2299,8 +2299,10 @@ void EncodingTest::fixed_record_test(
       ostringstream msg3;
       msg3 << "\n"
            << "AFTER encode/decode:\n"
+           << "Data1 bytes: " << top1_fixed_rec_encoder->get_data_size() << "\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
+           << "Data2 bytes: " << top2_fixed_rec_encoder->get_data_size() << "\n"
            << "Data2: " << data2.to_string();
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
