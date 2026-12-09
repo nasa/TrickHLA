@@ -95,7 +95,7 @@ namespace TrickHLA
                                                                                     \
       virtual std::string to_string() override                                      \
       {                                                                             \
-         return std::string( #EncoderClassName ) + "[bytes:"                        \
+         return std::string( #EncoderClassName ) + "[size:1, bytes:"                \
                 + std::to_string( get_data_size() ) + ", " + data_name + "]";       \
       }                                                                             \
                                                                                     \

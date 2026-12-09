@@ -63,55 +63,63 @@ NASA, Johnson Space Center\n
 using namespace RTI1516_NAMESPACE;
 using namespace TrickHLA;
 
-#define DECLARE_BASIC_FIXED_ARRAY_ENCODER_CLASS( EncoderClassName, EncodableDataType, SimpleDataType )                                 \
-                                                                                                                                       \
-   EncoderClassName::EncoderClassName(                                                                                                 \
-      void              *addr,                                                                                                         \
-      ATTRIBUTES        *attr,                                                                                                         \
-      std::string const &name )                                                                                                        \
-      : EncoderBase( name )                                                                                                            \
-   {                                                                                                                                   \
-      std::size_t const length        = MemoryServices::get_static_var_element_count( attr );                                          \
-      HLAfixedArray    *array_encoder = new HLAfixedArray( EncodableDataType(), length );                                              \
-      this->data_encoder              = array_encoder;                                                                                 \
-                                                                                                                                       \
-      /* Connect the users array data to the encoder array elements. */                                                                \
-      if ( addr != nullptr ) {                                                                                                         \
-         SimpleDataType *array_data = static_cast< SimpleDataType * >( addr ); /* NOLINT */                                            \
-         for ( std::size_t i = 0; i < length; ++i ) {                                                                                  \
-            const_cast< EncodableDataType & >( /* NOLINT(bugprone-macro-parentheses) */                                                \
-                                               dynamic_cast< EncodableDataType const & >(                                              \
-                                                  array_encoder->get( i ) ) )                                                          \
-               .setDataPointer( &array_data[i] );                                                                                      \
-         }                                                                                                                             \
-      }                                                                                                                                \
-   }                                                                                                                                   \
-                                                                                                                                       \
-   EncoderClassName::~EncoderClassName()                                                                                               \
-   {                                                                                                                                   \
-      return;                                                                                                                          \
-   }                                                                                                                                   \
-                                                                                                                                       \
-   std::size_t EncoderClassName::get_data_size()                                                                                       \
-   {                                                                                                                                   \
-      std::size_t byte_count = 0;                                                                                                      \
-      if ( data_encoder != nullptr ) {                                                                                                 \
-         HLAfixedArray const *array_encoder = dynamic_cast< HLAfixedArray * >( data_encoder );                                         \
-         std::size_t const    array_size    = array_encoder->size();                                                                   \
-                                                                                                                                       \
-         if ( typeid( SimpleDataType ) == typeid( std::string ) ) {                                                                    \
-            for ( std::size_t i = 0; i < array_size; ++i ) {                                                                           \
-               byte_count += dynamic_cast< HLAASCIIstring const & >( array_encoder->get( i ) ).get().size();                           \
-            }                                                                                                                          \
-         } else if ( typeid( SimpleDataType ) == typeid( std::wstring ) ) {                                                            \
-            for ( std::size_t i = 0; i < array_size; ++i ) {                                                                           \
-               byte_count += ( sizeof( wchar_t ) * dynamic_cast< HLAunicodeString const & >( array_encoder->get( i ) ).get().size() ); \
-            }                                                                                                                          \
-         } else {                                                                                                                      \
-            byte_count = sizeof( SimpleDataType ) * array_size;                                                                        \
-         }                                                                                                                             \
-      }                                                                                                                                \
-      return byte_count;                                                                                                               \
+#define DECLARE_BASIC_FIXED_ARRAY_ENCODER_CLASS( EncoderClassName, EncodableDataType, SimpleDataType )                                      \
+                                                                                                                                            \
+   EncoderClassName::EncoderClassName(                                                                                                      \
+      void              *addr,                                                                                                              \
+      ATTRIBUTES        *attr,                                                                                                              \
+      std::string const &name )                                                                                                             \
+      : EncoderBase( name )                                                                                                                 \
+   {                                                                                                                                        \
+      std::size_t const length        = MemoryServices::get_static_var_element_count( attr );                                               \
+      HLAfixedArray    *array_encoder = new HLAfixedArray( EncodableDataType(), length );                                                   \
+      this->data_encoder              = array_encoder;                                                                                      \
+                                                                                                                                            \
+      /* Connect the users array data to the encoder array elements. */                                                                     \
+      if ( addr != nullptr ) {                                                                                                              \
+         SimpleDataType *array_data = static_cast< SimpleDataType * >( addr ); /* NOLINT */                                                 \
+         for ( std::size_t i = 0; i < length; ++i ) {                                                                                       \
+            const_cast< EncodableDataType & >( /* NOLINT(bugprone-macro-parentheses) */                                                     \
+                                               dynamic_cast< EncodableDataType const & >(                                                   \
+                                                  array_encoder->get( i ) ) )                                                               \
+               .setDataPointer( &array_data[i] );                                                                                           \
+         }                                                                                                                                  \
+      }                                                                                                                                     \
+   }                                                                                                                                        \
+                                                                                                                                            \
+   EncoderClassName::~EncoderClassName()                                                                                                    \
+   {                                                                                                                                        \
+      return;                                                                                                                               \
+   }                                                                                                                                        \
+                                                                                                                                            \
+   std::size_t EncoderClassName::get_data_size()                                                                                            \
+   {                                                                                                                                        \
+      std::size_t byte_count = 0;                                                                                                           \
+      if ( data_encoder != nullptr ) {                                                                                                      \
+         HLAfixedArray const *array_encoder = dynamic_cast< HLAfixedArray * >( data_encoder );                                              \
+         std::size_t const    array_size    = array_encoder->size();                                                                        \
+                                                                                                                                            \
+         if ( typeid( SimpleDataType ) == typeid( std::string ) ) {                                                                         \
+            for ( std::size_t i = 0; i < array_size; ++i ) {                                                                                \
+               byte_count += dynamic_cast< HLAASCIIstring const & >( array_encoder->get( i ) ).get().size();                                \
+            }                                                                                                                               \
+         } else if ( typeid( SimpleDataType ) == typeid( std::wstring ) ) {                                                                 \
+            for ( std::size_t i = 0; i < array_size; ++i ) {                                                                                \
+               byte_count += ( sizeof( wchar_t ) * dynamic_cast< HLAunicodeString const & >( array_encoder->get( i ) ).get().size() );      \
+            }                                                                                                                               \
+         } else {                                                                                                                           \
+            byte_count = sizeof( SimpleDataType ) * array_size;                                                                             \
+         }                                                                                                                                  \
+      }                                                                                                                                     \
+      return byte_count;                                                                                                                    \
+   }                                                                                                                                        \
+                                                                                                                                            \
+   std::string EncoderClassName::to_string()                                                                                                \
+   {                                                                                                                                        \
+      return std::string( #EncoderClassName )                                                                                               \
+             + "[size:" + ( ( data_encoder != nullptr ) ? std::to_string( dynamic_cast< HLAfixedArray * >( data_encoder )->size() ) : "0" ) \
+             + ", bytes:" + std::to_string( get_data_size() )                                                                               \
+             + ", " + data_name + "]";                                                                                                      \
    }
 
 DECLARE_BASIC_FIXED_ARRAY_ENCODER_CLASS( ASCIICharFixedArrayEncoder, HLAASCIIchar, char )

@@ -96,7 +96,9 @@ class VariableArrayEncoderBase : public EncoderBase
 
    virtual std::string to_string() override
    {
-      return "VariableArrayEncoderBase[bytes:" + std::to_string( get_data_size() )
+      update_before_encode();
+      return "VariableArrayEncoderBase[size:" + std::to_string( var_element_count )
+             + ", bytes:" + std::to_string( get_data_size() )
              + ", " + data_name + "]";
    }
 

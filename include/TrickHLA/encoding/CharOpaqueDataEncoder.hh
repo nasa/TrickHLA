@@ -97,7 +97,9 @@ class CharOpaqueDataEncoder : public VariableArrayEncoderBase
 
    virtual std::string to_string() override
    {
-      return "CharOpaqueDataEncoder[bytes:" + std::to_string( get_data_size() )
+      update_before_encode();
+      return "CharOpaqueDataEncoder[size:" + std::to_string( var_element_count )
+             + ", bytes:" + std::to_string( get_data_size() )
              + ", " + data_name + "]";
    }
 
