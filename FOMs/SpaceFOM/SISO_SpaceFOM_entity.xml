@@ -7,7 +7,7 @@
         <modificationDate>2019-10-25</modificationDate>
         <securityClassification>Unclassified</securityClassification>
         <purpose>SISO Space Entity definitions</purpose>
-        <applicationDomain></applicationDomain>
+        <applicationDomain/>
         <description>Definitions of entity and interface related object classes.</description>
         <useLimitation></useLimitation>
         <poc>
@@ -65,10 +65,10 @@ Orlando, FL 32878-1238, USA
             <objectClass>
                 <name>PhysicalEntity</name>
                 <sharing>PublishSubscribe</sharing>
-                <semantics>A PhysicalEntity is the highest-level object class in the Space FOM entity hierarchy. This object class provides attributes to describe an entity’s location in time and space. It also contains attributes to uniquely identify it individually from all other physical entities in the federation execution. 
- 
-Physical entities have two intrinsically associated reference frames: a 'structural frame' and a ‘body frame'. These are not registered in the Federation Execution’s Reference Frame tree (see 6.2.2) but are used to place and orient the entity in space with respect to a reference frame in that tree. The origin of the structural frame is located at some arbitrary but known point on the entity. The body frame origin is at the entity’s center of mass. The body frame is located with respect to the entity’s structural reference frame by a vector from the origin of the structural reference frame to the center of mass of the entity. This vector is expressed in the entity’s structural reference frame. The orientation of the entity’s body frame with respect to the entity’s structural reference frame is defined by an attitude quaternion. 
- 
+                <semantics>A PhysicalEntity is the highest-level object class in the Space FOM entity hierarchy. This object class provides attributes to describe an entity’s location in time and space. It also contains attributes to uniquely identify it individually from all other physical entities in the federation execution.
+
+Physical entities have two intrinsically associated reference frames: a 'structural frame' and a ‘body frame'. These are not registered in the Federation Execution’s Reference Frame tree (see 6.2.2) but are used to place and orient the entity in space with respect to a reference frame in that tree. The origin of the structural frame is located at some arbitrary but known point on the entity. The body frame origin is at the entity’s center of mass. The body frame is located with respect to the entity’s structural reference frame by a vector from the origin of the structural reference frame to the center of mass of the entity. This vector is expressed in the entity’s structural reference frame. The orientation of the entity’s body frame with respect to the entity’s structural reference frame is defined by an attitude quaternion.
+
 The position and attitude of an entity is therefore defined by the position and attitude of the entity’s body frame with respect to the entity's parent_reference_frame, which must be a reference frame instance in the Federation Execution’s Reference Frame Tree. This, along with time, the center_of_mass vector and body_wrt_structural attitude quaternion, can be used to unambiguously locate the entity in time and space</semantics>
                 <attribute>
                     <name>name</name>

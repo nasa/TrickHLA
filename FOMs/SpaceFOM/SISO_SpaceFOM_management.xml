@@ -7,7 +7,7 @@
         <modificationDate>2019-10-25</modificationDate>
         <securityClassification>unclassified</securityClassification>
         <purpose>Define Space FOM compliant federation execution configuration.</purpose>
-        <applicationDomain></applicationDomain>
+        <applicationDomain/>
         <description>Contains the base set of parameters parameters that define a Space Reference FOM compliant federation execution.</description>
         <useLimitation></useLimitation>
         <keyword>
@@ -166,13 +166,13 @@ Orlando, FL 32878-1238, USA
                 <parameter>
                     <name>execution_mode</name>
                     <dataType>MTRMode</dataType>
-                    <semantics>The run mode requested.  There are only 3 valid Mode Transition Request (MTR) mode values: MTR_GOTO_RUN, MTR_GOTO_FREEZE, MTR_GOTO_SHUTDOWN.  Of these three valid mode requests, only 7 combinations of current execution mode and requested mode are valid: 
-1. EXEC_MODE_UNINITIALIZED -&gt; EXEC_MODE_SHUTDOWN 
-2. EXEC_MODE_INITIALIZED -&gt; EXEC_MODE_FREEZE 
-3. EXEC_MODE_INITIALIZED -&gt; EXEC_MODE_SHUTDOWN 
-4. EXEC_MODE_RUNNING -&gt; EXEC_MODE_FREEZE 
-5. EXEC_MODE_RUNNING -&gt; EXEC_MODE_SHUTDOWN 
-6. EXEC_MODE_FREEZE -&gt; EXEC_MODE_RUNNING 
+                    <semantics>The run mode requested.  There are only 3 valid Mode Transition Request (MTR) mode values: MTR_GOTO_RUN, MTR_GOTO_FREEZE, MTR_GOTO_SHUTDOWN.  Of these three valid mode requests, only 7 combinations of current execution mode and requested mode are valid:
+1. EXEC_MODE_UNINITIALIZED -&gt; EXEC_MODE_SHUTDOWN
+2. EXEC_MODE_INITIALIZED -&gt; EXEC_MODE_FREEZE
+3. EXEC_MODE_INITIALIZED -&gt; EXEC_MODE_SHUTDOWN
+4. EXEC_MODE_RUNNING -&gt; EXEC_MODE_FREEZE
+5. EXEC_MODE_RUNNING -&gt; EXEC_MODE_SHUTDOWN
+6. EXEC_MODE_FREEZE -&gt; EXEC_MODE_RUNNING
 7. EXEC_MODE_FREEZE -&gt; EXEC_MODE_SHUTDOWN</semantics>
                 </parameter>
             </interactionClass>

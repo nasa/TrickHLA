@@ -7,7 +7,7 @@
         <modificationDate>2019-10-25</modificationDate>
         <securityClassification>Unclassified</securityClassification>
         <purpose>SISO Space FOM Data Types</purpose>
-        <applicationDomain></applicationDomain>
+        <applicationDomain/>
         <description>Definitions of  low level  data types.</description>
         <useLimitation></useLimitation>
         <poc>
@@ -94,7 +94,7 @@ Orlando, FL 32878-1238, USA
                 <units>kilogram meter squared (kg*m^2)</units>
                 <resolution>NA</resolution>
                 <accuracy>NA</accuracy>
-                <semantics>A scalar moment or coefficient of inertia. There are nine such scalars in a 
+                <semantics>A scalar moment or coefficient of inertia. There are nine such scalars in a
 moment of inertia matrix.</semantics>
             </simpleData>
             <simpleData>
@@ -260,7 +260,7 @@ moment of inertia matrix.</semantics>
                 <dataType>AngularAcceleration</dataType>
                 <cardinality>3</cardinality>
                 <encoding>HLAfixedArray</encoding>
-                <semantics>A 3-vector that specifies the time derivative of an angular velocity vector as seen by an observer fixed in some reference frame. This data type does not specify which angular velocity, nor does it specify the observer frame of reference, nor does it specify the coordinate axes onto which the three components of the vector are 
+                <semantics>A 3-vector that specifies the time derivative of an angular velocity vector as seen by an observer fixed in some reference frame. This data type does not specify which angular velocity, nor does it specify the observer frame of reference, nor does it specify the coordinate axes onto which the three components of the vector are
 projected.</semantics>
             </arrayData>
             <arrayData>

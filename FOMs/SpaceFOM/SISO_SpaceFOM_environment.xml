@@ -7,7 +7,7 @@
         <modificationDate>2019-10-25</modificationDate>
         <securityClassification>Unclassified</securityClassification>
         <purpose>SISO Space Environment definitions</purpose>
-        <applicationDomain></applicationDomain>
+        <applicationDomain/>
         <description>Definitions of environment related object classes.</description>
         <useLimitation></useLimitation>
         <poc>

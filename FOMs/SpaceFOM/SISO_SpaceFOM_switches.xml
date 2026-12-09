@@ -7,7 +7,7 @@
         <modificationDate>2019-10-25</modificationDate>
         <securityClassification>Unclassified</securityClassification>
         <purpose>SISO Space FOM Switches Table</purpose>
-        <applicationDomain></applicationDomain>
+        <applicationDomain/>
         <description>Required HLA Switches table definitions.</description>
         <useLimitation></useLimitation>
         <poc>

@@ -43,7 +43,7 @@ Orlando, FL 32878-1238, USA
                 <name>ExecutionConfiguration</name>
                 <objectClass>
                     <name>ExecutionConfiguration2</name>
-                    <sharing>Neither</sharing>
+                    <sharing>PublishSubscribe</sharing>
                     <semantics>This is the augmented federation Execution Configuration Object (ExCO).  This object defines the augmented set of attributes necessary to coordinate federation and federate execution time lines and execution mode transitions in a SISO Space Reference FOM compliant federation execution.</semantics>
                     <attribute>
                         <name>logical_time_multiplier</name>
@@ -67,8 +67,8 @@ Orlando, FL 32878-1238, USA
                 <representation>HLAinteger64LE</representation>
                 <units>Ticks/second</units>
                 <resolution>1 Tick/second</resolution>
-                <accuracy></accuracy>
-                <semantics></semantics>
+                <accuracy>NA</accuracy>
+                <semantics>The base time multiplier for a timeline.</semantics>
             </simpleData>
         </simpleDataTypes>
     </dataTypes>
