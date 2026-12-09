@@ -51,6 +51,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     THLA.federate.setup_time_management( 0.250, True, True )
 ```
 
+- The minimum supported Trick version is 25.1.2 because of Trick changes to the checkpoint interface.
 - The minimum supported Trick version is 25.1.1 because of Trick changes for variable server security, swig class pointers, std::wstring and checkpoint ssupport.
 
 
