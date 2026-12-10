@@ -1459,9 +1459,9 @@ bool ExecutionControl::set_pending_mtr(
 {
    if ( is_mtr_valid( mtr_value ) ) {
       this->pending_mtr = mtr_value;
-      return( true );
+      return ( true );
    }
-   return( false );
+   return ( false );
 }
 
 bool ExecutionControl::is_mtr_valid(
