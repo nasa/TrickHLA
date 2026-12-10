@@ -70,7 +70,7 @@ class PhysicalEntityConditionalBase : public TrickHLA::Conditional
    virtual void initialize() override;
 
    /*! @brief Initialization callback as part of the TrickHLA::Conditional functions.
-    *  @param obj Object associated with this packing class. */
+    *  @param obj Object associated with this conditional class. */
    virtual void initialize_callback( TrickHLA::Object *obj ) override;
 
    /*! @brief Determines if the attribute has changed and returns the truth of

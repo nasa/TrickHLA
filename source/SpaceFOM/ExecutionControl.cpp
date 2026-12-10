@@ -156,8 +156,7 @@ ExecutionControl::ExecutionControl()
      root_frame_pub( false ),
      root_ref_frame( nullptr ),
      pending_mtr( SpaceFOM::MTR_UNINITIALIZED ),
-     mtr_interaction( nullptr ),
-     mtr_interaction_handler( nullptr )
+     mtr_interaction( nullptr )
 {
    this->enable_least_common_time_step = true;
 }
@@ -172,8 +171,7 @@ ExecutionControl::ExecutionControl(
      root_frame_pub( false ),
      root_ref_frame( nullptr ),
      pending_mtr( SpaceFOM::MTR_UNINITIALIZED ),
-     mtr_interaction( nullptr ),
-     mtr_interaction_handler( nullptr )
+     mtr_interaction( nullptr )
 {
    this->enable_least_common_time_step = true;
 }
@@ -1461,8 +1459,9 @@ bool ExecutionControl::set_pending_mtr(
 {
    if ( is_mtr_valid( mtr_value ) ) {
       this->pending_mtr = mtr_value;
+      return( true );
    }
-   return false;
+   return( false );
 }
 
 bool ExecutionControl::is_mtr_valid(
@@ -3075,16 +3074,6 @@ bool ExecutionControl::save( wstring const &label )
    // Call the base class method and pass on its return.
    return ( ExecutionControlBase::save( label ) );
 }
-
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-parameter"
-void ExecutionControl::start_federation_save_at_SST(
-   double         freeze_sst,
-   wstring const &file_name )
-{
-   DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The ExecutionControl does not yet support SAVE/RESTORE!\n" );
-}
-#pragma GCC diagnostic pop
 
 /*!
  * @details WARNING: Only the Master federate should ever set this.

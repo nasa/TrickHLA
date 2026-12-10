@@ -118,10 +118,6 @@ class ExecutionConfigurationBase : public Object, public Packing
    virtual void set_master( bool const is_master );
 
    // Execution configuration specific functions.
-   /*! @brief Setup the Trick Ref Attributes for the ExecutionConfiguration object.
-    *  @param packing_obj Associated packing object. */
-   virtual void setup_ref_attributes( Packing *packing_obj ) = 0;
-
    /*! @brief Print the current Execution Configuration object to the console. */
    virtual void print_execution_configuration() const = 0;
 

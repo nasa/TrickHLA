@@ -439,7 +439,8 @@ class ExecutionControlBase : public SyncPointManagerBase
     *  tell other federates to freeze. */
    virtual void enter_freeze();
 
-   /*! @brief Check for exit from freeze.
+   /*! @brief ExecutionControl check used by Federate freeze loop to determine
+    *  if we should exit freeze.
     *  @return True if should exit from freeze. */
    virtual bool check_freeze_exit();
 
@@ -737,12 +738,6 @@ class ExecutionControlBase : public SyncPointManagerBase
     *  @param time  The HLT to initiate the save. */
    virtual void save_at_HLT( std::wstring const                   &label,
                              RTI1516_NAMESPACE::LogicalTime const &time );
-
-   /*! @brief Start the Federation save at the specified scenario time.
-    *  @param freeze_sst Simulation scenario time to freeze.
-    *  @param save_label Save label for HLA Federation Save. */
-   virtual void start_federation_save_at_SST( double              freeze_sst,
-                                              std::wstring const &save_label ) = 0;
 
    //..........................................................................
    // Restore functions.

@@ -82,7 +82,7 @@ class RefFrameState : public SpaceFOM::RefFrameBase
    virtual void unpack_into_working_data() override;
 
    /*! @brief Get reference to working data.
-    *  @return Reference to the working data. */
+    *  @return Address pointer to the working data. */
    virtual RefFrameData *get_data()
    {
       return ( ref_frame_data );

@@ -95,7 +95,7 @@ class LRTreeBase
    virtual bool add_node( LRTreeNodeBase *node_ptr );
 
    /*! @brief Iterate through the nodes and build a consistent tree.
-    *  @return True on success, false otherwise. */
+    *  @return True on success, calls terminate otherwise. */
    virtual bool build_tree();
 
    /*! @brief Check for consistency of the tree.
@@ -192,7 +192,7 @@ class LRTreeBase
    virtual LRTreeNodeBase *find_root();
 
    /*! @brief Check to insure that a node is not in a cyclic branch.
-    *  @return True if acyclic, false otherwise.
+    *  @return True if cyclic, false otherwise.
     *  @param node Reference to a node in the tree. */
    virtual bool is_cyclic( LRTreeNodeBase const *node );
 

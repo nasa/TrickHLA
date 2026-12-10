@@ -80,10 +80,8 @@ using namespace RTI1516_NAMESPACE;
 /*!
  * @job_class{initialization}
  */
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-parameter"
-MTRInteractionHandler::MTRInteractionHandler(
-   Federate const *fed )
+
+MTRInteractionHandler::MTRInteractionHandler()
    : name(),
      mtr_mode( MTR_UNINITIALIZED ),
      mtr_mode_int( 0 ),
@@ -96,7 +94,6 @@ MTRInteractionHandler::MTRInteractionHandler(
 {
    return;
 }
-#pragma GCC diagnostic pop
 
 /*!
  * @job_class{shutdown}

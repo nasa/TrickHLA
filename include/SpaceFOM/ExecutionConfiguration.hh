@@ -212,9 +212,6 @@ class ExecutionConfiguration : public TrickHLA::ExecutionConfigurationBase
    }
 
    // ExecutionConfiguration specific functions.
-   /*! @brief Setup the Trick Ref Attributes for the ExCO object.
-    *  @param packing_obj Associated packing object. */
-   virtual void setup_ref_attributes( TrickHLA::Packing *packing_obj ) override;
    /*! @brief Print the current ExCO state to the console. */
    virtual void print_execution_configuration() const override;
 

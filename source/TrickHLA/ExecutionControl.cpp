@@ -564,13 +564,3 @@ void ExecutionControl::set_time_padding( double t )
 
    this->time_padding = Int64BaseTime::to_seconds( padding_base_time );
 }
-
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-parameter"
-void ExecutionControl::start_federation_save_at_SST(
-   double         freeze_sst,
-   wstring const &file_name )
-{
-   DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The ExecutionControl does not yet support SAVE/RESTORE!\n" );
-}
-#pragma GCC diagnostic pop

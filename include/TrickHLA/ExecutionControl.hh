@@ -214,14 +214,6 @@ class ExecutionControl : public ExecutionControlBase
     *  @param t Time in seconds to pad for time based mode transitions. */
    virtual void set_time_padding( double t ) override;
 
-   //
-   // Federation save and checkpoint
-   /*! @brief Start the Federation save at the specified scenario time.
-    *  @param freeze_sst Simulation scenario time to freeze.
-    *  @param save_label Save label for HLA Federation Save. */
-   virtual void start_federation_save_at_SST( double              freeze_sst,
-                                              std::wstring const &save_label ) override;
-
   protected:
    static std::string const type; ///< @trick_units{--} ExecutionControl type string.
 

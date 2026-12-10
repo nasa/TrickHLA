@@ -265,6 +265,9 @@ class ExecutionControl : public TrickHLA::ExecutionControlBase
    virtual void exit_freeze() override;
 
    // SpaceFOM extensions.
+   /*! @brief Set the pending Mode Transition Request (MTR) value.
+    *  @return True if valid, false otherwise.
+    *  @param mtr_value Mode transition request value to validate and set. */
    virtual bool set_pending_mtr( MTREnum mtr_value );
    /*! @brief Determine if the Mode Transition Request (MTR) is valid given the current mode.
     *  @return True if valid, false otherwise.
@@ -323,12 +326,6 @@ class ExecutionControl : public TrickHLA::ExecutionControlBase
     *  @return The success or failure of initiating the Federation Save.
     *  @param label The Save label for the HLA save process. */
    virtual bool save( std::wstring const &label ) override;
-
-   /*! @brief Start the Federation save at the specified scenario time.
-    *  @param freeze_sst Simulation scenario time to freeze.
-    *  @param save_label Save label for HLA Federation Save. */
-   virtual void start_federation_save_at_SST( double              freeze_sst,
-                                              std::wstring const &save_label ) override;
 
    //..........................................................................
    // Restore functions.

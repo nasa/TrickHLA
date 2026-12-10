@@ -90,9 +90,6 @@ class ExecutionConfiguration : public ExecutionConfigurationBase
    virtual void unpack() override;
 
    // Execution configuration specific functions.
-   /*! @brief Setup the Trick Ref Attributes for the ExecutionConfiguration object.
-    *  @param packing_obj Associated packing object. */
-   virtual void setup_ref_attributes( Packing *packing_obj ) override;
    /*! @brief Print the current Execution Configuration object to the console. */
    virtual void print_execution_configuration() const override;
 

@@ -355,6 +355,10 @@ bool LRTreeBase::has_node( LRTreeNodeBase const *node )
  */
 LRTreeNodeBase *LRTreeBase::find_node( size_t const node_id )
 {
+   // Perform a quick range check.
+   if ( (node_id < 0) || (node_id > (nodes.size() - 1)) ) {
+      return( nullptr );
+   }
    return ( this->nodes[node_id] );
 }
 
