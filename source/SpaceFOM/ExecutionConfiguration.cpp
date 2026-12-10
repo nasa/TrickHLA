@@ -45,8 +45,6 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
 #include <limits>
 #include <sstream>
 #include <string>
@@ -56,7 +54,6 @@ NASA, Johnson Space Center\n
 #include "trick/Executive.hh"
 #include "trick/attributes.h"
 #include "trick/message_type.h"
-#include "trick/reference.h"
 
 // SpaceFOM includes.
 #include "SpaceFOM/ExecutionConfiguration.hh"
@@ -78,13 +75,6 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/time/ScenarioTimeline.hh"
 #include "TrickHLA/utils/SleepTimeout.hh"
 #include "TrickHLA/utils/StringUtilities.hh"
-
-namespace TrickHLA
-{
-class LagCompensation;
-class ObjectDeletedHandler;
-class OwnershipHandler;
-} // namespace TrickHLA
 
 using namespace RTI1516_NAMESPACE;
 using namespace std;
