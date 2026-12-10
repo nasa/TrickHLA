@@ -187,7 +187,6 @@ bool LRTreeBase::build_tree()
          }
       }
    }
-
    return ( true );
 }
 
@@ -302,7 +301,6 @@ bool LRTreeBase::check_tree()
       // Mark check state false since no root node was found.
       check_state = false;
    }
-
    return ( check_state );
 }
 
@@ -355,11 +353,8 @@ bool LRTreeBase::has_node( LRTreeNodeBase const *node )
  */
 LRTreeNodeBase *LRTreeBase::find_node( size_t const node_id )
 {
-   // Perform a quick range check.
-   if ( (node_id < 0) || (node_id > (nodes.size() - 1)) ) {
-      return( nullptr );
-   }
-   return ( this->nodes[node_id] );
+   // Perform a range check.;
+   return ( ( node_id < nodes.size() ) ? this->nodes[node_id] : nullptr );
 }
 
 /*!
@@ -417,7 +412,6 @@ void LRTreeBase::print_path(
    } else {
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "No path matrix allocated.\n" );
    }
-
    return;
 }
 
@@ -469,7 +463,6 @@ void LRTreeBase::print_path(
    } else {
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "No path matrix allocated.\n", MSG_WARNING );
    }
-
    return;
 }
 
@@ -529,7 +522,6 @@ void LRTreeBase::print_paths( std::ostream &stream ) const
    } else {
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "No path matrix allocated.\n", MSG_WARNING );
    }
-
    return;
 }
 
@@ -570,7 +562,6 @@ bool LRTreeBase::allocate_paths()
          }
       }
    }
-
    return ( true );
 }
 
@@ -730,7 +721,6 @@ bool LRTreeBase::is_cyclic( LRTreeNodeBase const *node )
       // Increment the tree node level count.
       level++;
    }
-
    return ( cyclic );
 }
 
@@ -759,7 +749,6 @@ LRTreeNodeVector *LRTreeBase::get_path_to_root( size_t const node_id )
          node_ptr = node_ptr->parent;
       }
    }
-
    return ( return_vector );
 }
 
@@ -872,7 +861,6 @@ LRTreeNodeVector *LRTreeBase::find_path( size_t const local,
 LRTreeNodeVector *LRTreeBase::find_path( LRTreeNodeBase const *local,
                                          LRTreeNodeBase const *wrt )
 {
-
    // Protect against nullptr pointers.
    if ( ( local == nullptr ) || ( wrt == nullptr ) ) {
       if ( local == nullptr ) {
@@ -946,6 +934,5 @@ LRTreeNodeBase *LRTreeBase::find_common_node( LRTreeNodeVector *up_path,
          break;
       }
    }
-
    return ( common_node_ptr );
 }
