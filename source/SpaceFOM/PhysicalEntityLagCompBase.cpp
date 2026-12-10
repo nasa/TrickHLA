@@ -1,5 +1,5 @@
 /*!
-@file SpaceFOM/DynamicalEntityLagCompBase.cpp
+@file SpaceFOM/PhysicalEntityLagCompBase.cpp
 @ingroup SpaceFOM
 @brief This class provides the implementation for a TrickHLA SpaceFOM
 PhysicalEntity latency/lag compensation class.

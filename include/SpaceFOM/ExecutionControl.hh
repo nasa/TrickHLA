@@ -1,8 +1,8 @@
 /*!
 @file SpaceFOM/ExecutionControl.hh
 @ingroup SpaceFOM
-@brief This class provides and abstract base class as the base implementation
-for managing mode transitions.
+@brief This class provides and concrete ExecutionControl class instance that
+is compliant with the SpaceFOM::ExecutionControl behavior.
 
 @copyright Copyright 2026 United States Government as represented by the
 Administrator of the National Aeronautics and Space Administration.
@@ -117,7 +117,7 @@ class ExecutionControl : public TrickHLA::ExecutionControlBase
    }
    //
    // Execution Control initialization routines.
-   /*! @brief Setup the IMSim elelments needed in the ExecutionControl class
+   /*! @brief Setup the SpaceFOM elements needed in the ExecutionControl class
     * instance.
     * @param fed Associated federate object_service class instance. */
    virtual void setup( TrickHLA::Federate &fed ) override;

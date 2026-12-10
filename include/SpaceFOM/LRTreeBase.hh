@@ -88,8 +88,7 @@ class LRTreeBase
    /*! @brief Destructor. */
    virtual ~LRTreeBase();
 
-   /*! @brief Add a reference frame to the tree.
-    *  @details Add a node to the tree.
+   /*! @brief Add a node to the tree.
     *  @param node_ptr Pointer to the node to add.
     *  @return Success or failure of the add. */
    virtual bool add_node( LRTreeNodeBase *node_ptr );

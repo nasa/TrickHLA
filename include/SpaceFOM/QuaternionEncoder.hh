@@ -87,7 +87,7 @@ class QuaternionEncoder : public TrickHLA::OpaqueBuffer
 
    /*! @brief Encode the quaternion data for sending out. */
    void encode();
-   /*! @brief Decode the quaternion space/time coordinate data. */
+   /*! @brief Decode the quaternion data. */
    void decode();
 
    /*! @brief Get the quaternion data.

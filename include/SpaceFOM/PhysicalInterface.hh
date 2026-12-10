@@ -60,7 +60,7 @@ class PhysicalInterface : virtual public SpaceFOM::PhysicalInterfaceBase
    virtual ~PhysicalInterface() override;                                   // Destructor.
 
    // Initialize the packing object.
-   /*! @brief Set the reference to the physical entity data. */
+   /*! @brief Initialize the PhysicalInterface object instance. */
    virtual void initialize() override;
 
    // Access functions.
@@ -75,19 +75,19 @@ class PhysicalInterface : virtual public SpaceFOM::PhysicalInterfaceBase
 
    /*! @brief Packs the packing data object from the working data object(s),
     *  @details Called from the pack() function to pack the data from the working
-    *  data objects(s) into the pe_packing_data object.  */
+    *  data objects(s) into the interface_data object.  */
    virtual void pack_from_working_data() override;
 
    /*! @brief Unpacks the packing data object into the working data object(s),
     *  @details Called from the unpack() function to unpack the data in the
-    *  pe_packing_data object into the working data object(s). */
+    *  interface_data object into the working data object(s). */
    virtual void unpack_into_working_data() override;
 
-   /*! @brief Set the reference to the physical entity data.
+   /*! @brief Set the reference to the physical interface data.
     *  @param interface_data_ptr Pointer to the PhysicalInterface data instance. */
    virtual void set_data( PhysicalInterfaceData *interface_data_ptr );
 
-   /*! @brief Get the reference to the physical entity data.
+   /*! @brief Get the reference to the physical interface data.
     *  @return Pointer to the PhysicalInterface data. */
    virtual PhysicalInterfaceData *get_data()
    {

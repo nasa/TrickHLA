@@ -103,7 +103,7 @@ class LRTreeNodeBase
     *  @return True if this is the root node, false otherwise. */
    virtual bool is_root() { return ( is_root_node ); }
 
-   /*! @brief Set this reference frame as the root reference frame.
+   /*! @brief Set this node as the root node in the tree.
     *  @return True if set succeeded, false otherwise. */
    virtual bool set_root( bool root_state );
 

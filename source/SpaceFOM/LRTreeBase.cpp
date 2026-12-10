@@ -12,9 +12,9 @@ node; all other nodes will reference a single parent node that must also be in
 the LRTree.  The resulting hierarchical tree will insure that one and only
 one path exists through the LRTree connecting any two nodes.
 
-This construct will be use in the SpaceFOM as the basis for the Reference
-node Tree.  The paths between nodes will provide the information necessary
-to compute transformations between nodes.
+This construct will be use in the SpaceFOM as the basis for the node Tree.
+The paths between nodes will provide the information necessary to compute
+transformations between nodes.
 
 Note: this implementation does NOT manage node memory allocation.
 

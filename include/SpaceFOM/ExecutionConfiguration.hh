@@ -115,7 +115,7 @@ class ExecutionConfiguration : public TrickHLA::ExecutionConfigurationBase
    /*! @brief Initialization constructor for the TrickHLA ExecutionConfiguration class.
     *  @param s_define_name Full path name in the S_define for this ExecutionConfiguration instance. */
    explicit ExecutionConfiguration( std::string const &s_define_name );
-   /*! @brief Pure virtual destructor for the SpaceFOM ExecutionConfiguration class. */
+   /*! @brief Virtual destructor for the SpaceFOM ExecutionConfiguration class. */
    virtual ~ExecutionConfiguration() override;
 
    // Default data.

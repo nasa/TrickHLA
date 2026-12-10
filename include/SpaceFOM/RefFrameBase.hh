@@ -168,8 +168,8 @@ class RefFrameBase : public TrickHLA::Packing, public SpaceFOM::LRTreeNodeBase
     *  @return True if set succeeded, false otherwise. */
    virtual bool set_root( bool root_state ) override;
 
-   /*! @brief Get the current scenario time associated with the PhysicalEntity.
-    *  @return Current time associated with the PhysicalEntity. */
+   /*! @brief Get the current scenario time associated with the RefFrame.
+    *  @return Current time associated with the RefFrame. */
    double get_time() const
    {
       return packing_data.state.time;

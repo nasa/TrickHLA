@@ -69,9 +69,9 @@ class RefFrameTree : public SpaceFOM::LRTreeBase
 
   public:
    // Public constructors and destructors.
-   /*! @brief Default constructor for the SpaceFOM RefFrameBase class. */
+   /*! @brief Default constructor for the SpaceFOM RefFrameTree class. */
    RefFrameTree();
-   /*! @brief Destructor for the SpaceFOM RefFrameBase class. */
+   /*! @brief Destructor for the SpaceFOM RefFrameTree class. */
    virtual ~RefFrameTree() override;
 
    /*! @brief Add a reference frame to the tree.

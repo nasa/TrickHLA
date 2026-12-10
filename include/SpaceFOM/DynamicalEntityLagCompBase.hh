@@ -5,7 +5,7 @@
 compensation class.
 
 This is the base implementation for the Space Reference FOM (SpaceFOM) interface
-to the PhysicalEntity latency compensation object.
+to the DynamicalEntity latency compensation object.
 
 @copyright Copyright 2023 United States Government as represented by the
 Administrator of the National Aeronautics and Space Administration.
@@ -97,7 +97,7 @@ class DynamicalEntityLagCompBase : public PhysicalEntityLagCompBase
    virtual void bypass_receive_lag_compensation() override;
 
   protected:
-   DynamicalEntityBase &de_entity; ///< @trick_units{--} @trick_io{**}  PhysicalEntity to compensate.
+   DynamicalEntityBase &de_entity; ///< @trick_units{--} @trick_io{**}  DynamicalEntity to compensate.
 
    // Setup Object Attribute references. These are set in initialize_callback
    // routine and used for efficiency and ownership transfer in unpack routines.

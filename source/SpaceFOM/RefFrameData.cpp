@@ -2,7 +2,7 @@
 @file SpaceFOM/RefFrameData.cpp
 @ingroup SpaceFOM
 @brief A simple class that contains the date fields required to encode
-and decode a SISO Space Reference FOM PhysicalEntity data type.
+and decode a SISO Space Reference FOM RefFrame data type.
 
 @copyright Copyright 2024 United States Government as represented by the
 Administrator of the National Aeronautics and Space Administration.

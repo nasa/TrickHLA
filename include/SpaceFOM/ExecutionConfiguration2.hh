@@ -70,7 +70,7 @@ class ExecutionConfiguration2 : public SpaceFOM::ExecutionConfiguration
    /*! @brief Initialization constructor for the TrickHLA ExecutionConfiguration2 class.
     *  @param s_define_name Full path name in the S_define for this ExecutionConfiguration2 instance. */
    explicit ExecutionConfiguration2( std::string const &s_define_name );
-   /*! @brief Pure virtual destructor for the SpaceFOM ExecutionConfiguration2 class. */
+   /*! @brief Virtual destructor for the SpaceFOM ExecutionConfiguration2 class. */
    virtual ~ExecutionConfiguration2() override;
 
    // Default data.

@@ -1,7 +1,7 @@
 /*!
 @file SpaceFOM/DynamicalEntityLagCompInteg.hh
 @ingroup SpaceFOM
-@brief Definition of the TrickHLA SpaceFOM physical entity latency/lag
+@brief Definition of the TrickHLA SpaceFOM DynamicalEntity latency/lag
 compensation class that uses integration to compensate the state.
 
 This is the base implementation for the Space Reference FOM (SpaceFOM) interface
