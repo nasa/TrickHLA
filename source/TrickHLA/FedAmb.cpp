@@ -115,7 +115,8 @@ using namespace TrickHLA;
  * input stream.
  * @job_class{initialization}
  */
-FedAmb::FedAmb( Federate &fed )
+FedAmb::FedAmb(
+   Federate &fed )
    : FedAmbBase( fed )
 {
    return;

@@ -81,7 +81,8 @@ void SpaceTimeCoordinateData::initialize()
 /*!
  * @job_class{scheduled}
  */
-void SpaceTimeCoordinateData::copy( SpaceTimeCoordinateData const &stc_data )
+void SpaceTimeCoordinateData::copy(
+   SpaceTimeCoordinateData const &stc_data )
 {
    V_COPY( this->pos, stc_data.pos );
    V_COPY( this->vel, stc_data.vel );
@@ -162,7 +163,8 @@ bool SpaceTimeCoordinateData::is_equal(
 /*!
  * @job_class{scheduled}
  */
-void SpaceTimeCoordinateData::print_data( std::ostream &stream ) const
+void SpaceTimeCoordinateData::print_data(
+   std::ostream &stream ) const
 {
    // Set the print precision.
    stream.precision( 15 );

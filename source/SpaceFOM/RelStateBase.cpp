@@ -385,7 +385,8 @@ bool RelStateBase::compute_state(
 /*!
  * @job_class{scheduled}
  */
-void RelStateBase::print_path_transform( std::ostream &stream ) const
+void RelStateBase::print_path_transform(
+   std::ostream &stream ) const
 {
    // Call the path transformation print function.
    path_transform.print_data( stream );

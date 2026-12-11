@@ -38,7 +38,8 @@ using namespace TrickHLA;
  * @details Construct the base Federate Ambassador given the Federate reference.
  * @job_class{initialization}
  */
-FedAmbBase::FedAmbBase( Federate &fed )
+FedAmbBase::FedAmbBase(
+   Federate &fed )
    : federate( &fed ),
      object_service( fed.get_object_service() ),
      interaction_service( fed.get_interaction_service() ),

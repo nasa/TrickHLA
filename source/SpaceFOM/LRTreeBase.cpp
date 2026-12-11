@@ -92,7 +92,8 @@ LRTreeBase::~LRTreeBase()
 /*!
  * @job_class{initialize}
  */
-bool LRTreeBase::add_node( LRTreeNodeBase *node_ptr )
+bool LRTreeBase::add_node(
+   LRTreeNodeBase *node_ptr )
 {
    // Check to see if the node pointer is nullptr.
    if ( node_ptr == nullptr ) {
@@ -307,7 +308,8 @@ bool LRTreeBase::check_tree()
 /*!
  * @job_class{scheduled}
  */
-bool LRTreeBase::has_node( size_t const node_id )
+bool LRTreeBase::has_node(
+   size_t const node_id )
 {
    return ( node_id < nodes.size() );
 }
@@ -315,7 +317,8 @@ bool LRTreeBase::has_node( size_t const node_id )
 /*!
  * @job_class{scheduled}
  */
-bool LRTreeBase::has_node( char const *name )
+bool LRTreeBase::has_node(
+   char const *name )
 {
    if ( name == nullptr ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
@@ -329,7 +332,8 @@ bool LRTreeBase::has_node( char const *name )
 /*!
  * @job_class{scheduled}
  */
-bool LRTreeBase::has_node( string const &name )
+bool LRTreeBase::has_node(
+   string const &name )
 {
    // Returns true if the node was found, false otherwise.
    return ( node_map.find( name ) != node_map.end() );
@@ -338,7 +342,8 @@ bool LRTreeBase::has_node( string const &name )
 /*!
  * @job_class{scheduled}
  */
-bool LRTreeBase::has_node( LRTreeNodeBase const *node )
+bool LRTreeBase::has_node(
+   LRTreeNodeBase const *node )
 {
    for ( auto const *node_item : nodes ) { // cppcheck-suppress [useStlAlgorithm]
       if ( node_item == node ) {
@@ -351,7 +356,8 @@ bool LRTreeBase::has_node( LRTreeNodeBase const *node )
 /*!
  * @job_class{scheduled}
  */
-LRTreeNodeBase *LRTreeBase::find_node( size_t const node_id )
+LRTreeNodeBase *LRTreeBase::find_node(
+   size_t const node_id )
 {
    // Perform a range check.;
    return ( ( node_id < nodes.size() ) ? this->nodes[node_id] : nullptr );
@@ -360,7 +366,8 @@ LRTreeNodeBase *LRTreeBase::find_node( size_t const node_id )
 /*!
  * @job_class{scheduled}
  */
-LRTreeNodeBase *LRTreeBase::find_node( char const *name )
+LRTreeNodeBase *LRTreeBase::find_node(
+   char const *name )
 {
    if ( name == nullptr ) {
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr node name.\n", MSG_WARNING );
@@ -372,7 +379,8 @@ LRTreeNodeBase *LRTreeBase::find_node( char const *name )
 /*!
  * @job_class{scheduled}
  */
-LRTreeNodeBase *LRTreeBase::find_node( string const &name )
+LRTreeNodeBase *LRTreeBase::find_node(
+   string const &name )
 {
    map< string, LRTreeNodeBase * >::iterator map_iter;
 
@@ -390,7 +398,8 @@ LRTreeNodeBase *LRTreeBase::find_node( string const &name )
 /*!
  * @job_class{scheduled}
  */
-void LRTreeBase::print_nodes( std::ostream &stream ) const
+void LRTreeBase::print_nodes(
+   std::ostream &stream ) const
 {
    for ( size_t iinc = 0; iinc < nodes.size(); ++iinc ) {
       nodes[iinc]->print_node( stream );
@@ -469,7 +478,8 @@ void LRTreeBase::print_path(
 /*!
  * @job_class{scheduled}
  */
-void LRTreeBase::print_paths( std::ostream &stream ) const
+void LRTreeBase::print_paths(
+   std::ostream &stream ) const
 {
    // Check to see if a paths matrix has been allocated.
    if ( paths != nullptr ) {
@@ -673,7 +683,8 @@ LRTreeNodeBase *LRTreeBase::find_root()
 /*
  * @job_class{scheduled}
  */
-bool LRTreeBase::is_cyclic( LRTreeNodeBase const *node )
+bool LRTreeBase::is_cyclic(
+   LRTreeNodeBase const *node )
 {
    size_t node_id;
    size_t level = 0;
@@ -727,7 +738,8 @@ bool LRTreeBase::is_cyclic( LRTreeNodeBase const *node )
 /*
  * @job_class{scheduled}
  */
-LRTreeNodeVector *LRTreeBase::get_path_to_root( size_t const node_id )
+LRTreeNodeVector *LRTreeBase::get_path_to_root(
+   size_t const node_id )
 {
    LRTreeNodeBase   *node_ptr;
    LRTreeNodeVector *return_vector = nullptr;
@@ -755,7 +767,8 @@ LRTreeNodeVector *LRTreeBase::get_path_to_root( size_t const node_id )
 /*
  * @job_class{scheduled}
  */
-LRTreeNodeVector *LRTreeBase::get_path_to_root( LRTreeNodeBase const *node )
+LRTreeNodeVector *LRTreeBase::get_path_to_root(
+   LRTreeNodeBase const *node )
 {
    // Protect against nullptr pointers.
    if ( node == nullptr ) {
@@ -770,8 +783,9 @@ LRTreeNodeVector *LRTreeBase::get_path_to_root( LRTreeNodeBase const *node )
 /*!
  * @job_class{scheduled}
  */
-LRTreeNodeVector *LRTreeBase::find_path( size_t const local,
-                                         size_t const wrt )
+LRTreeNodeVector *LRTreeBase::find_path(
+   size_t const local,
+   size_t const wrt )
 {
    LRTreeNodeVector *up_path     = nullptr;
    LRTreeNodeVector *down_path   = nullptr;
@@ -858,8 +872,9 @@ LRTreeNodeVector *LRTreeBase::find_path( size_t const local,
 /*!
  * @job_class{scheduled}
  */
-LRTreeNodeVector *LRTreeBase::find_path( LRTreeNodeBase const *local,
-                                         LRTreeNodeBase const *wrt )
+LRTreeNodeVector *LRTreeBase::find_path(
+   LRTreeNodeBase const *local,
+   LRTreeNodeBase const *wrt )
 {
    // Protect against nullptr pointers.
    if ( ( local == nullptr ) || ( wrt == nullptr ) ) {
@@ -879,8 +894,9 @@ LRTreeNodeVector *LRTreeBase::find_path( LRTreeNodeBase const *local,
 /*!
  * @job_class{scheduled}
  */
-LRTreeNodeBase *LRTreeBase::find_common_node( size_t const local,
-                                              size_t const wrt )
+LRTreeNodeBase *LRTreeBase::find_common_node(
+   size_t const local,
+   size_t const wrt )
 {
    LRTreeNodeVector *up_path         = nullptr;
    LRTreeNodeVector *down_path       = nullptr;
@@ -905,8 +921,9 @@ LRTreeNodeBase *LRTreeBase::find_common_node( size_t const local,
 /*!
  * @job_class{scheduled}
  */
-LRTreeNodeBase *LRTreeBase::find_common_node( LRTreeNodeVector *up_path,
-                                              LRTreeNodeVector *down_path )
+LRTreeNodeBase *LRTreeBase::find_common_node(
+   LRTreeNodeVector *up_path,
+   LRTreeNodeVector *down_path )
 {
    LRTreeNodeBase *common_node_ptr = nullptr;
 

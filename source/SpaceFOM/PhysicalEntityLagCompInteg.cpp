@@ -53,7 +53,8 @@ using namespace SpaceFOM;
 /*!
  * @job_class{initialization}
  */
-PhysicalEntityLagCompInteg::PhysicalEntityLagCompInteg( PhysicalEntityBase &entity_ref ) // RETURN: -- None.
+PhysicalEntityLagCompInteg::PhysicalEntityLagCompInteg( // RETURN: -- None.
+   PhysicalEntityBase &entity_ref )
    : PhysicalEntityLagCompBase( entity_ref ),
      TrickHLA::LagCompensationInteg()
 {

@@ -93,7 +93,8 @@ void InteractionHandler::initialize_callback(
 /*!
  * @job_class{default_data}
  */
-void InteractionHandler::set_interaction( TrickHLA::Interaction *inter )
+void InteractionHandler::set_interaction(
+   TrickHLA::Interaction *inter )
 {
    // Check for initialization.
    if ( initialized ) {

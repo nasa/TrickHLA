@@ -105,7 +105,8 @@ using namespace TrickHLA;
 /*!
  * @job_class{initialization}
  */
-ObjectServices::ObjectServices( Federate &fed )
+ObjectServices::ObjectServices(
+   Federate &fed )
    : obj_count( 0 ),
      objects( nullptr ),
      obj_discovery_mutex(),

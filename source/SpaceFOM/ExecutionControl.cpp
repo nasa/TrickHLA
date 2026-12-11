@@ -3049,7 +3049,8 @@ bool ExecutionControl::is_designated_late_joiner()
 /*!
  *  @job_class{freeze}
  */
-bool ExecutionControl::save( wstring const &label )
+bool ExecutionControl::save(
+   wstring const &label )
 {
    THLASaveProcessEnum current_save_state;
    std::string         label_str;

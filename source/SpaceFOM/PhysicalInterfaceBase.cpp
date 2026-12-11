@@ -259,7 +259,8 @@ void PhysicalInterfaceBase::initialize_callback(
 /*!
  * @job_class{initialization}
  */
-void PhysicalInterfaceBase::set_name( std::string const &new_name )
+void PhysicalInterfaceBase::set_name(
+   std::string const &new_name )
 {
    if ( this->object != nullptr && this->object->create_HLA_instance && new_name.empty() ) {
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected empty interface name!\n", MSG_WARNING );
@@ -271,7 +272,8 @@ void PhysicalInterfaceBase::set_name( std::string const &new_name )
 /*!
  * @job_class{initialization}
  */
-void PhysicalInterfaceBase::set_parent( std::string const &new_parent_name )
+void PhysicalInterfaceBase::set_parent(
+   std::string const &new_parent_name )
 {
    if ( this->object != nullptr
         && this->object->create_HLA_instance
@@ -349,7 +351,8 @@ void PhysicalInterfaceBase::unpack()
 /*!
  * @job_class{scheduled}
  */
-void PhysicalInterfaceBase::print_data( std::ostream &stream ) const
+void PhysicalInterfaceBase::print_data(
+   std::ostream &stream ) const
 {
    double euler_angles[3];
 

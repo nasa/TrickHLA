@@ -72,7 +72,8 @@ RefFrameTree::~RefFrameTree()
 /*!
  * @job_class{initialization}
  */
-bool RefFrameTree::add_frame( RefFrameBase *frame_ptr )
+bool RefFrameTree::add_frame(
+   RefFrameBase *frame_ptr )
 {
    return ( add_node( frame_ptr ) );
 }
@@ -80,7 +81,8 @@ bool RefFrameTree::add_frame( RefFrameBase *frame_ptr )
 /*!
  * @job_class{scheduled}
  */
-void RefFrameTree::print_tree( std::ostream &stream ) const
+void RefFrameTree::print_tree(
+   std::ostream &stream ) const
 {
    if ( debug || DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
@@ -95,7 +97,8 @@ void RefFrameTree::print_tree( std::ostream &stream ) const
 /*!
  * @job_class{scheduled}
  */
-bool RefFrameTree::has_frame( char const *name )
+bool RefFrameTree::has_frame(
+   char const *name )
 {
    return ( has_node( name ) );
 }
@@ -103,7 +106,8 @@ bool RefFrameTree::has_frame( char const *name )
 /*!
  * @job_class{scheduled}
  */
-bool RefFrameTree::has_frame( string const &name )
+bool RefFrameTree::has_frame(
+   string const &name )
 {
    return ( has_node( name ) );
 }
@@ -111,7 +115,8 @@ bool RefFrameTree::has_frame( string const &name )
 /*!
  * @job_class{scheduled}
  */
-bool RefFrameTree::has_frame( RefFrameBase const *frame )
+bool RefFrameTree::has_frame(
+   RefFrameBase const *frame )
 {
    return ( has_node( frame ) );
 }
@@ -119,7 +124,8 @@ bool RefFrameTree::has_frame( RefFrameBase const *frame )
 /*!
  * @job_class{scheduled}
  */
-RefFrameBase *RefFrameTree::find_frame( char const *name )
+RefFrameBase *RefFrameTree::find_frame(
+   char const *name )
 {
    return ( static_cast< RefFrameBase * >( find_node( name ) ) );
 }
@@ -127,7 +133,8 @@ RefFrameBase *RefFrameTree::find_frame( char const *name )
 /*!
  * @job_class{scheduled}
  */
-RefFrameBase *RefFrameTree::find_frame( string const &name )
+RefFrameBase *RefFrameTree::find_frame(
+   string const &name )
 {
    return ( static_cast< RefFrameBase * >( find_node( name ) ) );
 }

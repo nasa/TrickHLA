@@ -95,7 +95,8 @@ using namespace TrickHLA;
 /*!
  * @job_class{initialization}
  */
-InteractionServices::InteractionServices( Federate &fed )
+InteractionServices::InteractionServices(
+   Federate &fed )
    : inter_count( 0 ),
      interactions( nullptr ),
      interactions_queue(),

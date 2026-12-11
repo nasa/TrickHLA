@@ -355,7 +355,8 @@ void PhysicalEntityBase::initialize_callback(
 /*!
  * @job_class{initialization}
  */
-void PhysicalEntityBase::set_name( std::string const &new_name )
+void PhysicalEntityBase::set_name(
+   std::string const &new_name )
 {
    pe_packing_data.set_name( new_name );
    return;
@@ -364,7 +365,8 @@ void PhysicalEntityBase::set_name( std::string const &new_name )
 /*!
  * @job_class{initialization}
  */
-void PhysicalEntityBase::set_type( std::string const &new_type )
+void PhysicalEntityBase::set_type(
+   std::string const &new_type )
 {
    pe_packing_data.set_type( new_type );
    return;
@@ -373,7 +375,8 @@ void PhysicalEntityBase::set_type( std::string const &new_type )
 /*!
  * @job_class{initialization}
  */
-void PhysicalEntityBase::set_status( std::string const &new_status )
+void PhysicalEntityBase::set_status(
+   std::string const &new_status )
 {
    pe_packing_data.set_status( new_status );
    return;
@@ -382,7 +385,8 @@ void PhysicalEntityBase::set_status( std::string const &new_status )
 /*!
  * @job_class{initialization}
  */
-void PhysicalEntityBase::set_parent_frame( std::string const &new_frame )
+void PhysicalEntityBase::set_parent_frame(
+   std::string const &new_frame )
 {
    pe_packing_data.set_parent_frame( new_frame );
    return;
@@ -464,7 +468,8 @@ void PhysicalEntityBase::unpack()
 /*!
  * @job_class{scheduled}
  */
-void PhysicalEntityBase::debug_print( std::ostream &stream ) const
+void PhysicalEntityBase::debug_print(
+   std::ostream &stream ) const
 {
    double euler_angles[3];
    pe_packing_data.state.att.get_Euler_deg( Roll_Pitch_Yaw, euler_angles );

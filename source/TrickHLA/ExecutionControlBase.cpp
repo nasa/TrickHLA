@@ -938,13 +938,15 @@ void ExecutionControlBase::exit_freeze()
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-parameter"
-void ExecutionControlBase::check_pause( double const check_pause_delta )
+void ExecutionControlBase::check_pause(
+   double const check_pause_delta )
 {
    return;
 }
 #pragma GCC diagnostic pop
 
-void ExecutionControlBase::check_pause_at_init( double const check_pause_delta )
+void ExecutionControlBase::check_pause_at_init(
+   double const check_pause_delta )
 {
    // Dispatch to the ExecutionControl method.
    check_pause( check_pause_delta );
@@ -953,7 +955,8 @@ void ExecutionControlBase::check_pause_at_init( double const check_pause_delta )
    set_freeze_announced( is_master() );
 }
 
-void ExecutionControlBase::set_master( bool master_flag )
+void ExecutionControlBase::set_master(
+   bool master_flag )
 {
    // Don't change the master flag setting if the user has preset a value
    // in the input.py file.
@@ -1155,7 +1158,8 @@ void ExecutionControlBase::save_process()
 /*!
  *  @job_class{freeze}
  */
-bool ExecutionControlBase::save( wstring const &label )
+bool ExecutionControlBase::save(
+   wstring const &label )
 {
    THLASaveProcessEnum current_save_state;
    std::string         current_save_state_str;
@@ -1440,7 +1444,8 @@ bool ExecutionControlBase::restore_waiting_for_request_status()
 /*!
  *  @job_class{freeze}
  */
-void ExecutionControlBase::restore_request( std::wstring const &label )
+void ExecutionControlBase::restore_request(
+   std::wstring const &label )
 {
    save_restore_service->restore_request( label );
    return;
@@ -1551,7 +1556,8 @@ void ExecutionControlBase::restore_failed()
 /*!
  *  @job_class{freeze}
  */
-bool ExecutionControlBase::restore( wstring const &label )
+bool ExecutionControlBase::restore(
+   wstring const &label )
 {
    THLARestoreProcessEnum current_restore_state;
    std::string            current_restore_state_str;
@@ -1870,7 +1876,8 @@ void ExecutionControlBase::refresh_least_common_time_step()
    set_least_common_time_step( this->least_common_time_step_seconds );
 }
 
-void ExecutionControlBase::set_time_padding( double const t )
+void ExecutionControlBase::set_time_padding(
+   double const t )
 {
    this->time_padding = t;
 }

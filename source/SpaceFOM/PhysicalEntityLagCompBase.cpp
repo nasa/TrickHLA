@@ -61,7 +61,8 @@ using namespace SpaceFOM;
 /*!
  * @job_class{initialization}
  */
-PhysicalEntityLagCompBase::PhysicalEntityLagCompBase( PhysicalEntityBase &entity_ref ) // RETURN: -- None.
+PhysicalEntityLagCompBase::PhysicalEntityLagCompBase( // RETURN: -- None.
+   PhysicalEntityBase &entity_ref )
    : TrickHLA::LagCompensation( "PhysicalEntityLagCompBase" ),
      debug( false ),
      entity( entity_ref ),
@@ -344,7 +345,8 @@ void PhysicalEntityLagCompBase::load_lag_comp_data()
 /*!
  * @job_class{scheduled}
  */
-void PhysicalEntityLagCompBase::print_lag_comp_data( std::ostream &stream ) const
+void PhysicalEntityLagCompBase::print_lag_comp_data(
+   std::ostream &stream ) const
 {
    double euler_angles[3];
 

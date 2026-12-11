@@ -102,7 +102,8 @@ using namespace TrickHLA;
 //-----------------------------------------------------------
 // Save Restore process state enumeration support functions.
 //-----------------------------------------------------------
-std::string TrickHLA::to_string( THLASaveProcessEnum save_state )
+std::string TrickHLA::to_string(
+   THLASaveProcessEnum save_state )
 {
    switch ( save_state ) {
       case THLASaveProcessEnum::SAVE_NONE:
@@ -138,7 +139,8 @@ std::string TrickHLA::to_string( THLASaveProcessEnum save_state )
    return ( "SAVE_UNKNOWN" );
 }
 
-std::string TrickHLA::to_string( THLARestoreProcessEnum restore_state )
+std::string TrickHLA::to_string(
+   THLARestoreProcessEnum restore_state )
 {
    switch ( restore_state ) {
       case THLARestoreProcessEnum::RESTORE_NONE:
@@ -193,7 +195,8 @@ std::string TrickHLA::to_string( THLARestoreProcessEnum restore_state )
  *
  * @job_class{initialization}
  */
-SaveRestoreServices::SaveRestoreServices( Federate &fed )
+SaveRestoreServices::SaveRestoreServices(
+   Federate &fed )
    : federate( &fed ),
      object_service( fed.get_object_service() ),
      interaction_service( fed.get_interaction_service() ),
@@ -222,7 +225,8 @@ SaveRestoreServices::~SaveRestoreServices()
 /*!
  *  @job_class{scheduled}
  */
-void SaveRestoreServices::save_set_label( wstring const &label )
+void SaveRestoreServices::save_set_label(
+   wstring const &label )
 {
    // FIXME: May need some protections here.
 
@@ -239,7 +243,8 @@ void SaveRestoreServices::save_set_label( wstring const &label )
 /*!
  *  @job_class{initialization}
  */
-bool SaveRestoreServices::set_HLA_save_directory( std::string const &path )
+bool SaveRestoreServices::set_HLA_save_directory(
+   std::string const &path )
 {
    // If the save directory is not specified, set it to the current RUN directory
    if ( path.empty() ) {
@@ -301,7 +306,8 @@ bool SaveRestoreServices::check_HLA_save_directory()
 /*!
  *  @job_class{scheduled}
  */
-bool SaveRestoreServices::save_set_state( THLASaveProcessEnum state )
+bool SaveRestoreServices::save_set_state(
+   THLASaveProcessEnum state )
 {
    // Check to make sure that Save and Restore is supported for this federate.
    if ( ( !execution_control->is_save_and_restore_supported() )
@@ -452,7 +458,8 @@ void SaveRestoreServices::save_request(
 /*!
  *  @job_class{scheduled}
  */
-void SaveRestoreServices::save( wstring const &label )
+void SaveRestoreServices::save(
+   wstring const &label )
 {
    std::string label_str;
    std::string checkpoint_file_name;
@@ -912,7 +919,8 @@ void SaveRestoreServices::request_federation_save_status() // cppcheck-suppress 
 /*!
  *  @job_class{scheduled}
  */
-void SaveRestoreServices::restore_set_label( wstring const &label )
+void SaveRestoreServices::restore_set_label(
+   wstring const &label )
 {
    // FIXME: May need some protections here.
 
@@ -1136,7 +1144,8 @@ bool SaveRestoreServices::read_known_federates_from_file(
 /*!
  *  @job_class{scheduled}
  */
-bool SaveRestoreServices::restore_set_state( THLARestoreProcessEnum state )
+bool SaveRestoreServices::restore_set_state(
+   THLARestoreProcessEnum state )
 {
    // Check to make sure that Save and Restore is supported for this federate.
    if ( ( !execution_control->is_save_and_restore_supported() )
@@ -1288,7 +1297,8 @@ void SaveRestoreServices::restore_waiting_for_request_status()
 /*!
  *  @job_class{scheduled}
  */
-void SaveRestoreServices::restore_request( wstring const &label )
+void SaveRestoreServices::restore_request(
+   wstring const &label )
 {
    // Just return if HLA save and restore is not supported by the simulation
    // initialization scheme selected by the user.
@@ -1359,7 +1369,8 @@ void SaveRestoreServices::restore_request( wstring const &label )
    return;
 }
 
-std::string SaveRestoreServices::to_string( FederateRestoreStatusVector const &response )
+std::string SaveRestoreServices::to_string(
+   FederateRestoreStatusVector const &response )
 {
    ostringstream response_msg;
 
@@ -1373,7 +1384,8 @@ std::string SaveRestoreServices::to_string( FederateRestoreStatusVector const &r
    return ( response_msg.str() );
 }
 
-std::string SaveRestoreServices::to_string( FederateRestoreStatus const &restore_status )
+std::string SaveRestoreServices::to_string(
+   FederateRestoreStatus const &restore_status )
 {
    std::ostringstream restore_status_str;
 
@@ -2128,7 +2140,6 @@ void SaveRestoreServices::restore_failed()
  */
 void SaveRestoreServices::restore_joined_federates()
 {
-
    // Loop through the joined federates.
    for ( auto &joined_fed_item : federate->joined_federates_map ) {
 

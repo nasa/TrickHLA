@@ -149,7 +149,8 @@ int TimeOfDayCTETimeline::clock_stop()
    return 0;
 }
 
-void TimeOfDayCTETimeline::set_clock_ID( clockid_t const id ) // NOLINT
+void TimeOfDayCTETimeline::set_clock_ID(
+   clockid_t const id ) // NOLINT
 {
    this->clk_id = id;
 

@@ -132,7 +132,8 @@ using namespace TrickHLA;
 //--------------------------------------------------------------------
 // Joined federate update process state enumeration support functions.
 //--------------------------------------------------------------------
-std::string TrickHLA::to_string( THLAFederateUpdateProcessEnum update_state )
+std::string TrickHLA::to_string(
+   THLAFederateUpdateProcessEnum update_state )
 {
    switch ( update_state ) {
       case THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_NONE:
@@ -958,7 +959,8 @@ FederateHandle Federate::decode_federate_handle(
    return fed_handle;
 }
 
-wstring Federate::get_federate_MOM_name( KnownFederate const &federate )
+wstring Federate::get_federate_MOM_name(
+   KnownFederate const &federate )
 {
    wstring federate_MOM_name;
 
@@ -1590,7 +1592,6 @@ bool Federate::verify_joined_federates()
  */
 void Federate::update_joined_federates()
 {
-
    // Just return if the joined federate update process is not active.
    if ( federate_update_state == THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_NONE ) {
       return;
@@ -2292,7 +2293,8 @@ void Federate::update_and_print_joined_federates()
 /*!
  *  @job_class{initialization}
  */
-void Federate::get_joined_federate_handle_set( RTI1516_NAMESPACE::FederateHandleSet &handle_set )
+void Federate::get_joined_federate_handle_set(
+   RTI1516_NAMESPACE::FederateHandleSet &handle_set )
 {
    // When auto_unlock_mutex goes out of scope it automatically unlocks the
    // mutex even if there is an exception.
@@ -3284,7 +3286,8 @@ void Federate::goto_run()
 /*!
  *  @job_class{scheduled}
  */
-void Federate::save( string const &label )
+void Federate::save(
+   string const &label )
 {
    wstring label_wstr;
 
@@ -3300,7 +3303,8 @@ void Federate::save( string const &label )
 /*!
  *  @job_class{scheduled}
  */
-void Federate::save( wstring const &label )
+void Federate::save(
+   wstring const &label )
 {
    string label_str;
    StringUtilities::to_string( label_str, label );
@@ -3382,7 +3386,8 @@ void Federate::save_at_HLT(
 /*!
  *  @job_class{scheduled}
  */
-void Federate::restore( string const &label )
+void Federate::restore(
+   string const &label )
 {
    wstring label_wstr;
 
@@ -3398,7 +3403,8 @@ void Federate::restore( string const &label )
 /*!
  *  @job_class{scheduled}
  */
-void Federate::restore( wstring const &label )
+void Federate::restore(
+   wstring const &label )
 {
    string label_str;
    StringUtilities::to_string( label_str, label );
@@ -3583,7 +3589,8 @@ void Federate::checkpoint_restart()
 /*!
  *  @job_class{initialization}
  */
-void Federate::add_report( THLAReportFormatEnum format )
+void Federate::add_report(
+   THLAReportFormatEnum format )
 {
    reporting_service.add_report( format );
    return;
@@ -3592,7 +3599,8 @@ void Federate::add_report( THLAReportFormatEnum format )
 /*!
  *  @job_class{initialization}
  */
-void Federate::remove_report( THLAReportFormatEnum format )
+void Federate::remove_report(
+   THLAReportFormatEnum format )
 {
    reporting_service.remove_report( format );
    return;

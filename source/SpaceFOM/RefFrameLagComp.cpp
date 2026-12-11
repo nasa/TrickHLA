@@ -59,7 +59,8 @@ using namespace SpaceFOM;
 /*!
  * @job_class{initialization}
  */
-RefFrameLagComp::RefFrameLagComp( RefFrameBase &entity_ref ) // RETURN: -- None.
+RefFrameLagComp::RefFrameLagComp( // RETURN: -- None.
+   RefFrameBase &entity_ref )
    : RefFrameLagCompInteg( entity_ref )
 {
    // Assign the integrator state references.

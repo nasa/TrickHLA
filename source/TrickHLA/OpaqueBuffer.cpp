@@ -88,7 +88,8 @@ OpaqueBuffer::~OpaqueBuffer() // RETURN: -- None.
 /*!
  * @job_class{initialization}
  */
-void OpaqueBuffer::set_byte_alignment( unsigned int const size )
+void OpaqueBuffer::set_byte_alignment(
+   unsigned int const size )
 {
    switch ( size ) {
       case 1:

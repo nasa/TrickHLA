@@ -60,7 +60,8 @@ PhysicalEntityData::PhysicalEntityData()
 /*!
  * @job_class{initialization}
  */
-PhysicalEntityData::PhysicalEntityData( PhysicalEntityData const &source )
+PhysicalEntityData::PhysicalEntityData(
+   PhysicalEntityData const &source )
 {
    this->copy( source ); // NOLINT
 }
@@ -91,7 +92,8 @@ PhysicalEntityData &PhysicalEntityData::operator=(
 /*!
  * @job_class{scheduled}
  */
-void PhysicalEntityData::copy( PhysicalEntityData const &source )
+void PhysicalEntityData::copy(
+   PhysicalEntityData const &source )
 {
    // Copy the string based parameters.
    this->name         = source.name;
@@ -118,7 +120,8 @@ void PhysicalEntityData::copy( PhysicalEntityData const &source )
 /*!
  * @job_class{scheduled}
  */
-void PhysicalEntityData::print_data( std::ostream &stream ) const
+void PhysicalEntityData::print_data(
+   std::ostream &stream ) const
 {
    // Set the print precision.
    stream.precision( 15 );

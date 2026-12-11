@@ -61,7 +61,8 @@ using namespace SpaceFOM;
 /*!
  * @job_class{initialization}
  */
-DynamicalEntityLagComp::DynamicalEntityLagComp( DynamicalEntityBase &entity_ref ) // RETURN: -- None.
+DynamicalEntityLagComp::DynamicalEntityLagComp( // RETURN: -- None.
+   DynamicalEntityBase &entity_ref )
    : SpaceFOM::DynamicalEntityLagCompInteg( entity_ref )
 {
    // Assign the integrator state references.

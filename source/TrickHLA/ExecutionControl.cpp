@@ -256,7 +256,6 @@ void ExecutionControl::pre_multi_phase_init_processes()
 */
 void ExecutionControl::post_multi_phase_init_processes()
 {
-
    // When we join the federation, setup the list of current federates.
    // When a federate joins / resigns, this list will be automatically
    // updated by each federate.
@@ -323,7 +322,6 @@ void ExecutionControl::setup_interaction_RTI_handles()
  */
 void ExecutionControl::add_initialization_sync_points()
 {
-
    // Add the initialization synchronization points used for startup regulation.
    // This version of ExecutionControl does not have any.
 
@@ -419,7 +417,6 @@ void ExecutionControl::set_next_execution_control_mode(
  */
 bool ExecutionControl::process_execution_control_updates()
 {
-
    // Return that no mode changes occurred.
    return false;
 }
@@ -489,7 +486,8 @@ void ExecutionControl::refresh_least_common_time_step()
    set_least_common_time_step( this->least_common_time_step_seconds );
 }
 
-void ExecutionControl::set_time_padding( double t )
+void ExecutionControl::set_time_padding(
+   double t )
 {
    int64_t const padding_base_time = Int64BaseTime::to_base_time( t );
 

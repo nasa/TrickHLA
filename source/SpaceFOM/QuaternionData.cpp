@@ -117,7 +117,8 @@ bool QuaternionData::operator!=(
 /*!
  * @job_class{scheduled}
  */
-void QuaternionData::print_data( std::ostream &stream ) const
+void QuaternionData::print_data(
+   std::ostream &stream ) const
 {
    double euler_angles[3];
 
@@ -316,7 +317,8 @@ void QuaternionData::get_transfrom(
 /*!
  * @job_class{scheduled}
  */
-void QuaternionData::scale( double factor )
+void QuaternionData::scale(
+   double factor )
 {
    this->scalar *= factor;
    this->vector[0] *= factor;
@@ -328,7 +330,8 @@ void QuaternionData::scale( double factor )
 /*!
  * @job_class{scheduled}
  */
-void QuaternionData::copy( QuaternionData const &source )
+void QuaternionData::copy(
+   QuaternionData const &source )
 {
    this->scalar    = source.scalar;
    this->vector[0] = source.vector[0];

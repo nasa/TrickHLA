@@ -61,7 +61,8 @@ using namespace TrickHLA;
  *
  * @job_class{initialization}
  */
-ReportingServices::ReportingServices( Federate &fed )
+ReportingServices::ReportingServices(
+   Federate &fed )
    : format_csv( *this ),
      // format_md( *this ),
      // format_latex( *this ),
@@ -89,7 +90,8 @@ ReportingServices::~ReportingServices()
 /*!
  *  @job_class{initialization}
  */
-bool ReportingServices::set_reports_directory( std::string const &path )
+bool ReportingServices::set_reports_directory(
+   std::string const &path )
 {
    // If the save directory is not specified, set it to the current RUN directory
    if ( path.empty() ) {
@@ -147,7 +149,8 @@ bool ReportingServices::check_reports_directory()
 /*!
  *  @job_class{initialization}
  */
-void ReportingServices::add_report( THLAReportFormatEnum format )
+void ReportingServices::add_report(
+   THLAReportFormatEnum format )
 {
    // Add the format to the reporting formats bit field.
    report_formats |= static_cast< uint16_t >( format );
@@ -158,7 +161,8 @@ void ReportingServices::add_report( THLAReportFormatEnum format )
 /*!
  *  @job_class{initialization}
  */
-void ReportingServices::remove_report( THLAReportFormatEnum format )
+void ReportingServices::remove_report(
+   THLAReportFormatEnum format )
 {
    // Remove the format to the reporting formats bit field.
    report_formats &= ~( static_cast< uint16_t >( format ) );
@@ -169,7 +173,8 @@ void ReportingServices::remove_report( THLAReportFormatEnum format )
 /*!
  *  @job_class{initialization}
  */
-bool ReportingServices::check_for_report( THLAReportFormatEnum format )
+bool ReportingServices::check_for_report(
+   THLAReportFormatEnum format )
 {
    // Check for special cases.
    if ( format == THLAReportFormatEnum::REPORT_FORMAT_NONE ) {

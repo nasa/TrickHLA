@@ -250,7 +250,8 @@ void JEODPhysicalInterface::unpack_into_working_data()
 /*!
  * @job_class{initialization}
  */
-void JEODPhysicalInterface::set_vehicle_point_id( char const *new_id )
+void JEODPhysicalInterface::set_vehicle_point_id(
+   char const *new_id )
 {
    if ( this->vehicle_point_id != nullptr ) {
       if ( !MemoryServices::delete_var( this->vehicle_point_id ) ) {

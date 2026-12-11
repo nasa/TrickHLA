@@ -58,7 +58,8 @@ RefFrameData::RefFrameData()
 /*!
  * @job_class{initialization}
  */
-RefFrameData::RefFrameData( RefFrameData const &source )
+RefFrameData::RefFrameData(
+   RefFrameData const &source )
    : RefFrameDataState( source )
 {
    this->copy( source ); // NOLINT
@@ -90,7 +91,8 @@ RefFrameData &RefFrameData::operator=(
 /*!
  * @job_class{scheduled}
  */
-void RefFrameData::copy( RefFrameData const &source )
+void RefFrameData::copy(
+   RefFrameData const &source )
 {
    // Copy the names.
    this->name        = source.name;
@@ -208,7 +210,8 @@ bool RefFrameData::transform_to_child(
 /*!
  * @job_class{scheduled}
  */
-void RefFrameData::print_data( std::ostream &stream ) const
+void RefFrameData::print_data(
+   std::ostream &stream ) const
 {
    // Set the print precision.
    stream.precision( 15 );

@@ -59,7 +59,8 @@ using namespace SpaceFOM;
 /*!
  * @job_class{initialization}
  */
-PhysicalEntityLagComp::PhysicalEntityLagComp( PhysicalEntityBase &entity_ref ) // RETURN: -- None.
+PhysicalEntityLagComp::PhysicalEntityLagComp( // RETURN: -- None.
+   PhysicalEntityBase &entity_ref )
    : PhysicalEntityLagCompInteg( entity_ref )
 {
    // Assign the integrator state references.

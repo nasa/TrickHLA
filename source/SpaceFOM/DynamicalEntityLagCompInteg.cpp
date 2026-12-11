@@ -54,7 +54,8 @@ using namespace SpaceFOM;
 /*!
  * @job_class{initialization}
  */
-DynamicalEntityLagCompInteg::DynamicalEntityLagCompInteg( DynamicalEntityBase &entity_ref ) // RETURN: -- None.
+DynamicalEntityLagCompInteg::DynamicalEntityLagCompInteg( // RETURN: -- None.
+   DynamicalEntityBase &entity_ref )
    : DynamicalEntityLagCompBase( entity_ref ),
      TrickHLA::LagCompensationInteg()
 {

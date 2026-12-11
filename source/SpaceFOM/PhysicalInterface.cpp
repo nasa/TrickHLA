@@ -178,7 +178,8 @@ void PhysicalInterface::unpack_into_working_data()
 /*!
  * @job_class{initialization}
  */
-void PhysicalInterface::set_name( std::string const &new_name )
+void PhysicalInterface::set_name(
+   std::string const &new_name )
 {
    // Call the base class method.
    PhysicalInterfaceBase::set_name( new_name );
@@ -192,7 +193,8 @@ void PhysicalInterface::set_name( std::string const &new_name )
 /*!
  * @job_class{initialization}
  */
-void PhysicalInterface::set_parent( std::string const &new_parent_name )
+void PhysicalInterface::set_parent(
+   std::string const &new_parent_name )
 {
    // Call the base class method.
    PhysicalInterfaceBase::set_parent( new_parent_name );
@@ -206,7 +208,8 @@ void PhysicalInterface::set_parent( std::string const &new_parent_name )
 /*!
  * @job_class{initialization}
  */
-void PhysicalInterface::set_data( PhysicalInterfaceData *interface_data_ptr )
+void PhysicalInterface::set_data(
+   PhysicalInterfaceData *interface_data_ptr )
 {
    // Set the reference to the PhysicalInterface data.
    if ( interface_data_ptr == nullptr ) {

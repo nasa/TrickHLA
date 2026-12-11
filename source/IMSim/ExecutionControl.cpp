@@ -938,7 +938,6 @@ FederateJoinConstraintsEnum ExecutionControl::determine_if_late_joining_or_resto
 */
 void ExecutionControl::post_multi_phase_init_processes()
 {
-
    if ( is_master() ) {
       // Let the late joining federates know that we have completed initialization.
       register_sync_point( IMSim::INIT_COMPLETE_SYNC_POINT );

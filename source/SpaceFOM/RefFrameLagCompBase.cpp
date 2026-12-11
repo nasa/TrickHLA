@@ -55,7 +55,8 @@ using namespace SpaceFOM;
 /*!
  * @job_class{initialization}
  */
-RefFrameLagCompBase::RefFrameLagCompBase( RefFrameBase &ref_frame_ref ) // RETURN: -- None.
+RefFrameLagCompBase::RefFrameLagCompBase( // RETURN: -- None.
+   RefFrameBase &ref_frame_ref )
    : TrickHLA::LagCompensation( "RefFrameLagCompBase" ),
      debug( false ),
      ref_frame( ref_frame_ref ),
@@ -171,7 +172,8 @@ void RefFrameLagCompBase::load_lag_comp_data()
 /*!
  * @job_class{scheduled}
  */
-void RefFrameLagCompBase::print_lag_comp_data( std::ostream &stream ) const
+void RefFrameLagCompBase::print_lag_comp_data(
+   std::ostream &stream ) const
 {
    double euler_angles[3];
    double quat[4];

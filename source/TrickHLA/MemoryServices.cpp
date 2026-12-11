@@ -65,17 +65,20 @@ MemoryServices::~MemoryServices()
    return;
 }
 
-void *MemoryServices::declare_var( char const *declaration )
+void *MemoryServices::declare_var(
+   char const *declaration )
 {
    return trick_MM->declare_var( declaration );
 }
 
-void *MemoryServices::declare_var( char const *enh_type_spec, size_t n_elems )
+void *MemoryServices::declare_var(
+   char const *enh_type_spec, size_t n_elems )
 {
    return trick_MM->declare_var( enh_type_spec, (int)n_elems );
 }
 
-bool MemoryServices::delete_var( std::string const &var_name )
+bool MemoryServices::delete_var(
+   std::string const &var_name )
 {
    // Delete the variable name in Trick memory.
    // NOTE: trick_MM->delete_var returns 0 on success and 1 on failure!
@@ -113,22 +116,26 @@ size_t MemoryServices::get_static_var_element_count(
    return count;
 }
 
-std::size_t MemoryServices::get_sizeof_type( std::string const &type_name )
+std::size_t MemoryServices::get_sizeof_type(
+   std::string const &type_name )
 {
    return trick_MM->sizeof_type( type_name.c_str() );
 }
 
-char *MemoryServices::cstrdup( char const *input )
+char *MemoryServices::cstrdup(
+   char const *input )
 {
    return trick_MM->mm_strdup( input );
 }
 
-char *MemoryServices::cstrdup( std::string const &input )
+char *MemoryServices::cstrdup(
+   std::string const &input )
 {
    return cstrdup( const_cast< char * >( input.c_str() ) );
 }
 
-wchar_t *MemoryServices::cwstrdup( char const *input )
+wchar_t *MemoryServices::cwstrdup(
+   char const *input )
 {
    std::size_t const len  = std::strlen( input ) + 1; // flawfinder: ignore
    std::size_t       size = ( len <= INT_MAX ) ? (int)len : INT_MAX;
@@ -151,7 +158,8 @@ wchar_t *MemoryServices::cwstrdup( char const *input )
    return destination;
 }
 
-wchar_t *MemoryServices::cwstrdup( wchar_t const *input )
+wchar_t *MemoryServices::cwstrdup(
+   wchar_t const *input )
 {
    std::size_t const len  = std::wcslen( input ) + 1; // flawfinder: ignore
    std::size_t       size = ( len <= INT_MAX ) ? (int)len : INT_MAX;
@@ -170,7 +178,8 @@ wchar_t *MemoryServices::cwstrdup( wchar_t const *input )
    return destination;
 }
 
-wchar_t *MemoryServices::cwstrdup( std::wstring const &input )
+wchar_t *MemoryServices::cwstrdup(
+   std::wstring const &input )
 {
    return cwstrdup( const_cast< wchar_t * >( input.c_str() ) );
 }

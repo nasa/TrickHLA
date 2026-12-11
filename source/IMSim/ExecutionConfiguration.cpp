@@ -269,7 +269,8 @@ void ExecutionConfiguration::configure()
 /*!
  * @job_class{scheduled}
  */
-void ExecutionConfiguration::set_imsim_control( IMSim::ExecutionControl *exec_control )
+void ExecutionConfiguration::set_imsim_control(
+   IMSim::ExecutionControl *exec_control )
 {
    execution_control = static_cast< TrickHLA::ExecutionControlBase * >( exec_control );
 }

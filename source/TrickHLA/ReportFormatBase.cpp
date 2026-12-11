@@ -46,7 +46,8 @@ using namespace TrickHLA;
 //-----------------------------------------------------------
 // ReportFormat enumeration support functions.
 //-----------------------------------------------------------
-std::string TrickHLA::to_string( THLAReportFormatEnum report_format )
+std::string TrickHLA::to_string(
+   THLAReportFormatEnum report_format )
 {
    switch ( report_format ) {
       case THLAReportFormatEnum::REPORT_FORMAT_NONE:
@@ -70,7 +71,8 @@ std::string TrickHLA::to_string( THLAReportFormatEnum report_format )
 /*!
  * @job_class{initialization}
  */
-ReportFormatBase::ReportFormatBase( ReportingServices &service )
+ReportFormatBase::ReportFormatBase(
+   ReportingServices &service )
    : format( THLAReportFormatEnum::REPORT_FORMAT_NONE ),
      detail( THLAReportDetailEnum::REPORT_DETAIL_NOMINAL ),
      topics( static_cast< uint16_t >( THLAReportTopicsEnum::REPORT_TOPICS_ALL ) )
@@ -94,7 +96,8 @@ ReportFormatBase::~ReportFormatBase()
 /*!
  *  @job_class{initialization}
  */
-void ReportFormatBase::set_detail( THLAReportDetailEnum report_detail )
+void ReportFormatBase::set_detail(
+   THLAReportDetailEnum report_detail )
 {
    detail = report_detail;
    return;
@@ -112,7 +115,8 @@ void ReportFormatBase::set_topics( uint16_t report_topics )
 /*!
  *  @job_class{initialization}
  */
-void ReportFormatBase::add_topic( THLAReportTopicsEnum topic )
+void ReportFormatBase::add_topic(
+   THLAReportTopicsEnum topic )
 {
    // Add the topic to the reporting topics bit field.
    topics |= static_cast< uint16_t >( topic );
@@ -122,7 +126,8 @@ void ReportFormatBase::add_topic( THLAReportTopicsEnum topic )
 /*!
  *  @job_class{initialization}
  */
-void ReportFormatBase::remove_topic( THLAReportTopicsEnum topic )
+void ReportFormatBase::remove_topic(
+   THLAReportTopicsEnum topic )
 {
    // Remove the topic to the reporting topics bit field.
    topics &= ~( static_cast< uint16_t >( topic ) );
@@ -132,7 +137,8 @@ void ReportFormatBase::remove_topic( THLAReportTopicsEnum topic )
 /*!
  *  @job_class{initialization}
  */
-bool ReportFormatBase::has_report_topic( THLAReportTopicsEnum topic )
+bool ReportFormatBase::has_report_topic(
+   THLAReportTopicsEnum topic )
 {
    // Check for special cases.
    if ( topic == THLAReportTopicsEnum::REPORT_TOPICS_NONE ) {

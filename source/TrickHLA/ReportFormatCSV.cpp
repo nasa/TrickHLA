@@ -65,7 +65,8 @@ using namespace TrickHLA;
 /*!
  * @job_class{initialization}
  */
-ReportFormatCSV::ReportFormatCSV( ReportingServices &service )
+ReportFormatCSV::ReportFormatCSV(
+   ReportingServices &service )
    : ReportFormatBase( service )
 {
    format = THLAReportFormatEnum::REPORT_FORMAT_CSV;

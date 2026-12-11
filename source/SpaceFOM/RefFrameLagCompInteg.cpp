@@ -59,8 +59,8 @@ using namespace SpaceFOM;
 /*!
  * @job_class{initialization}
  */
-RefFrameLagCompInteg::RefFrameLagCompInteg(
-   RefFrameBase &ref_frame_ref ) // RETURN: -- None.
+RefFrameLagCompInteg::RefFrameLagCompInteg( // RETURN: -- None.
+   RefFrameBase &ref_frame_ref )
    : RefFrameLagCompBase( ref_frame_ref ),
      TrickHLA::LagCompensationInteg()
 {

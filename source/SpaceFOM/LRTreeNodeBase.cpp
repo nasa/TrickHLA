@@ -95,7 +95,8 @@ LRTreeNodeBase::~LRTreeNodeBase()
 /*!
  * @job_class{initialization}
  */
-bool LRTreeNodeBase::set_root( bool root_status )
+bool LRTreeNodeBase::set_root(
+   bool root_status )
 {
    // If setting as root node.
    if ( root_status ) {
@@ -135,7 +136,8 @@ bool LRTreeNodeBase::set_root( bool root_status )
 /*!
  * @job_class{scheduled}
  */
-void LRTreeNodeBase::print_node( std::ostream &stream ) const
+void LRTreeNodeBase::print_node(
+   std::ostream &stream ) const
 {
    stream << "Node Name: '" << this->name << "'\n"
           << "\tID: " << this->node_id << "\n";

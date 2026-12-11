@@ -65,7 +65,8 @@ using namespace SpaceFOM;
 /*!
  * @job_class{initialization}
  */
-DynamicalEntityLagCompBase::DynamicalEntityLagCompBase( DynamicalEntityBase &entity_ref ) // RETURN: -- None.
+DynamicalEntityLagCompBase::DynamicalEntityLagCompBase( // RETURN: -- None.
+   DynamicalEntityBase &entity_ref )
    : SpaceFOM::PhysicalEntityLagCompBase( entity_ref ),
      de_entity( entity_ref ),
      force_attr( nullptr ),
@@ -162,7 +163,6 @@ void DynamicalEntityLagCompBase::initialize_states()
 void DynamicalEntityLagCompBase::send_lag_compensation()
 {
    if ( !initialized ) {
-
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
 #else
@@ -222,7 +222,6 @@ void DynamicalEntityLagCompBase::send_lag_compensation()
 void DynamicalEntityLagCompBase::receive_lag_compensation()
 {
    if ( !initialized ) {
-
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
 #else
@@ -332,7 +331,6 @@ void DynamicalEntityLagCompBase::bypass_receive_lag_compensation()
  */
 void DynamicalEntityLagCompBase::unload_lag_comp_data()
 {
-
    // Call the base class method.
    PhysicalEntityLagCompBase::unload_lag_comp_data();
 
@@ -347,7 +345,6 @@ void DynamicalEntityLagCompBase::unload_lag_comp_data()
          this->de_entity.de_packing_data.inertia_rate[iinc][jinc] = this->inertia_rate[iinc][jinc];
       }
    }
-
    return;
 }
 
@@ -413,7 +410,8 @@ void DynamicalEntityLagCompBase::load_lag_comp_data()
 /*!
  * @job_class{scheduled}
  */
-void DynamicalEntityLagCompBase::print_lag_comp_data( std::ostream &stream ) const
+void DynamicalEntityLagCompBase::print_lag_comp_data(
+   std::ostream &stream ) const
 {
    PhysicalEntityLagCompBase::print_lag_comp_data( stream );
 

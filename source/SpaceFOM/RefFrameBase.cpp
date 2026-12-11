@@ -311,7 +311,8 @@ void RefFrameBase::initialize_callback(
 /*!
  * @job_class{initialization}
  */
-void RefFrameBase::set_name( std::string const &new_name )
+void RefFrameBase::set_name(
+   std::string const &new_name )
 {
    // Check for initialization.
    if ( initialized ) {
@@ -328,7 +329,8 @@ void RefFrameBase::set_name( std::string const &new_name )
 /*!
  * @job_class{initialization}
  */
-void RefFrameBase::set_parent_name( std::string const &name )
+void RefFrameBase::set_parent_name(
+   std::string const &name )
 {
    // Check for initialization.
    if ( initialized ) {
@@ -349,7 +351,8 @@ void RefFrameBase::set_parent_name( std::string const &name )
 /*!
  * @job_class{initialization}
  */
-void RefFrameBase::set_parent_frame( RefFrameBase *pframe_ptr )
+void RefFrameBase::set_parent_frame(
+   RefFrameBase *pframe_ptr )
 {
    // Check for initialization.
    if ( initialized ) {
@@ -373,7 +376,8 @@ void RefFrameBase::set_parent_frame( RefFrameBase *pframe_ptr )
 /*!
  * @job_class{initialization}
  */
-bool RefFrameBase::set_root( bool root_status )
+bool RefFrameBase::set_root(
+   bool root_status )
 {
    // If setting as root reference frame.
    if ( root_status ) {
@@ -575,7 +579,8 @@ void RefFrameBase::unpack()
 /*!
  * @job_class{scheduled}
  */
-void RefFrameBase::print_data( std::ostream &stream ) const
+void RefFrameBase::print_data(
+   std::ostream &stream ) const
 {
    // Set the print precision.
    stream.precision( 15 );

@@ -60,7 +60,8 @@ RefFrameDataState::RefFrameDataState()
 /*!
  * @job_class{initialization}
  */
-RefFrameDataState::RefFrameDataState( RefFrameDataState const &source )
+RefFrameDataState::RefFrameDataState(
+   RefFrameDataState const &source )
 {
    this->copy( source ); // NOLINT
 }
@@ -91,7 +92,8 @@ RefFrameDataState &RefFrameDataState::operator=(
 /*!
  * @job_class{scheduled}
  */
-void RefFrameDataState::copy( RefFrameDataState const &source )
+void RefFrameDataState::copy(
+   RefFrameDataState const &source )
 {
    // Copy the state.
    this->state = source.state;
@@ -402,7 +404,8 @@ bool RefFrameDataState::transform_to_child(
 /*!
  * @job_class{scheduled}
  */
-void RefFrameDataState::print_data( std::ostream &stream ) const
+void RefFrameDataState::print_data(
+   std::ostream &stream ) const
 {
    // Set the print precision.
    stream.precision( 15 );

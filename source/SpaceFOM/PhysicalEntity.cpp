@@ -63,7 +63,8 @@ PhysicalEntity::PhysicalEntity() // RETURN: -- None.
 /*!
  * @job_class{initialization}
  */
-PhysicalEntity::PhysicalEntity( PhysicalEntityData &physical_data_ref ) // RETURN: -- None.
+PhysicalEntity::PhysicalEntity(
+   PhysicalEntityData &physical_data_ref ) // RETURN: -- None.
    : physical_data( &physical_data_ref )
 {
    return;
@@ -80,7 +81,8 @@ PhysicalEntity::~PhysicalEntity() // RETURN: -- None.
 /*!
  * @job_class{initialization}
  */
-void PhysicalEntity::set_data( PhysicalEntityData *physical_data_ptr )
+void PhysicalEntity::set_data(
+   PhysicalEntityData *physical_data_ptr )
 {
    // Set the reference to the PhysicalEntity data.
    if ( physical_data_ptr == nullptr ) {
