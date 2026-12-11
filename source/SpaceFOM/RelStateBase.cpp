@@ -53,8 +53,6 @@ using namespace std;
 using namespace TrickHLA;
 using namespace SpaceFOM;
 
-#define REL_STATE_EXTRA_DEBUG 0
-
 /*!
  * @job_class{initialization}
  */
@@ -65,7 +63,6 @@ RelStateBase::RelStateBase(
      express_frame( &wrt_frame ),
      frame_tree( &tree )
 {
-
    this->accel[0] = 0.0;
    this->accel[1] = 0.0;
    this->accel[2] = 0.0;

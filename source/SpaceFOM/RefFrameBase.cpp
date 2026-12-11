@@ -63,9 +63,6 @@ using namespace std;
 using namespace TrickHLA;
 using namespace SpaceFOM;
 
-#define REF_FRAME_PACKING_DEBUG 0
-#define REF_FRAME_PACKING_EXTRA_DEBUG 0
-
 /*!
  * @job_class{initialization}
  */

@@ -38,9 +38,6 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/LagCompensationInteg.hh"
 #include "TrickHLA/Types.hh"
 
-// Uncomment this define if you want additional debug information.
-#define TRICK_HLA_DEBUG_INTEG
-
 using namespace std;
 using namespace TrickHLA;
 

@@ -120,8 +120,6 @@ NASA, Johnson Space Center\n
 #   pragma GCC diagnostic pop
 #endif
 
-#define THLA_TIME_DEBUG 0
-
 // SpaceFOM file level declarations.
 namespace SpaceFOM
 {
@@ -205,10 +203,6 @@ input.py files and reduce input.py file setting errors.
 */
 void ExecutionControl::initialize()
 {
-#if THLA_TIME_DEBUG
-   print_clock_summary( "ExecutionControl::initialize():" + std::to_string( __LINE__ ) + "\n" );
-#endif
-
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
                                    string( "Initialization-Scheme:'" ).append( get_type() ).append( "'\n" ) );
@@ -2702,11 +2696,6 @@ void ExecutionControl::exit_freeze()
    }
 #endif
 
-#if THLA_TIME_DEBUG
-   print_clock_summary( "ExecutionControl::exit_freeze():" + std::to_string( __LINE__ )
-                        + "\n BEFORE CLOCK RESET\n" );
-#endif
-
    // Reset the Trick realtime clock. We need to do this since the exit_freeze
    // job waits an indeterminate amount of time to synchronize the mtr_goto_run
    // mode transition. This is particularly true when using the CTE clock and a
@@ -2735,12 +2724,6 @@ void ExecutionControl::exit_freeze()
       ref = the_exec->get_time_tics();
    }
    the_clock->clock_reset( ref );
-
-#if THLA_TIME_DEBUG
-   print_clock_summary( "ExecutionControl::exit_freeze():" + std::to_string( __LINE__ )
-                        + "\n AFTER CLOCK RESET\n"
-                        + "clock_reset to: " + std::to_string( ref ) + "\n" );
-#endif
 }
 
 ExecutionConfiguration *ExecutionControl::get_execution_configuration()

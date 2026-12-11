@@ -68,8 +68,6 @@ using namespace TrickHLA;
 using namespace IMSim;
 using namespace RTI1516_NAMESPACE;
 
-#define THLA_FREEZE_INTERACTION_DEBUG 0
-
 /*!
  * @job_class{initialization}
  */
@@ -121,14 +119,6 @@ void FreezeInteractionHandler::send_scenario_freeze_interaction(
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "This should only be called by the Master federate!\n", MSG_WARNING );
       return;
    }
-
-#if THLA_FREEZE_INTERACTION_DEBUG
-   ostringstream msg;
-   msg << " ===> debug <===\n"
-       << " granted-time:" << interaction->get_granted_time().get_time_in_seconds() << "\n"
-       << " lookahead-time:" << interaction->get_lookahead().get_time_in_seconds() << "\n";
-   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
-#endif
 
    /// We will calculate two important times related to the freeze scenario time:
    /// -# The HLA logical timestamp the freeze interaction is sent for (TSO),
@@ -309,14 +299,6 @@ void FreezeInteractionHandler::receive_interaction(
    } else {
       // Inform the Federate the scenario time to freeze the simulation on.
       execution_control->add_freeze_scenario_time( time );
-
-#if THLA_FREEZE_INTERACTION_DEBUG
-      ostringstream infomsg;
-      infomsg << " ===> debug <===\n"
-              << " granted-time:" << interaction->get_granted_time().get_time_in_seconds() << "\n"
-              << " lookahead-time:" << interaction->get_lookahead().get_time_in_seconds() << "\n";
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
-#endif
    }
 }
 #pragma GCC diagnostic pop

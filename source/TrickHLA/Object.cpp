@@ -109,20 +109,6 @@ using namespace RTI1516_NAMESPACE;
 using namespace std;
 using namespace TrickHLA;
 
-//-----------------------------------------------------------------
-// Enable/disable (verbose) debug printing
-//-----------------------------------------------------------------
-#define THLA_OBJ_DEBUG 0
-#define THLA_OBJ_DEBUG_SEND 0
-#define THLA_OBJ_DEBUG_RECEIVE 0
-#define THLA_OBJ_OWNERSHIP_DEBUG 0
-
-//-----------------------------------------------------------------
-// Enable/disable debug printing when the object is valid but we do
-// not have a data update for it...
-//-----------------------------------------------------------------
-#define THLA_OBJ_DEBUG_VALID_OBJECT_RECEIVE 0
-
 /*!
  * @job_class{initialization}
  */
@@ -2216,14 +2202,6 @@ void Object::receive_cyclic_data()
 #endif
 
       do {
-#if THLA_OBJ_DEBUG_RECEIVE
-         ostringstream msg;
-         msg << "Object '" << get_name() << "', at HLA-logical-time:" << setprecision( 18 )
-             << federate->get_time_management_service()->get_granted_time().get_time_in_seconds()
-             << " seconds.\n";
-         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
-#endif
-
          // Unpack the data for the object if we have a packing object.
          if ( packing != nullptr ) {
             packing->unpack();
@@ -2259,26 +2237,6 @@ void Object::receive_cyclic_data()
          // object instance, which will show up as still being changed.
       } while ( is_changed() );
    }
-#if THLA_OBJ_DEBUG_VALID_OBJECT_RECEIVE
-   else if ( is_instance_handle_valid() && ( exec_get_sim_time() > 0.0 ) ) {
-      ostringstream msg;
-      msg << "Object '" << get_name() << "', NO new data at HLA-logical-time:"
-          << setprecision( 18 )
-          << federate->get_time_management_service()->get_granted_time().get_time_in_seconds()
-          << " seconds.\n";
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
-   }
-#endif
-#if THLA_OBJ_DEBUG_RECEIVE
-   else {
-      ostringstream msg;
-      msg << "Object '" << get_name() << "', NO new data at HLA-logical-time:"
-          << setprecision( 18 )
-          << federate->get_time_management_service()->get_granted_time().get_time_in_seconds()
-          << " seconds.\n";
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
-   }
-#endif
 }
 
 /*!
@@ -2301,15 +2259,6 @@ void Object::receive_zero_lookahead_data()
 
    // Process only one data item now that it has been received (i.e. changed).
    if ( is_changed() ) {
-
-#if THLA_OBJ_DEBUG_RECEIVE
-      ostringstream msg;
-      msg << "Object '" << get_name() << "' at HLA-logical-time:"
-          << setprecision( 18 )
-          << federate->get_time_management_service()->get_granted_time().get_time_in_seconds()
-          << " seconds.\n";
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
-#endif
 
       // Unpack the data for the object if we have a packing object.
       if ( packing != nullptr ) {
@@ -2345,26 +2294,6 @@ void Object::receive_zero_lookahead_data()
       // Mark this data as unchanged now that we have processed it from the buffer.
       mark_unchanged();
    }
-#if THLA_OBJ_DEBUG_VALID_OBJECT_RECEIVE
-   else if ( is_instance_handle_valid() && ( exec_get_sim_time() > 0.0 ) ) {
-      ostringstream msg;
-      msg << "Object '" << get_name() << "', NO new data at HLA-logical-time:"
-          << setprecision( 18 )
-          << federate->get_time_management_service()->get_granted_time().get_time_in_seconds()
-          << " seconds.\n";
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
-   }
-#endif
-#if THLA_OBJ_DEBUG_RECEIVE
-   else {
-      ostringstream msg;
-      msg << "Object '" << get_name() << "', NO new data at HLA-logical-time:"
-          << setprecision( 18 )
-          << federate->get_time_management_service()->get_granted_time().get_time_in_seconds()
-          << " seconds.\n";
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
-   }
-#endif
 }
 
 /*!
@@ -2387,15 +2316,6 @@ void Object::receive_blocking_io_data()
 
    // Process the data now that it has been received (i.e. changed).
    if ( is_changed() ) {
-
-#if THLA_OBJ_DEBUG_RECEIVE
-      ostringstream msg;
-      msg << "Object '" << get_name() << "' at HLA-logical-time:"
-          << setprecision( 18 )
-          << federate->get_time_management_service()->get_granted_time().get_time_in_seconds()
-          << " seconds.\n";
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
-#endif
 
       // Unpack the data for the object if we have a packing object.
       if ( packing != nullptr ) {
@@ -2431,26 +2351,6 @@ void Object::receive_blocking_io_data()
       // Mark this data as unchanged now that we have processed it from the buffer.
       mark_unchanged();
    }
-#if THLA_OBJ_DEBUG_VALID_OBJECT_RECEIVE
-   else if ( is_instance_handle_valid() && ( exec_get_sim_time() > 0.0 ) ) {
-      ostringstream msg;
-      msg << "Object '" << get_name() << "' NO new data at HLA-logical-time:"
-          << setprecision( 18 )
-          << federate->get_time_management_service()->get_granted_time().get_time_in_seconds()
-          << " seconds.\n";
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
-   }
-#endif
-#if THLA_OBJ_DEBUG_RECEIVE
-   else {
-      ostringstream msg;
-      msg << "Object '" << get_name() << "' NO new data at HLA-logical-time:"
-          << setprecision( 18 )
-          << federate->get_time_management_service()->get_granted_time().get_time_in_seconds()
-          << " seconds.\n";
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
-   }
-#endif
 }
 
 /*!
@@ -2573,12 +2473,6 @@ void Object::receive_init_data()
 
    if ( is_changed() ) {
 
-#if THLA_OBJ_DEBUG_RECEIVE
-      ostringstream msg;
-      msg << "Object '" << get_name() << "'\n";
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
-#endif
-
       // Unpack the data for the object if we have a packing object.
       if ( packing != nullptr ) {
          packing->unpack();
@@ -2593,13 +2487,6 @@ void Object::receive_init_data()
       // Mark the data as unchanged now that we have unpacked the buffer.
       mark_unchanged();
    }
-#if THLA_OBJ_DEBUG_RECEIVE
-   else {
-      ostringstream msg;
-      msg << "Object '" << get_name() << "', NO initialization data.\n";
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
-   }
-#endif
 }
 
 /*!
@@ -2848,13 +2735,6 @@ void Object::release_ownership()
       return;
    }
 
-#if THLA_OBJ_OWNERSHIP_DEBUG
-   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
-                                string( "\n===== Attributes of Object '" )
-                                   .append( get_name() )
-                                   .append( "'.\n" ) );
-#endif
-
    AttributeHandleSet divest_attrs;
 
    // Now do one last check of the divist_requested flag with thread safety and
@@ -2875,13 +2755,6 @@ void Object::release_ownership()
       }
 
       if ( !this->divest_requested ) {
-#if THLA_OBJ_OWNERSHIP_DEBUG
-         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
-                                      string( "\n===== Another thread beat us to release Attributes of Object '" )
-                                         .append( get_name() )
-                                         .append( "'.\n" ) );
-#endif
-
          // Another thread beat us to release the Attributes and is processing the
          // divest request so just return.
          return;
@@ -3642,19 +3515,9 @@ void *ownership_divestiture_pthread_function(
    if ( arg != nullptr ) {
       DivestThreadArgs const *divest_thread_args = reinterpret_cast< DivestThreadArgs * >( arg );
 
-#if THLA_OBJ_OWNERSHIP_DEBUG
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
-                                   "\n===== Calling negotiated_attribute_ownership_divestiture()\n" );
-#endif
-
       // Divest ownership of the specified set of attribute handles.
       divest_thread_args->trick_hla_obj->negotiated_attribute_ownership_divestiture(
          divest_thread_args->handle_set );
-
-#if THLA_OBJ_OWNERSHIP_DEBUG
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
-                                   "\n===== Returned from calling negotiated_attribute_ownership_divestiture()\n" );
-#endif
 
       delete divest_thread_args;
    }
