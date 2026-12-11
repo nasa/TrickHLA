@@ -423,7 +423,6 @@ bool ExecutionControl::process_execution_control_updates()
 
 bool ExecutionControl::run_mode_transition()
 {
-
    return true;
 }
 

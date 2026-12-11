@@ -1738,7 +1738,6 @@ void ExecutionControlBase::checkpoint_before()
  */
 void ExecutionControlBase::checkpoint_after()
 {
-
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Cleaning up after a checkpoint.\n" );
    }
@@ -1784,7 +1783,6 @@ void ExecutionControlBase::checkpoint_preload()
  */
 void ExecutionControlBase::checkpoint_restart()
 {
-
    // Make sure to reset the Save state.  Otherwise, the Freeze loop
    // SaveRestoreServices::save_process routine will pickup wherever the Save
    // process was when the checkpoint file was generateed.
