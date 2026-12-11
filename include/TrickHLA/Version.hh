@@ -36,7 +36,7 @@ static unsigned int const TRICKHLA_MINOR_VERSION = 4;
 static unsigned int const TRICKHLA_PATCH_VERSION = 0;
 
 // Release date of the form: "YYYY-MM-DD"
-static std::string const TRICKHLA_RELEASE_DATE = "2026-10-05";
+static std::string const TRICKHLA_RELEASE_DATE = "2026-12-10";
 
 } // namespace TrickHLA
 
