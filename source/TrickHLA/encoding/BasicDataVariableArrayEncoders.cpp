@@ -58,80 +58,81 @@ NASA, Johnson Space Center\n
 using namespace RTI1516_NAMESPACE;
 using namespace TrickHLA;
 
-#define DECLARE_BASIC_VARIABLE_ARRAY_ENCODER_CLASS( EncoderClassName, EncodableDataType, SimpleDataType )                      \
-                                                                                                                               \
-   EncoderClassName::EncoderClassName(                                                                                         \
-      void              *addr,                                                                                                 \
-      ATTRIBUTES        *attr,                                                                                                 \
-      std::string const &name )                                                                                                \
-      : VariableArrayEncoderBase( addr, attr, name )                                                                           \
-   {                                                                                                                           \
-      this->data_encoder = new HLAvariableArray( EncodableDataType() );                                                        \
-      resize_data_elements( var_element_count );                                                                               \
-   }                                                                                                                           \
-                                                                                                                               \
-   EncoderClassName::~EncoderClassName()                                                                                       \
-   {                                                                                                                           \
-      return;                                                                                                                  \
-   }                                                                                                                           \
-                                                                                                                               \
-   void EncoderClassName::update_before_encode()                                                                               \
-   {                                                                                                                           \
-      /* Since the Trick variable is dynamic (i.e. a pointer) its size */                                                      \
-      /* can change at any point so we need to refresh the counts.     */                                                      \
-      calculate_var_element_count();                                                                                           \
-                                                                                                                               \
-      /* Ensure the number of data elements matches the Trick variable */                                                      \
-      resize_data_elements( var_element_count );                                                                               \
-                                                                                                                               \
-      HLAvariableArray *array_encoder = dynamic_cast< HLAvariableArray * >( data_encoder );                                    \
-      SimpleDataType   *array_data    = *static_cast< SimpleDataType ** >( address ); /* NOLINT(bugprone-macro-parentheses) */ \
-                                                                                                                               \
-      /* Copy the Trick array values to the data elements to be encoded. */                                                    \
-      for ( std::size_t i = 0; i < var_element_count; ++i ) {                                                                  \
-         const_cast< EncodableDataType & >( /* NOLINT(bugprone-macro-parentheses) */                                           \
-                                            dynamic_cast< EncodableDataType const & >(                                         \
-                                               array_encoder->get( i ) ) )                                                     \
-            .set( array_data[i] );                                                                                             \
-      }                                                                                                                        \
-   }                                                                                                                           \
-                                                                                                                               \
-   void EncoderClassName::update_after_decode()                                                                                \
-   {                                                                                                                           \
-      HLAvariableArray *array_encoder = dynamic_cast< HLAvariableArray * >( data_encoder );                                    \
-                                                                                                                               \
-      /* Resize Trick array variable to match the decoded data size. */                                                        \
-      resize_trick_var( array_encoder->size() );                                                                               \
-                                                                                                                               \
-      SimpleDataType *array_data = *static_cast< SimpleDataType ** >( address ); /* NOLINT(bugprone-macro-parentheses) */      \
-                                                                                                                               \
-      /* Copy the decoded data element values to the Trick array. */                                                           \
-      for ( std::size_t i = 0; i < var_element_count; ++i ) {                                                                  \
-         array_data[i] = dynamic_cast< EncodableDataType const & >(                                                            \
-                            array_encoder->get( i ) )                                                                          \
-                            .get();                                                                                            \
-      }                                                                                                                        \
-   }                                                                                                                           \
-                                                                                                                               \
-   void EncoderClassName::resize_data_elements(                                                                                \
-      std::size_t const new_size )                                                                                             \
-   {                                                                                                                           \
-      HLAvariableArray *array_encoder = dynamic_cast< HLAvariableArray * >( data_encoder );                                    \
-      if ( new_size != array_encoder->size() ) {                                                                               \
-         EncodableDataType const data_prototype;                                                                               \
-                                                                                                                               \
-         if ( new_size < array_encoder->size() ) {                                                                             \
-            /* Because we can't resize the encoder to a smaller */                                                             \
-            /* size we have to create a new one.                */                                                             \
-            delete data_encoder;                                                                                               \
-            array_encoder = new HLAvariableArray( data_prototype );                                                            \
-            data_encoder  = array_encoder;                                                                                     \
-         }                                                                                                                     \
-                                                                                                                               \
-         while ( array_encoder->size() < new_size ) {                                                                          \
-            array_encoder->addElement( data_prototype );                                                                       \
-         }                                                                                                                     \
-      }                                                                                                                        \
+#define DECLARE_BASIC_VARIABLE_ARRAY_ENCODER_CLASS( EncoderClassName, EncodableDataType, SimpleDataType )                 \
+                                                                                                                          \
+   EncoderClassName::EncoderClassName(                                                                                    \
+      void              *addr,                                                                                            \
+      ATTRIBUTES        *attr,                                                                                            \
+      std::string const &name )                                                                                           \
+      : VariableArrayEncoderBase( addr, attr, name )                                                                      \
+   {                                                                                                                      \
+      this->data_encoder = new HLAvariableArray( EncodableDataType() );                                                   \
+      resize_data_elements( var_element_count );                                                                          \
+   }                                                                                                                      \
+                                                                                                                          \
+   EncoderClassName::~EncoderClassName()                                                                                  \
+   {                                                                                                                      \
+      return;                                                                                                             \
+   }                                                                                                                      \
+                                                                                                                          \
+   void EncoderClassName::update_before_encode()                                                                          \
+   {                                                                                                                      \
+      /* Since the Trick variable is dynamic (i.e. a pointer) its size */                                                 \
+      /* can change at any point so we need to refresh the counts.     */                                                 \
+      calculate_var_element_count();                                                                                      \
+                                                                                                                          \
+      /* Ensure the number of data elements matches the Trick variable */                                                 \
+      resize_data_elements( var_element_count );                                                                          \
+                                                                                                                          \
+      HLAvariableArray const *array_encoder = dynamic_cast< HLAvariableArray * >( data_encoder );                         \
+                                                                                                                          \
+      SimpleDataType *array_data = *static_cast< SimpleDataType ** >( address ); /* NOLINT(bugprone-macro-parentheses) */ \
+                                                                                                                          \
+      /* Copy the Trick array values to the data elements to be encoded. */                                               \
+      for ( std::size_t i = 0; i < var_element_count; ++i ) {                                                             \
+         const_cast< EncodableDataType & >( /* NOLINT(bugprone-macro-parentheses) */                                      \
+                                            dynamic_cast< EncodableDataType const & >(                                    \
+                                               array_encoder->get( i ) ) )                                                \
+            .set( array_data[i] );                                                                                        \
+      }                                                                                                                   \
+   }                                                                                                                      \
+                                                                                                                          \
+   void EncoderClassName::update_after_decode()                                                                           \
+   {                                                                                                                      \
+      HLAvariableArray const *array_encoder = dynamic_cast< HLAvariableArray * >( data_encoder );                         \
+                                                                                                                          \
+      /* Resize Trick array variable to match the decoded data size. */                                                   \
+      resize_trick_var( array_encoder->size() );                                                                          \
+                                                                                                                          \
+      SimpleDataType *array_data = *static_cast< SimpleDataType ** >( address ); /* NOLINT(bugprone-macro-parentheses) */ \
+                                                                                                                          \
+      /* Copy the decoded data element values to the Trick array. */                                                      \
+      for ( std::size_t i = 0; i < var_element_count; ++i ) {                                                             \
+         array_data[i] = dynamic_cast< EncodableDataType const & >(                                                       \
+                            array_encoder->get( i ) )                                                                     \
+                            .get();                                                                                       \
+      }                                                                                                                   \
+   }                                                                                                                      \
+                                                                                                                          \
+   void EncoderClassName::resize_data_elements(                                                                           \
+      std::size_t const new_size )                                                                                        \
+   {                                                                                                                      \
+      HLAvariableArray *array_encoder = dynamic_cast< HLAvariableArray * >( data_encoder );                               \
+      if ( new_size != array_encoder->size() ) {                                                                          \
+         EncodableDataType const data_prototype;                                                                          \
+                                                                                                                          \
+         if ( new_size < array_encoder->size() ) {                                                                        \
+            /* Because we can't resize the encoder to a smaller */                                                        \
+            /* size we have to create a new one.                */                                                        \
+            delete data_encoder;                                                                                          \
+            array_encoder = new HLAvariableArray( data_prototype );                                                       \
+            data_encoder  = array_encoder;                                                                                \
+         }                                                                                                                \
+                                                                                                                          \
+         while ( array_encoder->size() < new_size ) {                                                                     \
+            array_encoder->addElement( data_prototype );                                                                  \
+         }                                                                                                                \
+      }                                                                                                                   \
    }
 
 DECLARE_BASIC_VARIABLE_ARRAY_ENCODER_CLASS( ASCIICharVariableArrayEncoder, HLAASCIIchar, char )                 // NOLINT(misc-const-correctness)
