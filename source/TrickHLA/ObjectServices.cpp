@@ -1296,7 +1296,7 @@ void ObjectServices::wait_for_registration_of_required_objects()
          sleep_timer.sleep();
 
          // Check again to see if we have any unregistered objects.
-         any_unregistered_required_obj = ( current_required_obj_cnt < total_required_obj_cnt ); // cppcheck-suppress [knownConditionTrueFalse,redundantAssignment]
+         any_unregistered_required_obj = ( current_required_obj_cnt < total_required_obj_cnt ); // cppcheck-suppress [redundantAssignment]
 
          if ( any_unregistered_required_obj ) { // cppcheck-suppress [knownConditionTrueFalse,unmatchedSuppression]
 

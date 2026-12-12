@@ -371,7 +371,7 @@ bool RelStateBase::compute_state(
    }
 
    // Set the frame in which to express the state.
-   if ( set_frame( *wrt_frame ) ) { // cppcheck-suppress [knownConditionTrueFalse]
+   if ( set_frame( *wrt_frame ) ) {
       // Call the base function to compute the state.
       return ( compute_state( entity ) );
    }

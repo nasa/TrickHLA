@@ -286,7 +286,7 @@ void ExecutionConfigurationBase::wait_for_registration()
          sleep_timer.sleep();
 
          // Check again to determine if we have any unregistered objects.
-         any_unregistered_obj = ( obj_reg_cnt < total_obj_cnt ); // cppcheck-suppress [redundantAssignment,knownConditionTrueFalse]
+         any_unregistered_obj = ( obj_reg_cnt < total_obj_cnt ); // cppcheck-suppress [redundantAssignment]
 
          if ( any_unregistered_obj ) { // cppcheck-suppress [knownConditionTrueFalse]
 
