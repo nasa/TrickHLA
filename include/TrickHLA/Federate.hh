@@ -120,8 +120,8 @@ class Federate : public CheckpointConversionBase
    friend class InteractionServices;
    friend class Object;
    friend class ObjectServices;
-   friend class SaveRestoreServices;
    friend class ReportingServices;
+   friend class SaveRestoreServices;
    friend class TimeManagementServices;
    friend class TrickThreadCoordinator;
 
