@@ -77,7 +77,7 @@ Conditional::~Conditional() // RETURN: -- None.
  */
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-parameter"
-bool Conditional::should_send( // RETURN: -- None.
+bool Conditional::should_send( // RETURN: -- True to send the attribute by default.
    Attribute *attr )           // IN: ** Attribute data to send
 {
    return true;
