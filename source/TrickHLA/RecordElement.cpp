@@ -134,9 +134,9 @@ void RecordElement::initialize_element_encoder()
          ostringstream errmsg;
          errmsg << "For element with trick_name '" << get_trick_name()
                 << "', the 'element_count' is " << element_count
-                << " and is unexpectantly >= " << INT_MAX
-                << ". Please check your input.py or modified-data files to make"
-                << " sure the elements are correctly specified.\n";
+                << " and is unexpectedly >= " << INT_MAX
+                << ". Please check your input.py or modified-data files to"
+                << " make sure the elements are correctly specified.\n";
          DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return;
       }
@@ -151,7 +151,8 @@ void RecordElement::initialize_element_encoder()
          return;
       }
 
-      this->encoder                 = new FixedRecordEncoder();
+      this->encoder = new FixedRecordEncoder();
+
       HLAfixedRecord *hla_fixed_rec = dynamic_cast< HLAfixedRecord * >( this->encoder->data_encoder );
 
       for ( int i = 0; i < element_count; ++i ) {
