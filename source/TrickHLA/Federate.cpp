@@ -5005,6 +5005,9 @@ void Federate::restore_federate_handles_from_MOM()
             DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Waiting...\n" );
          }
       }
+
+      // ERROR: Infinite-loop because all_found is never set to true.
+
    } while ( !all_found );
 
    // Only unsubscribe from the attributes we subscribed to in this function.
