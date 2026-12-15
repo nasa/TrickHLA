@@ -102,8 +102,8 @@ using namespace TrickHLA;
 // Declare default time lines.
 namespace TrickHLA
 {
-SimTimeline      def_sim_timeline;
-ScenarioTimeline def_scenario_timeline( def_sim_timeline );
+SimTimeline      def_sim_timeline;                          // NOLINT(misc-use-internal-linkage)
+ScenarioTimeline def_scenario_timeline( def_sim_timeline ); // NOLINT(misc-use-internal-linkage)
 } // namespace TrickHLA
 
 /*!

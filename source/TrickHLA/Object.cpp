@@ -3387,7 +3387,7 @@ void Object::grant_pull_request()
  * @param arg Arguments list.
  * @job_class{scheduled}
  */
-void *grant_push_pthread_function(
+void *grant_push_pthread_function( // NOLINT(misc-use-internal-linkage)
    void *arg )
 {
    Object *pushThreadTHLAObj = static_cast< Object * >( arg );
@@ -3509,7 +3509,7 @@ void Object::grant_push_request()
  * @param arg Arguments list.
  * @job_class{scheduled}
  */
-void *ownership_divestiture_pthread_function(
+void *ownership_divestiture_pthread_function( // NOLINT(misc-use-internal-linkage)
    void *arg )
 {
    if ( arg != nullptr ) {

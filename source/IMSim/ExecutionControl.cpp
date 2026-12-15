@@ -675,8 +675,7 @@ void ExecutionControl::pre_multi_phase_init_processes()
             ostringstream errmsg;
             errmsg << "You indicated that you wanted to restore a "
                    << "checkpoint => THIS IS NOT THE MASTER FEDERATE <= "
-                   << "wait_for_federation_restore_to_complete() failed!!!"
-                   << "\n\n"
+                   << "wait_for_federation_restore_to_complete() failed!!!\n\n"
                    << tStr;
             DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             return;
