@@ -85,8 +85,8 @@ class RefFrameDataState
     *  the tree.  The output frame is the same frame expressed with respect to
     *  the parent frame of the 'to' frame.
     *  @return True on success, False on failure.
-    *  @param frame_to Frame transformation between current parent (child) and the new parent frame.
-    *  @param frame_p This frame state transformed into the new frame (parent). */
+    *  @param frame_to  Frame transformation between current parent (child) and the new parent frame.
+    *  @param frame_out This frame state transformed into the new frame (parent). */
    bool transform_to_parent(
       RefFrameDataState const &frame_to,
       RefFrameDataState       *frame_out );
@@ -97,8 +97,8 @@ class RefFrameDataState
     *  the tree.  The output frame is the same frame expressed with respect to
     *  the child frame of the 'to' frame.
     *  @return True on success, False on failure.
-    *  @param frame_to Frame transformation between new parent (child) and the current parent frame.
-    *  @param frame_c This frame state transformed into the new frame (child). */
+    *  @param frame_to  Frame transformation between new parent (child) and the current parent frame.
+    *  @param frame_out This frame state transformed into the new frame (child). */
    bool transform_to_child(
       RefFrameDataState const &frame_to,
       RefFrameDataState       *frame_out );

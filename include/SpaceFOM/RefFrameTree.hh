@@ -92,7 +92,7 @@ class RefFrameTree : public SpaceFOM::LRTreeBase
 
    /*! @brief Check if a frame is in the tree.
     *  @return True if in the tree, false otherwise.
-    *  @param name Reference of the frame to check for. */
+    *  @param frame Reference of the frame to check for. */
    virtual bool has_frame( RefFrameBase const *frame );
 
    /*! @brief Find a frame in the tree.

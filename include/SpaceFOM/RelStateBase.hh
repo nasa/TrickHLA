@@ -106,19 +106,19 @@ class RelStateBase : public SpaceFOM::PhysicalEntityData
     *  @return True if state successfully computed, false otherwise.
     *  @param entity The entity state to express in a different frame.
     *  @param wrt_frame The frame in which to express the source state. */
-   bool compute_state( PhysicalEntityData const *source, char const *wrt_frame );
+   bool compute_state( PhysicalEntityData const *entity, char const *wrt_frame );
 
    /*! @brief Compute the state of an entity with respect to a given frame.
     *  @return True if state successfully computed, false otherwise.
     *  @param entity The entity state to express in a different frame.
     *  @param wrt_frame The frame in which to express the source state. */
-   bool compute_state( PhysicalEntityData const *source, std::string const &wrt_frame );
+   bool compute_state( PhysicalEntityData const *entity, std::string const &wrt_frame );
 
    /*! @brief Compute the state of an entity with respect to a given frame.
     *  @return True if state successfully computed, false otherwise.
     *  @param entity The entity state to express in a different frame.
     *  @param wrt_frame The frame in which to express the source state. */
-   bool compute_state( PhysicalEntityData const *source, RefFrameBase const *wrt_frame );
+   bool compute_state( PhysicalEntityData const *entity, RefFrameBase const *wrt_frame );
 
    /*! @brief Print out the path transformation data.
     *  @param stream Output stream. */

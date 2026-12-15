@@ -52,10 +52,9 @@ class DynamicalEntityData
    double inertia[3][3];      ///< @trick_units{kg*m2} Entity inertia matrix.
    double inertia_rate[3][3]; ///< @trick_units{kg*m2/s} Entity inertia rate matrix.
 
-   // Default constructor.
+   /*! @brief Default constructor for the SpaceFOM DynamicalEntityData class. */
    DynamicalEntityData();
 
-   // Copy constructor.
    /*! @brief Copy constructor for DynamicalEntityData class.
     *  @param source Source data to copy from. */
    DynamicalEntityData( DynamicalEntityData const &source );

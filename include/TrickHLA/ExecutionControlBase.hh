@@ -279,8 +279,8 @@ class ExecutionControlBase : public SyncPointManagerBase
    //-------------------------------------------------------------------------
    // ExecutionControl interaction methods.
    //
-   /*! @brief Process all received interactions by calling in turn each
-    * interaction handler that is subscribed to the interaction.
+   /*! @brief Process any received interactions recognized by this ExecutionControl class.
+    * @return True if the interaction is processed by the ExecutionControl instance, false otherwise.
     * @param theInteraction     Interaction handle.
     * @param theParameterValues Parameter values.
     * @param theUserSuppliedTag Users tag.

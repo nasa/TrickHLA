@@ -108,8 +108,6 @@ class RefFrameBase : public TrickHLA::Packing, public SpaceFOM::LRTreeNodeBase
     *  @param sim_obj_name          Name of SimObject containing this reference frame.
     *  @param ref_frame_pkg_name    Name of the ReferenceFrame object in the SimObject.
     *  @param ref_frame_fed_name    Name of the ReferenceFrame instance in federation.
-    *  @param ref_frame_parent_name Name of the parent frame for this ReferenceFrame instance.
-    *  @param ref_frame_parent      Reference to parent frame for this ReferenceFrame instance.
     *  @param mngr_object           TrickHLA::Object associated with this reference frame.
     *  @param publish_attr          True to publish attributes, default will publish if create is true.
     *  @param subscribe_attr        True to subscribe attributes, default will subscribe if create if false.
@@ -165,7 +163,8 @@ class RefFrameBase : public TrickHLA::Packing, public SpaceFOM::LRTreeNodeBase
    }
 
    /*! @brief Set this reference frame as the root reference frame.
-    *  @return True if set succeeded, false otherwise. */
+    *  @return True if set succeeded, false otherwise.
+    *  @param root_state Set this reference frame's root status state. */
    virtual bool set_root( bool root_state ) override;
 
    /*! @brief Get the current scenario time associated with the RefFrame.
