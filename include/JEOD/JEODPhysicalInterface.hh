@@ -2,7 +2,7 @@
 @file JEOD/JEODPhysicalInterface.hh
 @ingroup JEOD
 @brief This class provides data packing for the SpaceFOM PhysicalInterface and
-the interface with a JEOD MassPointState instance.
+the interface with a JEOD MassPoint instance.
 
 This is the base implementation for the Space Reference FOM (SpaceFOM) interface
 to the PhysicalInterface object.
@@ -75,7 +75,8 @@ class JEODPhysicalInterface : virtual public SpaceFOM::PhysicalInterfaceBase
    virtual ~JEODPhysicalInterface() override;                      // Destructor.
 
    // Initialize the packing object.
-   /*! @brief Initialize the class assuming that the vehicle point data is set. */
+   /*! @brief Initialize the class assuming that the vehicle point data is set.
+    *  If the vehicle point is not set, then it tries to look ut up by ID. */
    virtual void initialize() override;
 
    /*! @brief Packs the packing data object from the working data object(s),

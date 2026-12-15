@@ -79,7 +79,7 @@ class JEODRefFrameState : public SpaceFOM::RefFrameBase
    virtual ~JEODRefFrameState() override;
 
    // Initialize the packing object.
-   /*! @brief Set the reference to the reference frame data. */
+   /*! @brief Check the consistency of the reference frame data and initialize. */
    virtual void initialize() override;
 
    /*! @brief Access function to set the HLA federation scenario time.
@@ -113,7 +113,7 @@ class JEODRefFrameState : public SpaceFOM::RefFrameBase
                   jeod::RefFrameState *ref_frame_state_ptr );
 
   protected:
-   jeod::TimeTT        *time_tt;         ///< trick_units{--}  JEOD TT time standard.
+   jeod::TimeTT        *time_tt;         ///< @trick_units{--} JEOD TT time standard.
    jeod::RefFrameState *ref_frame_state; ///< @trick_units{--} JEOD reference frame state.
 
   private:

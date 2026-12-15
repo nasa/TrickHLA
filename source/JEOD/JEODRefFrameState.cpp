@@ -24,7 +24,6 @@ NASA, Johnson Space Center\n
 
 @tldh
 @trick_link_dependency{../SpaceFOM/RefFrameBase.cpp}
-@trick_link_dependency{JEODRefFrameState.cpp}
 
 @revs_title
 @revs_begin

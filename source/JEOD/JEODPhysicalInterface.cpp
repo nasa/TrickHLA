@@ -2,7 +2,7 @@
 @file JEOD/JEODPhysicalInterface.cpp
 @ingroup JEOD
 @brief This class provides data packing for the SpaceFOM PhysicalInterface and
-the interface with a JEOD DynBody instance.
+the interface with a JEOD MassPoint instance.
 
 @copyright Copyright 2023 United States Government as represented by the
 Administrator of the National Aeronautics and Space Administration.
@@ -16,9 +16,7 @@ NASA, Johnson Space Center\n
 2101 NASA Parkway, Houston, TX  77058
 
 @tldh
-@trick_link_dependency{../TrickHLA/Packing.cpp}
-@trick_link_dependency{JEODPhysicalInterface.cpp}
-
+@trick_link_dependency{../SpaceFOM/PhysicalInterfaceBase.cpp}
 
 @revs_title
 @revs_begin

@@ -88,8 +88,8 @@ class JEODPhysicalEntity : virtual public SpaceFOM::PhysicalEntityBase
     *  @param dyn_body_data_ptr Pointer to the JEOD Dynbody instance. */
    virtual void set_data( jeod::DynBody *dyn_body_data_ptr );
 
-   /*! @brief Get the reference to the physical entity data.
-    *  @return Pointer to the PhysicalEntity data. */
+   /*! @brief Get the JEOD DynBody associated with this PhysicalEntity.
+    *  @return Pointer to the JEOD DynBody instance. */
    virtual jeod::DynBody *get_data()
    {
       return ( dyn_body_data );
