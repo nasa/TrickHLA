@@ -109,13 +109,13 @@ void DynamicalEntity::set_data(
    DynamicalEntityData *dynamical_data_ptr )
 {
    // Set the reference to the reference frame.
-   if ( dynamics_data_ptr == nullptr ) {
+   if ( dynamical_data_ptr == nullptr ) {
       ostringstream errmsg;
       errmsg << "Unexpected nullptr DynamicalEntityData: "
              << pe_packing_data.name << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
-   this->dynamical_data = dynamics_data_ptr;
+   this->dynamical_data = dynamical_data_ptr;
 
    // Set the Physical Entity data.
    PhysicalEntity::set_data( physical_data_ptr );
