@@ -77,7 +77,7 @@ void FixedRecordEncoder::update_before_encode()
 }
 
 void FixedRecordEncoder::update_before_encode(
-   HLAfixedRecord const *fixed_rec )
+   RTI1516_NAMESPACE::HLAfixedRecord const *fixed_rec )
 {
    if ( fixed_rec != nullptr ) {
       for ( size_t i = 0; i < fixed_rec->size(); ++i ) {
@@ -102,7 +102,7 @@ void FixedRecordEncoder::update_after_decode()
 }
 
 void FixedRecordEncoder::update_after_decode(
-   HLAfixedRecord const *fixed_rec )
+   RTI1516_NAMESPACE::HLAfixedRecord const *fixed_rec )
 {
    if ( fixed_rec != nullptr ) {
       for ( size_t i = 0; i < fixed_rec->size(); ++i ) {

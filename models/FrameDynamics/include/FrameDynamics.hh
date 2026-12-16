@@ -24,6 +24,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{../../../source/SpaceFOM/QuaternionData.cpp}
 @trick_link_dependency{../src/FrameDynamics.cpp}
 
+@revs_title
 @revs_begin
 @rev_entry{ Edwin Z. Crues, NASA ER7, NExSyS, February 2025, --, SpaceFOM support and testing. }
 @revs_end
@@ -58,12 +59,17 @@ class FrameDynamics
    explicit FrameDynamics(); // Default constructor.
    virtual ~FrameDynamics(); // Destructor.
 
+   /*! @brief Set the default data for the FrameDynamics class. */
    static void default_data();
 
+   /*! @brief Entity instance initialization routine. */
    void initialize();
 
+   /*! @brief Compute the derivative of the reference frame propagation state. */
    void derivative();
 
+   /*! @brief Integrate the reference frame propagation state.
+    *  @return Integration pass number used by integrator. */
    int integrate();
 
   public:

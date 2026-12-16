@@ -1,7 +1,7 @@
 /*!
 @ingroup Ball
 @file models/Ball/src/ball_print.c
-@brief A simple routine to compute the derivative of a ball state.
+@brief Simple print out of ball state.
 
 @copyright Copyright 2025 United States Government as represented by the
 Administrator of the National Aeronautics and Space Administration.
@@ -19,7 +19,7 @@ NASA, Johnson Space Center\n
 @python_module{TrickHLAModel}
 
 @tldh
-@trick_link_dependency{ball_force_field.c}
+@trick_link_dependency{ball_print.c}
 
 @revs_begin
 @rev_entry{ Edwin Z. Crues, NASA ER7, NExSyS, April 2025, --, TrickHLA Tutorial. }

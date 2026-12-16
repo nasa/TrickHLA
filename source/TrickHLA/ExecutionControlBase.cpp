@@ -975,7 +975,7 @@ void ExecutionControlBase::set_master(
 
 /*!
  *  @job_class{scheduled}
- *  @detail The default behavior is to use the current granted time as the
+ *  @details The default behavior is to use the current granted time as the
  *  Save label.  This can be overridden in any extending ExecutionControl
  *  class.
  */

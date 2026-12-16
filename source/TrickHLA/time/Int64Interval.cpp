@@ -85,7 +85,7 @@ Int64Interval::Int64Interval(
  * @job_class{initialization}
  */
 Int64Interval::Int64Interval(
-   LogicalTimeInterval const &value )
+   RTI1516_NAMESPACE::LogicalTimeInterval const &value )
 {
    set( value );
 }
@@ -94,7 +94,7 @@ Int64Interval::Int64Interval(
  * @job_class{initialization}
  */
 Int64Interval::Int64Interval(
-   HLAinteger64Interval const &value )
+   RTI1516_NAMESPACE::HLAinteger64Interval const &value )
    : hla_interval( value )
 {
    return;
@@ -157,7 +157,7 @@ void Int64Interval::set(
 }
 
 void Int64Interval::set(
-   LogicalTimeInterval const &value )
+   RTI1516_NAMESPACE::LogicalTimeInterval const &value )
 {
    HLAinteger64Interval const &t = dynamic_cast< HLAinteger64Interval const & >( value );
 

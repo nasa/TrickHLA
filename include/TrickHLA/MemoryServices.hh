@@ -3,7 +3,7 @@
 @ingroup TrickHLA
 @brief Memory management services implementation class for TrickHLA.
 
-@detail This class provide the Trick-based memory management services used by
+@details This class provide the Trick-based memory management services used by
 the TrickHLA source code for all memory management tasks.
 
 @copyright Copyright 2026 United States Government as represented by the
@@ -125,7 +125,7 @@ class MemoryServices
    /*! @brief This is the general version of declare_var(), which allocates a contiguous
     * region of memory, for a (named or anonymous) variable, of the specified type
     * and dimension.
-    * @detail An allocation (variable) may by named (@b var_name != "") or anonymous
+    * @details An allocation (variable) may by named (@b var_name != "") or anonymous
     * (@b var_name == ""). Named allocations are checkpointed using their given name.
     * Anonymous allocations are checkpointed with generated names of the form:
     * @c trick_temp_#, where @c # is an integer.
@@ -142,7 +142,7 @@ class MemoryServices
    static T declare_var( T type, std::string const &class_name, std::size_t n_stars, std::string const &var_name, std::size_t n_cdims, std::size_t *cdims );
 
    /*! @brief Allocate an array of a specified type instances.
-    * @detail An allocation (variable) may by named (@b var_name != "") or anonymous
+    * @details An allocation (variable) may by named (@b var_name != "") or anonymous
     * (@b var_name == ""). Named allocations are checkpointed using their given name.
     * Anonymous allocations are checkpointed with generated names of the form:
     * @c trick_temp_#, where @c # is an integer.
@@ -155,7 +155,7 @@ class MemoryServices
    static T declare_var( T type, std::size_t n_elems, std::string const &var_name );
 
    /*! @brief Allocate an array of a specified type instances.
-    * @detail An allocation (variable) may by named (@b var_name != "") or anonymous
+    * @details An allocation (variable) may by named (@b var_name != "") or anonymous
     * (@b var_name == ""). Named allocations are checkpointed using their given name.
     * Anonymous allocations are checkpointed with generated names of the form:
     * @c trick_temp_#, where @c # is an integer.

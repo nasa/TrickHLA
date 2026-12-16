@@ -1,5 +1,5 @@
 /*!
-@file Ball/BallPacking.cpp
+@file Ball/src/BallPacking.cpp
 @ingroup Ball
 @brief This class provides data packing for the BallState.
 

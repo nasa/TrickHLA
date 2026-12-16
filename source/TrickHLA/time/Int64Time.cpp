@@ -85,7 +85,7 @@ Int64Time::Int64Time(
  * @job_class{initialization}
  */
 Int64Time::Int64Time(
-   LogicalTime const &value )
+   RTI1516_NAMESPACE::LogicalTime const &value )
 {
    set( value );
 }
@@ -94,7 +94,7 @@ Int64Time::Int64Time(
  * @job_class{initialization}
  */
 Int64Time::Int64Time(
-   HLAinteger64Time const &value )
+   RTI1516_NAMESPACE::HLAinteger64Time const &value )
    : hla_time( value )
 {
    return;
@@ -161,7 +161,7 @@ void Int64Time::set(
 }
 
 void Int64Time::set(
-   LogicalTime const &value )
+   RTI1516_NAMESPACE::LogicalTime const &value )
 {
    HLAinteger64Time const &t = dynamic_cast< HLAinteger64Time const & >( value );
 

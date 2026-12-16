@@ -106,7 +106,7 @@ class RefFrameTree : public SpaceFOM::LRTreeBase
    virtual RefFrameBase *find_frame( std::string const &name );
 
    /*! @brief Build a composite transform from source to express frame.
-    *  @detail The frame is constructed by using the pre-computed path from
+    *  @details The frame is constructed by using the pre-computed path from
     *  source to the express frame.
     *  @return True if successfully built transformation, false otherwise.
     *  @param source_frame Starting frame in the ReferenceFrameTree.

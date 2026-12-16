@@ -88,12 +88,12 @@ using namespace TrickHLA;
  * @job_class{initialization}
  */
 InteractionItem::InteractionItem(
-   size_t const                   inter_index,
-   InteractionTypeEnum const      inter_type,
-   size_t const                   param_count,
-   Parameter                     *parameters,
-   ParameterHandleValueMap const &theParameterValues,
-   VariableLengthData const      &theUserSuppliedTag )
+   std::size_t const                                 inter_index,
+   InteractionTypeEnum const                         inter_type,
+   std::size_t const                                 param_count,
+   Parameter                                        *parameters,
+   RTI1516_NAMESPACE::ParameterHandleValueMap const &theParameterValues,
+   RTI1516_NAMESPACE::VariableLengthData const      &theUserSuppliedTag )
    : Item(),
      index( inter_index ),
      parameter_queue(),
@@ -111,13 +111,13 @@ InteractionItem::InteractionItem(
  * @job_class{initialization}
  */
 InteractionItem::InteractionItem(
-   size_t const                   inter_index,
-   InteractionTypeEnum const      inter_type,
-   size_t const                   param_count,
-   Parameter                     *parameters,
-   ParameterHandleValueMap const &theParameterValues,
-   VariableLengthData const      &theUserSuppliedTag,
-   LogicalTime const             &theTime )
+   std::size_t const                                 inter_index,
+   InteractionTypeEnum const                         inter_type,
+   std::size_t const                                 param_count,
+   Parameter                                        *parameters,
+   RTI1516_NAMESPACE::ParameterHandleValueMap const &theParameterValues,
+   RTI1516_NAMESPACE::VariableLengthData const      &theUserSuppliedTag,
+   RTI1516_NAMESPACE::LogicalTime const             &theTime )
    : Item(),
      index( inter_index ),
      parameter_queue(),

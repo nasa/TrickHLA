@@ -20,7 +20,6 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{../../../source/TrickHLA/RecordElement.cpp}
 @trick_link_dependency{../../../source/TrickHLA/Types.cpp}
 @trick_link_dependency{../../../source/TrickHLA/encoding/EncoderBase.cpp}
-@trick_link_dependency{../../../source/TrickHLA/encoding/EncoderBase.cpp}
 @trick_link_dependency{../../../source/TrickHLA/encoding/EncoderFactory.cpp}
 @trick_link_dependency{../../../source/TrickHLA/encoding/FixedRecordEncoder.cpp}
 @trick_link_dependency{../../../source/SpaceFOM/SpaceTimeCoordinateConfig.cpp}
@@ -41,6 +40,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{encoding/src/UInt32Data.cpp}
 @trick_link_dependency{encoding/src/UInt64Data.cpp}
 @trick_link_dependency{encoding/src/LongData.cpp}
+@trick_link_dependency{encoding/src/ULongData.cpp}
 @trick_link_dependency{encoding/src/StringData.cpp}
 @trick_link_dependency{encoding/src/WCharData.cpp}
 @trick_link_dependency{encoding/src/WStringData.cpp}

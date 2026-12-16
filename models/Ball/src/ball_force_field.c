@@ -3,7 +3,7 @@
 @file models/Ball/src/ball_force_field.c
 @brief Compute forces based on ball position.
 
-@detail
+@details
 - computes a relative vector from the ball to the force field origin
 - computes the unit vector in the direction of this relative vector
 - scales the unit vector by the magnitude of the constant force field)

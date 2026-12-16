@@ -132,7 +132,7 @@ void SineLagCompensation::initialize_callback(
 
 /*!
  * @brief Send side lag-compensation where we propagate the sine wave state
- *  head by dt to predict the value at the next data cycle.
+ * head by dt to predict the value at the next data cycle.
  */
 void SineLagCompensation::send_lag_compensation()
 {

@@ -309,7 +309,7 @@ bool LRTreeBase::check_tree()
  * @job_class{scheduled}
  */
 bool LRTreeBase::has_node(
-   size_t const node_id )
+   std::size_t const node_id )
 {
    return ( node_id < nodes.size() );
 }
@@ -357,7 +357,7 @@ bool LRTreeBase::has_node(
  * @job_class{scheduled}
  */
 LRTreeNodeBase *LRTreeBase::find_node(
-   size_t const node_id )
+   std::size_t const node_id )
 {
    // Perform a range check.;
    return ( ( node_id < nodes.size() ) ? this->nodes[node_id] : nullptr );
@@ -428,8 +428,8 @@ void LRTreeBase::print_path(
  * @job_class{scheduled}
  */
 void LRTreeBase::print_path(
-   size_t        start,
-   size_t        end,
+   std::size_t   start,
+   std::size_t   end,
    std::ostream &stream ) const
 {
    size_t const num_nodes = nodes.size();
@@ -739,7 +739,7 @@ bool LRTreeBase::is_cyclic(
  * @job_class{scheduled}
  */
 LRTreeNodeVector *LRTreeBase::get_path_to_root(
-   size_t const node_id )
+   std::size_t const node_id )
 {
    LRTreeNodeBase   *node_ptr;
    LRTreeNodeVector *return_vector = nullptr;
@@ -784,8 +784,8 @@ LRTreeNodeVector *LRTreeBase::get_path_to_root(
  * @job_class{scheduled}
  */
 LRTreeNodeVector *LRTreeBase::find_path(
-   size_t const local,
-   size_t const wrt )
+   std::size_t const local,
+   std::size_t const wrt )
 {
    LRTreeNodeVector *up_path     = nullptr;
    LRTreeNodeVector *down_path   = nullptr;
@@ -895,8 +895,8 @@ LRTreeNodeVector *LRTreeBase::find_path(
  * @job_class{scheduled}
  */
 LRTreeNodeBase *LRTreeBase::find_common_node(
-   size_t const local,
-   size_t const wrt )
+   std::size_t const local,
+   std::size_t const wrt )
 {
    LRTreeNodeVector *up_path         = nullptr;
    LRTreeNodeVector *down_path       = nullptr;

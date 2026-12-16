@@ -1370,7 +1370,7 @@ void SaveRestoreServices::restore_request(
 }
 
 std::string SaveRestoreServices::to_string(
-   FederateRestoreStatusVector const &response )
+   RTI1516_NAMESPACE::FederateRestoreStatusVector const &response )
 {
    ostringstream response_msg;
 
@@ -1385,7 +1385,7 @@ std::string SaveRestoreServices::to_string(
 }
 
 std::string SaveRestoreServices::to_string(
-   FederateRestoreStatus const &restore_status )
+   RTI1516_NAMESPACE::FederateRestoreStatus const &restore_status )
 {
    std::ostringstream restore_status_str;
 

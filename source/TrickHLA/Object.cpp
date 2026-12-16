@@ -3748,10 +3748,7 @@ void Object::push_ownership()
 }
 
 /*!
- * @brief Push ownership of the named object instance at initialization.
- * @param obj_instance_name Object instance name to push ownership
- * of for all attributes.
- * @param attribute_list Comma separated list of attribute FOM names.
+ * @job_class{scheduled}
  */
 void Object::push_ownership_at_init(
    string const &attribute_list )
@@ -4132,7 +4129,7 @@ void Object::build_attribute_map()
 }
 
 Attribute *Object::get_attribute(
-   AttributeHandle const &attr_handle )
+   RTI1516_NAMESPACE::AttributeHandle const &attr_handle )
 {
    // We use a map with the key being the AttributeHandle for fast lookups.
    AttributeMap::const_iterator const iter = thla_attribute_map.find( attr_handle );

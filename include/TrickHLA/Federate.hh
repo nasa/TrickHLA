@@ -317,7 +317,7 @@ class Federate : public CheckpointConversionBase
    void update_and_print_joined_federates();
 
    /*! @brief Get a list of the joined federate handles.
-    *  @detail This function will clear the incoming list.
+    *  @details This function will clear the incoming list.
     *  @param handle_set The set to fill with joined federate handles. */
    void get_joined_federate_handle_set( RTI1516_NAMESPACE::FederateHandleSet &handle_set );
 
@@ -526,7 +526,7 @@ class Federate : public CheckpointConversionBase
    }
 
    /*! @brief Get the simulation elapsed time SET.
-    *. @return Simulation elapsed time. */
+    *  @return Simulation elapsed time. */
    double get_SET()
    {
       if ( execution_control != nullptr ) {
@@ -536,14 +536,14 @@ class Federate : public CheckpointConversionBase
    }
 
    /*! @brief Get the current HLA Logical Time (HLT).
-    *. @return Current granted HLA Logical Time. */
+    *  @return Current granted HLA Logical Time. */
    Int64Time get_HLT()
    {
       return ( time_management_service.get_granted_time() );
    }
 
    /*! @brief Get the simulation scenario time SST.
-    *. @return Simulation scenario time. */
+    *  @return Simulation scenario time. */
    double get_SST()
    {
       if ( execution_control != nullptr ) {
@@ -610,7 +610,7 @@ class Federate : public CheckpointConversionBase
    }
 
    /*! @brief Setup the basic HLA time management parameters.
-    *  @detail This is meant to be called from the input file. Do not use the
+    *  @details This is meant to be called from the input file. Do not use the
     *  set_lookahead call.
     *  @param lookahead   HLA lookahead time in seconds.
     *  @param constrained Flag to set Federate time constrained state.
@@ -778,8 +778,8 @@ class Federate : public CheckpointConversionBase
 
    /*! @brief Decode the specified encoded Federate Handle.
     *  @return Federate Handle.
-    *  @param encoded_handle encoded Federate Handle */
-   RTI1516_NAMESPACE::FederateHandle decode_federate_handle( RTI1516_NAMESPACE::VariableLengthData const &encoded_handle );
+    *  @param enc_handle encoded Federate Handle */
+   RTI1516_NAMESPACE::FederateHandle decode_federate_handle( RTI1516_NAMESPACE::VariableLengthData const &enc_handle );
 
    //-------------------------------------------------------------------------
    // MOM HLAfederate class and attributes.
@@ -801,8 +801,8 @@ class Federate : public CheckpointConversionBase
 
    /*! @brief Set the Federates name given the instance ID as well as the
     * FederateHandle ID associated with the Federate instance.
-    * @param id     Object instance handle.
-    * @param values Attribute values. */
+    * @param instance_hndl Object instance handle.
+    * @param values        Attribute values. */
    void set_MOM_HLAfederate_instance_attributes( RTI1516_NAMESPACE::ObjectInstanceHandle const    &instance_hndl,
                                                  RTI1516_NAMESPACE::AttributeHandleValueMap const &values );
 
@@ -852,7 +852,7 @@ class Federate : public CheckpointConversionBase
 
    /*! @brief Determine if the specified federate handle is for one of the joined federates.
     *  @return True if joined federate, otherwise false.
-    *  @param instance_hndl MOM HLAfederate instance handle. */
+    *  @param fed_handle MOM HLAfederate instance handle. */
    bool is_joined_federate_by_federate_handle( RTI1516_NAMESPACE::FederateHandle const &fed_handle );
 
    /*! @brief Determine if the specified instance handle is for one of the joined federates.
@@ -894,7 +894,7 @@ class Federate : public CheckpointConversionBase
 
    /*! @brief Get the joined federate MOM object instance name from the RTI.
     *  @return True if an ID of joined federate, otherwise false.
-    *  @param handle MOM HLAfederate instance handle. */
+    *  @param federate Known federate. */
    std::wstring get_federate_MOM_name( KnownFederate const &federate );
 
    //-------------------------------------------------------------------------

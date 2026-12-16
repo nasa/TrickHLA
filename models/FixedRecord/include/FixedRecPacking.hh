@@ -1,6 +1,6 @@
 /*!
-@ingroup Sine
-@file models/sine/include/FixedRecPacking.hh
+@ingroup FixedRecord
+@file models/FixedRecord/include/FixedRecPacking.hh
 @brief This class provides data packing.
 
 @copyright Copyright 2025 United States Government as represented by the

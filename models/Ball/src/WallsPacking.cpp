@@ -1,5 +1,5 @@
 /*!
-@file Ball/WallsPacking.cpp
+@file Ball/src/WallsPacking.cpp
 @ingroup Ball
 @brief This class provides data packing for the BallWalls.
 

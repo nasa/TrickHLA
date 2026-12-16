@@ -602,7 +602,7 @@ void Interaction::unsubscribe_from_interaction()
 }
 
 bool Interaction::send(
-   VariableLengthData const &the_user_supplied_tag )
+   RTI1516_NAMESPACE::VariableLengthData const &the_user_supplied_tag )
 {
    // RTI must be ready and the flag must be set to publish.
    if ( !is_publish() ) {
@@ -671,8 +671,8 @@ bool Interaction::send(
 }
 
 bool Interaction::send(
-   double                    send_HLA_time,
-   VariableLengthData const &the_user_supplied_tag )
+   double                                       send_HLA_time,
+   RTI1516_NAMESPACE::VariableLengthData const &the_user_supplied_tag )
 {
    // RTI must be ready and the flag must be set to publish.
    if ( !is_publish() ) {

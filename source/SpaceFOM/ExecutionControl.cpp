@@ -576,11 +576,11 @@ void ExecutionControl::unsubscribe()
  * @job_class{scheduled}
  */
 bool ExecutionControl::receive_interaction(
-   InteractionClassHandle const  &theInteraction,
-   ParameterHandleValueMap const &theParameterValues,
-   VariableLengthData const      &theUserSuppliedTag,
-   LogicalTime const             &theTime,
-   bool const                     received_as_TSO )
+   RTI1516_NAMESPACE::InteractionClassHandle const  &theInteraction,
+   RTI1516_NAMESPACE::ParameterHandleValueMap const &theParameterValues,
+   RTI1516_NAMESPACE::VariableLengthData const      &theUserSuppliedTag,
+   RTI1516_NAMESPACE::LogicalTime const             &theTime,
+   bool const                                        received_as_TSO )
 {
    // Process the MTR interaction if we subscribed to it and we have the
    // same class handle.

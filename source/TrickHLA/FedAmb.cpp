@@ -316,8 +316,8 @@ void FedAmb::initiateFederateSave(
 }
 
 void FedAmb::initiateFederateSave(
-   wstring const     &label,
-   LogicalTime const &time )
+   std::wstring const                   &label,
+   RTI1516_NAMESPACE::LogicalTime const &time )
 #if defined( IEEE_1516_2010 )
    throw( FederateInternalError )
 #endif // IEEE_1516_2010
@@ -780,12 +780,12 @@ void FedAmb::discoverObjectInstance(
 
 void FedAmb::reflectAttributeValues(
 #if defined( IEEE_1516_2025 )
-   ObjectInstanceHandle const     &objectInstance,
-   AttributeHandleValueMap const  &attributeValues,
-   VariableLengthData const       &userSuppliedTag,
-   TransportationTypeHandle const &transportationType,
-   FederateHandle const           &producingFederate,
-   RegionHandleSet const          *optionalSentRegions )
+   RTI1516_NAMESPACE::ObjectInstanceHandle const     &objectInstance,
+   RTI1516_NAMESPACE::AttributeHandleValueMap const  &attributeValues,
+   RTI1516_NAMESPACE::VariableLengthData const       &userSuppliedTag,
+   RTI1516_NAMESPACE::TransportationTypeHandle const &transportationType,
+   RTI1516_NAMESPACE::FederateHandle const           &producingFederate,
+   RTI1516_NAMESPACE::RegionHandleSet const          *optionalSentRegions )
 #else
    ObjectInstanceHandle           objectInstance,
    AttributeHandleValueMap const &attributeValues,
@@ -935,26 +935,26 @@ void FedAmb::reflectAttributeValues(
 
 void FedAmb::reflectAttributeValues(
 #if defined( IEEE_1516_2025 )
-   ObjectInstanceHandle const     &objectInstance,
-   AttributeHandleValueMap const  &attributeValues,
-   VariableLengthData const       &userSuppliedTag,
-   TransportationTypeHandle const &transportationType,
-   FederateHandle const           &producingFederate,
-   RegionHandleSet const          *optionalSentRegions,
-   LogicalTime const              &time,
-   OrderType                       sentOrderType,
-   OrderType                       receivedOrderType,
-   MessageRetractionHandle const  *optionalRetraction )
+   RTI1516_NAMESPACE::ObjectInstanceHandle const     &objectInstance,
+   RTI1516_NAMESPACE::AttributeHandleValueMap const  &attributeValues,
+   RTI1516_NAMESPACE::VariableLengthData const       &userSuppliedTag,
+   RTI1516_NAMESPACE::TransportationTypeHandle const &transportationType,
+   RTI1516_NAMESPACE::FederateHandle const           &producingFederate,
+   RTI1516_NAMESPACE::RegionHandleSet const          *optionalSentRegions,
+   RTI1516_NAMESPACE::LogicalTime const              &time,
+   RTI1516_NAMESPACE::OrderType                       sentOrderType,
+   RTI1516_NAMESPACE::OrderType                       receivedOrderType,
+   RTI1516_NAMESPACE::MessageRetractionHandle const  *optionalRetraction )
 #else
-   ObjectInstanceHandle           objectInstance,
-   AttributeHandleValueMap const &attributeValues,
-   VariableLengthData const      &userSuppliedTag,
-   OrderType                      sentOrderType,
-   TransportationType             transportationType,
-   LogicalTime const             &time,
-   OrderType                      receivedOrderType,
-   MessageRetractionHandle        optionalRetraction,
-   SupplementalReflectInfo        reflectInfo ) throw( FederateInternalError )
+   RTI1516_NAMESPACE::ObjectInstanceHandle           objectInstance,
+   RTI1516_NAMESPACE::AttributeHandleValueMap const &attributeValues,
+   RTI1516_NAMESPACE::VariableLengthData const      &userSuppliedTag,
+   RTI1516_NAMESPACE::OrderType                      sentOrderType,
+   RTI1516_NAMESPACE::TransportationType             transportationType,
+   RTI1516_NAMESPACE::LogicalTime const             &time,
+   RTI1516_NAMESPACE::OrderType                      receivedOrderType,
+   RTI1516_NAMESPACE::MessageRetractionHandle        optionalRetraction,
+   RTI1516_NAMESPACE::SupplementalReflectInfo        reflectInfo ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
    // Get the TrickHLA object for the given Object Instance Handle.
@@ -993,19 +993,19 @@ void FedAmb::reflectAttributeValues(
 
 void FedAmb::receiveInteraction(
 #if defined( IEEE_1516_2025 )
-   InteractionClassHandle const   &interactionClass,
-   ParameterHandleValueMap const  &parameterValues,
-   VariableLengthData const       &userSuppliedTag,
-   TransportationTypeHandle const &transportationType,
-   FederateHandle const           &producingFederate,
-   RegionHandleSet const          *optionalSentRegions )
+   RTI1516_NAMESPACE::InteractionClassHandle const   &interactionClass,
+   RTI1516_NAMESPACE::ParameterHandleValueMap const  &parameterValues,
+   RTI1516_NAMESPACE::VariableLengthData const       &userSuppliedTag,
+   RTI1516_NAMESPACE::TransportationTypeHandle const &transportationType,
+   RTI1516_NAMESPACE::FederateHandle const           &producingFederate,
+   RTI1516_NAMESPACE::RegionHandleSet const          *optionalSentRegions )
 #else
-   InteractionClassHandle         interactionClass,
-   ParameterHandleValueMap const &parameterValues,
-   VariableLengthData const      &userSuppliedTag,
-   OrderType                      sentOrderType,
-   TransportationType             transportationType,
-   SupplementalReceiveInfo        receiveInfo ) throw( FederateInternalError )
+   RTI1516_NAMESPACE::InteractionClassHandle         interactionClass,
+   RTI1516_NAMESPACE::ParameterHandleValueMap const &parameterValues,
+   RTI1516_NAMESPACE::VariableLengthData const      &userSuppliedTag,
+   RTI1516_NAMESPACE::OrderType                      sentOrderType,
+   RTI1516_NAMESPACE::TransportationType             transportationType,
+   RTI1516_NAMESPACE::SupplementalReceiveInfo        receiveInfo ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
    if ( object_service == nullptr ) {
@@ -1062,16 +1062,16 @@ void FedAmb::receiveInteraction(
 
 void FedAmb::receiveInteraction(
 #if defined( IEEE_1516_2025 )
-   InteractionClassHandle const   &interactionClass,
-   ParameterHandleValueMap const  &parameterValues,
-   VariableLengthData const       &userSuppliedTag,
-   TransportationTypeHandle const &transportationType,
-   FederateHandle const           &producingFederate,
-   RegionHandleSet const          *optionalSentRegions,
-   LogicalTime const              &time,
-   OrderType                       sentOrderType,
-   OrderType                       receivedOrderType,
-   MessageRetractionHandle const  *optionalRetraction )
+   RTI1516_NAMESPACE::InteractionClassHandle const   &interactionClass,
+   RTI1516_NAMESPACE::ParameterHandleValueMap const  &parameterValues,
+   RTI1516_NAMESPACE::VariableLengthData const       &userSuppliedTag,
+   RTI1516_NAMESPACE::TransportationTypeHandle const &transportationType,
+   RTI1516_NAMESPACE::FederateHandle const           &producingFederate,
+   RTI1516_NAMESPACE::RegionHandleSet const          *optionalSentRegions,
+   RTI1516_NAMESPACE::LogicalTime const              &time,
+   RTI1516_NAMESPACE::OrderType                       sentOrderType,
+   RTI1516_NAMESPACE::OrderType                       receivedOrderType,
+   RTI1516_NAMESPACE::MessageRetractionHandle const  *optionalRetraction )
 #else
    InteractionClassHandle         interactionClass,
    ParameterHandleValueMap const &parameterValues,
@@ -1108,12 +1108,12 @@ void FedAmb::receiveInteraction(
 
 #if defined( IEEE_1516_2025 )
 void FedAmb::receiveDirectedInteraction(
-   InteractionClassHandle const   &interactionClass,
-   ObjectInstanceHandle const     &objectInstance,
-   ParameterHandleValueMap const  &parameterValues,
-   VariableLengthData const       &userSuppliedTag,
-   TransportationTypeHandle const &transportationType,
-   FederateHandle const           &producingFederate )
+   RTI1516_NAMESPACE::InteractionClassHandle const   &interactionClass,
+   RTI1516_NAMESPACE::ObjectInstanceHandle const     &objectInstance,
+   RTI1516_NAMESPACE::ParameterHandleValueMap const  &parameterValues,
+   RTI1516_NAMESPACE::VariableLengthData const       &userSuppliedTag,
+   RTI1516_NAMESPACE::TransportationTypeHandle const &transportationType,
+   RTI1516_NAMESPACE::FederateHandle const           &producingFederate )
 {
    ostringstream errmsg;
    errmsg << "This federate '" << federate->get_federate_name()
@@ -1122,16 +1122,16 @@ void FedAmb::receiveDirectedInteraction(
 }
 
 void FedAmb::receiveDirectedInteraction(
-   InteractionClassHandle const   &interactionClass,
-   ObjectInstanceHandle const     &objectInstance,
-   ParameterHandleValueMap const  &parameterValues,
-   VariableLengthData const       &userSuppliedTag,
-   TransportationTypeHandle const &transportationType,
-   FederateHandle const           &producingFederate,
-   LogicalTime const              &time,
-   OrderType                       sentOrderType,
-   OrderType                       receivedOrderType,
-   MessageRetractionHandle const  *optionalRetraction )
+   RTI1516_NAMESPACE::InteractionClassHandle const   &interactionClass,
+   RTI1516_NAMESPACE::ObjectInstanceHandle const     &objectInstance,
+   RTI1516_NAMESPACE::ParameterHandleValueMap const  &parameterValues,
+   RTI1516_NAMESPACE::VariableLengthData const       &userSuppliedTag,
+   RTI1516_NAMESPACE::TransportationTypeHandle const &transportationType,
+   RTI1516_NAMESPACE::FederateHandle const           &producingFederate,
+   RTI1516_NAMESPACE::LogicalTime const              &time,
+   RTI1516_NAMESPACE::OrderType                       sentOrderType,
+   RTI1516_NAMESPACE::OrderType                       receivedOrderType,
+   RTI1516_NAMESPACE::MessageRetractionHandle const  *optionalRetraction )
 {
    ostringstream errmsg;
    errmsg << "This federate '" << federate->get_federate_name()
@@ -1142,9 +1142,9 @@ void FedAmb::receiveDirectedInteraction(
 
 void FedAmb::removeObjectInstance(
 #if defined( IEEE_1516_2025 )
-   ObjectInstanceHandle const &objectInstance,
-   VariableLengthData const   &userSuppliedTag,
-   FederateHandle const       &producingFederate )
+   RTI1516_NAMESPACE::ObjectInstanceHandle const &objectInstance,
+   RTI1516_NAMESPACE::VariableLengthData const   &userSuppliedTag,
+   RTI1516_NAMESPACE::FederateHandle const       &producingFederate )
 #else
    ObjectInstanceHandle      objectInstance,
    VariableLengthData const &userSuppliedTag,
@@ -1218,13 +1218,13 @@ void FedAmb::removeObjectInstance(
 
 void FedAmb::removeObjectInstance(
 #if defined( IEEE_1516_2025 )
-   ObjectInstanceHandle const    &objectInstance,
-   VariableLengthData const      &userSuppliedTag,
-   FederateHandle const          &producingFederate,
-   LogicalTime const             &time,
-   OrderType                      sentOrderType,
-   OrderType                      receivedOrderType,
-   MessageRetractionHandle const *optionalRetraction )
+   RTI1516_NAMESPACE::ObjectInstanceHandle const    &objectInstance,
+   RTI1516_NAMESPACE::VariableLengthData const      &userSuppliedTag,
+   RTI1516_NAMESPACE::FederateHandle const          &producingFederate,
+   RTI1516_NAMESPACE::LogicalTime const             &time,
+   RTI1516_NAMESPACE::OrderType                      sentOrderType,
+   RTI1516_NAMESPACE::OrderType                      receivedOrderType,
+   RTI1516_NAMESPACE::MessageRetractionHandle const *optionalRetraction )
 #else
    ObjectInstanceHandle      objectInstance,
    VariableLengthData const &userSuppliedTag,
@@ -1313,8 +1313,8 @@ void FedAmb::provideAttributeValueUpdate(
 
 void FedAmb::turnUpdatesOnForObjectInstance(
 #if defined( IEEE_1516_2025 )
-   ObjectInstanceHandle const &objectInstance,
-   AttributeHandleSet const   &attributes )
+   RTI1516_NAMESPACE::ObjectInstanceHandle const &objectInstance,
+   RTI1516_NAMESPACE::AttributeHandleSet const   &attributes )
 #else
    ObjectInstanceHandle      objectInstance,
    AttributeHandleSet const &attributes ) throw( FederateInternalError )
@@ -1328,9 +1328,9 @@ void FedAmb::turnUpdatesOnForObjectInstance(
 
 void FedAmb::turnUpdatesOnForObjectInstance(
 #if defined( IEEE_1516_2025 )
-   ObjectInstanceHandle const &objectInstance,
-   AttributeHandleSet const   &attributes,
-   wstring const              &updateRateDesignator )
+   RTI1516_NAMESPACE::ObjectInstanceHandle const &objectInstance,
+   RTI1516_NAMESPACE::AttributeHandleSet const   &attributes,
+   std::wstring const                            &updateRateDesignator )
 #else
    ObjectInstanceHandle      objectInstance,
    AttributeHandleSet const &attributes,

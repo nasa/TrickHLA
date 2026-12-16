@@ -24,6 +24,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{../../../source/SpaceFOM/QuaternionData.cpp}
 @trick_link_dependency{EntityDynamics.cpp}
 
+@revs_title
 @revs_begin
 @rev_entry{ Edwin Z. Crues, NASA ER7, NExSyS, October 2023, --, SpaceFOM support and testing. }
 @revs_end

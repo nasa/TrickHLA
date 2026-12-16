@@ -1,5 +1,5 @@
 /*!
-@file Ball/WallsPacking.hh
+@file Ball/include/WallsPacking.hh
 @ingroup Ball
 @brief Definition of the TrickHLA Walls packing class.
 
@@ -78,9 +78,8 @@ class WallsPacking : public TrickHLA::Packing, public TrickHLA::OpaqueBuffer
    // Default data.
    /*! @brief Sets up the attributes for a Walls using default values.
     *  @param sim_obj_name Name of SimObject containing this Walls.
-    *  @param entity_obj_name Name of the Walls object in the SimObject.
-    *  @param entity_name Name of the Walls instance.
-    *  @param parent_ref_frame_name Name of the parent ReferenceFrame for this Walls instance.
+    *  @param walls_obj_name Name of the Walls object in the SimObject.
+    *  @param walls_name Name of the Walls instance.
     *  @param publishes Does this federate publish this Walls.
     *  @param mngr_object TrickHLA::Object associated with this Walls.
     *  */
@@ -116,7 +115,7 @@ class WallsPacking : public TrickHLA::Packing, public TrickHLA::OpaqueBuffer
    virtual void unpack_into_working_data();
 
    /*! @brief Set the reference to the physical entity data.
-    *  @param physical_data_ptr Pointer to the PhysicalEntity data instance. */
+    *  @param walls_data_ptr Pointer to the PhysicalEntity data instance. */
    virtual void set_data( BallWalls *walls_data_ptr )
    {
       walls = walls_data_ptr;

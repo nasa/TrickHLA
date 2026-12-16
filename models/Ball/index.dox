@@ -5,5 +5,7 @@
  * models to demonstrate the fundamentals of how to use TrickHLA to enable HLA-based
  * distributed simulation capabilities to a Trick-based simulation.  Here, we start with
  * SIM_ball_L3 since we know we want more than one ball in the federation execution.
+ * @defgroup encoding encoding
+ * A collection of data incoding examples and tests.
  * @ingroup TrickHLAModels
  */

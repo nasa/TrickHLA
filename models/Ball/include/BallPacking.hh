@@ -1,5 +1,5 @@
 /*!
-@file Ball/BallPacking.hh
+@file Ball/include/BallPacking.hh
 @ingroup Ball
 @brief Definition of the TrickHLA Ball packing class.
 
@@ -81,9 +81,8 @@ class BallPacking : public TrickHLA::Packing, public TrickHLA::OpaqueBuffer
    // Default data.
    /*! @brief Sets up the attributes for a Ball using default values.
     *  @param sim_obj_name Name of SimObject containing this Ball.
-    *  @param entity_obj_name Name of the Ball object in the SimObject.
-    *  @param entity_name Name of the Ball instance.
-    *  @param parent_ref_frame_name Name of the parent ReferenceFrame for this Ball instance.
+    *  @param ball_obj_name Name of the Ball object in the SimObject.
+    *  @param ball_name Name of the Ball instance.
     *  @param publishes Does this federate publish this Ball.
     *  @param mngr_object TrickHLA::Object associated with this Ball.
     *  */
@@ -131,7 +130,7 @@ class BallPacking : public TrickHLA::Packing, public TrickHLA::OpaqueBuffer
    }
 
    /*! @brief Set the Ball state velocity.
-    *  @param new_pos New Ball velocity. */
+    *  @param new_vel New Ball velocity. */
    virtual void set_velocity( char const *new_vel )
    {
       velocity[0] = new_vel[0];
@@ -176,7 +175,7 @@ class BallPacking : public TrickHLA::Packing, public TrickHLA::OpaqueBuffer
    }
 
    /*! @brief Get the force of the Ball.
-    *  @param vel Current Ball force. */
+    *  @param force Current Ball force. */
    virtual void set_force( double *force )
    {
       force[0] = external_force[0];
@@ -210,7 +209,7 @@ class BallPacking : public TrickHLA::Packing, public TrickHLA::OpaqueBuffer
    virtual void unpack_into_working_data();
 
    /*! @brief Set the reference to the physical entity data.
-    *  @param physical_data_ptr Pointer to the PhysicalEntity data instance. */
+    *  @param ball_data_ptr Pointer to the PhysicalEntity data instance. */
    virtual void set_data( BallState *ball_data_ptr )
    {
       ball_state = ball_data_ptr;

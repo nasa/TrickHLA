@@ -8,9 +8,6 @@
 
 @details This tracks conservation of total mass and energy between two CabinAtmo models.
 
-@copyright Copyright 2024 United States Government as represented by the Administrator of the
-           National Aeronautics and Space Administration.  All Rights Reserved.
-
 @copyright Copyright 2024 United States Government as represented by the
 Administrator of the National Aeronautics and Space Administration.
 No copyright is claimed in the United States under Title 17, U.S. Code.
@@ -34,6 +31,7 @@ NASA, Johnson Space Center\n
 @rev_entry{Jason Harvey, CACI, TrickHLA, November 2024, --, Initial version.}
 @revs_end
 
+@{
 */
 
 // TODO needed improves:
@@ -112,12 +110,14 @@ class CabinAtmoConserveChecks
    void update();
 
   private:
-   // Copy constructor unavailable since declared private and not implemented.
+   /// @brief  Copy constructor unavailable since declared private and not implemented.
    CabinAtmoConserveChecks( CabinAtmoConserveChecks const & );
-   // Assignment operator unavailable since declared private and not implemented.
+   /// @brief  Assignment operator unavailable since declared private and not implemented.
    CabinAtmoConserveChecks &operator=( CabinAtmoConserveChecks const & );
 };
 
 } // namespace DistIf
+
+/// @}
 
 #endif

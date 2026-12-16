@@ -164,8 +164,8 @@ class RefFrameBase : public TrickHLA::Packing, public SpaceFOM::LRTreeNodeBase
 
    /*! @brief Set this reference frame as the root reference frame.
     *  @return True if set succeeded, false otherwise.
-    *  @param root_state Set this reference frame's root status state. */
-   virtual bool set_root( bool root_state ) override;
+    *  @param root_status Set this reference frame's root status state. */
+   virtual bool set_root( bool root_status ) override;
 
    /*! @brief Get the current scenario time associated with the RefFrame.
     *  @return Current time associated with the RefFrame. */

@@ -803,8 +803,8 @@ bool Federate::is_RTI_ready(
 }
 
 void Federate::add_joined_federate(
-   ObjectInstanceHandle const &instance_hndl,
-   wstring const              &instance_name )
+   RTI1516_NAMESPACE::ObjectInstanceHandle const &instance_hndl,
+   std::wstring const                            &instance_name )
 {
    // Only add the federate instance if not already present.
    if ( !is_joined_federate_by_object_handle( instance_hndl ) ) {
@@ -1378,7 +1378,7 @@ bool Federate::is_joined_federate_by_name(
 
 /*!
  *  @job_class{scheduled}
- *  @detail This function will check the list of joined federates against
+ *  @details This function will check the list of joined federates against
  *  the federates in the federates in Federation list received from the MOM
  *  Federation federatesInFederation interface.  It returns true
  *  if every joined federates has a match against an entry in the
@@ -1470,7 +1470,7 @@ void Federate::add_known_federate(
 
 /*!
  *  @job_class{scheduled}
- *  @detail This function will check the list of federate in the Federation
+ *  @details This function will check the list of federate in the Federation
  *  received from the MOM Federation federatesInFederation interface and
  *  compare it to the list of discovered joined federates.  It returns true
  *  if all the federates in the federatesInFederation list match exactly with
@@ -1587,7 +1587,7 @@ bool Federate::verify_joined_federates()
 
 /*!
  *  @job_class{freeze}
- *  @detail This routine is designed to be called cyclicly as a freeze class
+ *  @details This routine is designed to be called cyclicly as a freeze class
  *  job.
  */
 void Federate::update_joined_federates()
@@ -1764,7 +1764,7 @@ void Federate::update_joined_federates()
 
 /*!
  *  @job_class{freeze}
- *  @detail This job will block until all the federates in the federation are
+ *  @details This job will block until all the federates in the federation are
  *  discovered and updated in the joined_federates_map.
  */
 void Federate::wait_for_joined_federates_update()
@@ -2169,7 +2169,7 @@ string Federate::wait_for_required_federates_to_join()
 
 /*!
  *  @job_class{initialization}
- *  @detail NOTE: This function will block.
+ *  @details NOTE: This function will block.
  */
 void Federate::update_and_print_joined_federates()
 {
@@ -4195,8 +4195,7 @@ void Federate::wait_to_receive_blocking_io_data(
    obj->receive_blocking_io_data();
 }
 
-/*! @brief Is the federate connected to the RTI.
- *  @param connected_state True if the federate is connected; False otherwise. */
+/*! @brief Is the federate connected to the RTI. */
 void Federate::set_connection_lost()
 {
    this->connected = false;

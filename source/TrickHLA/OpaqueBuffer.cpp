@@ -150,7 +150,7 @@ void OpaqueBuffer::ensure_buffer_capacity(
 
 void OpaqueBuffer::push_to_buffer(
    void const        *src,
-   size_t const       size,
+   std::size_t const  size,
    EncodingEnum const encoding )
 {
    if ( size == 0 ) {
@@ -203,7 +203,7 @@ void OpaqueBuffer::push_to_buffer(
  */
 void OpaqueBuffer::pull_from_buffer(
    void              *dest,
-   size_t const       size,
+   std::size_t const  size,
    EncodingEnum const encoding )
 {
    if ( size == 0 ) {

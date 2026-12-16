@@ -72,7 +72,7 @@ class SineInteractionHandler : public TrickHLA::InteractionHandler
 
   public:
    /*! @brief Send the HLA interaction using either Timestamp Order or Receive
-    * Order which is determined at compile time.
+    *  Order which is determined at compile time.
     *  @param send_time HLA time to send the interaction {s}. */
    void send_sine_interaction( double const send_time );
 

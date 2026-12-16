@@ -375,8 +375,8 @@ bool SyncPointManagerBase::register_sync_point(
 }
 
 bool SyncPointManagerBase::register_sync_point(
-   wstring const           &label,
-   FederateHandleSet const &handle_set )
+   wstring const                              &label,
+   RTI1516_NAMESPACE::FederateHandleSet const &handle_set )
 {
    MutexProtection const auto_unlock_mutex( &mutex );
 
@@ -452,8 +452,8 @@ bool SyncPointManagerBase::register_sync_point(
 }
 
 bool SyncPointManagerBase::register_sync_point(
-   SyncPoint               *sp,
-   FederateHandleSet const &handle_set )
+   SyncPoint                                  *sp,
+   RTI1516_NAMESPACE::FederateHandleSet const &handle_set )
 {
    if ( sp == nullptr ) {
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr SyncPoint!\n" );
@@ -525,8 +525,8 @@ bool SyncPointManagerBase::register_all_sync_points(
 }
 
 bool SyncPointManagerBase::register_all_sync_points(
-   string const            &list_name,
-   FederateHandleSet const &handle_set )
+   string const                               &list_name,
+   RTI1516_NAMESPACE::FederateHandleSet const &handle_set )
 {
    bool                  status = false;
    MutexProtection const auto_unlock_mutex( &mutex );
@@ -723,8 +723,8 @@ bool SyncPointManagerBase::achieve_sync_point(
 }
 
 bool SyncPointManagerBase::achieve_sync_point(
-   wstring const            &label,
-   VariableLengthData const &user_supplied_tag )
+   wstring const                               &label,
+   RTI1516_NAMESPACE::VariableLengthData const &user_supplied_tag )
 {
    MutexProtection const auto_unlock_mutex( &mutex );
 

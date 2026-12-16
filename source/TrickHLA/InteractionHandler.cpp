@@ -116,7 +116,7 @@ bool InteractionHandler::send_interaction()
 }
 
 bool InteractionHandler::send_interaction(
-   VariableLengthData const &the_user_supplied_tag )
+   RTI1516_NAMESPACE::VariableLengthData const &the_user_supplied_tag )
 {
    return ( ( interaction != nullptr )
                ? interaction->send( the_user_supplied_tag )
@@ -132,8 +132,8 @@ bool InteractionHandler::send_interaction(
 }
 
 bool InteractionHandler::send_interaction(
-   double                    send_HLA_time,
-   VariableLengthData const &the_user_supplied_tag )
+   double                                       send_HLA_time,
+   RTI1516_NAMESPACE::VariableLengthData const &the_user_supplied_tag )
 {
    return ( ( interaction != nullptr )
                ? interaction->send( send_HLA_time, the_user_supplied_tag )

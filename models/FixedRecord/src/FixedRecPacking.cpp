@@ -1,5 +1,5 @@
 /*!
-@ingroup Sine
+@ingroup FixedRecord
 @file models/FixedRecord/src/FixedRecPacking.cpp
 @brief This class provides data packing for the FixedRecData data.
 

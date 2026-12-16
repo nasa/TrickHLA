@@ -55,7 +55,7 @@ class ReportFormatCSV : public ReportFormatBase
 
   public:
    /*! @brief Constructor for the TrickHLA ReportFormatBase class.
-    *  @param services Reference to the reporting services. */
+    *  @param service Reference to the reporting services. */
    explicit ReportFormatCSV( ReportingServices &service );
 
    /*! @brief Destructor for the TrickHLA ReportFormatCSV class. */

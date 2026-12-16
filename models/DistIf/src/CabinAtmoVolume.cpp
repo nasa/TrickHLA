@@ -329,7 +329,7 @@ void CabinAtmoVolume::updateEnthalpy()
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-/// @returns  doubld (mol/Pa) Capacitance.
+/// @returns  double (mol/Pa) Capacitance.
 ///
 /// @details  Computes and returns this volume's local capacitance for its current volume and
 ///           temperature, by the Ideal Gas Law.

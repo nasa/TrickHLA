@@ -81,7 +81,7 @@ class RefFrameDataState
 
    /*! @brief Compute a new version of this RefFrameDataState but with respect
     *  to the parent frame of a specified frame.
-    *  @detail This routine is used to chain together frames when going up
+    *  @details This routine is used to chain together frames when going up
     *  the tree.  The output frame is the same frame expressed with respect to
     *  the parent frame of the 'to' frame.
     *  @return True on success, False on failure.
@@ -93,7 +93,7 @@ class RefFrameDataState
 
    /*! @brief Compute a new version of this RefFrameDataState but with respect
     *  to the child frame of a specified frame.
-    *  @detail This routine is used to chain together frames when going down
+    *  @details This routine is used to chain together frames when going down
     *  the tree.  The output frame is the same frame expressed with respect to
     *  the child frame of the 'to' frame.
     *  @return True on success, False on failure.

@@ -1595,7 +1595,7 @@ void ObjectServices::receive_cyclic_data()
  * @job_class{scheduled}
  */
 Object *ObjectServices::get_trickhla_object(
-   ObjectInstanceHandle const &instance_id )
+   RTI1516_NAMESPACE::ObjectInstanceHandle const &instance_id )
 {
    // We use a map with the key being the ObjectIntanceHandle for fast lookups.
    ObjectInstanceMap::const_iterator const iter = object_map.find( instance_id );
@@ -1851,10 +1851,7 @@ void ObjectServices::pull_ownership()
 }
 
 /*!
- * @brief Blocking function call to pull ownership of the named object
- * instance at initialization.
- * @param obj_instance_name Object instance name to pull ownership
- *  of for all attributes.
+ * @job_class{scheduled}
  */
 void ObjectServices::pull_ownership_at_init(
    string const &obj_instance_name )
@@ -1863,11 +1860,7 @@ void ObjectServices::pull_ownership_at_init(
 }
 
 /*!
- * @brief Blocking function call to pull ownership of the named object
- * instance at initialization.
- * @param obj_instance_name Object instance name to pull ownership
- * of for all attributes
- * @param attribute_list Comma separated list of attributes.
+ * @job_class{scheduled}
  */
 void ObjectServices::pull_ownership_at_init(
    string const &obj_instance_name,

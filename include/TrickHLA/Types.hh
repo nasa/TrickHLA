@@ -247,7 +247,7 @@ typedef enum {
 } FederateJoinConstraintsEnum;
 
 /*!
-@emum InteractionTypeEnum
+@enum InteractionTypeEnum
 @brief The following enum is used to distinguish between user-defined and
 built-in interactions. This is needed to distinguish between the interactions
 defined in the user's model CODE and the interaction(s) built into TrickHLA.

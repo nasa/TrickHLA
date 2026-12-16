@@ -104,7 +104,7 @@ class ReportingServices : public CheckpointConversionBase
    //
    /*! @brief Set the directory in which to generate the reports.
     * @return Success of setting the reports directory path.
-    * @detail If a path isn't provided, then a default path is constructed. */
+    * @details If a path isn't provided, then a default path is constructed. */
    bool set_reports_directory()
    {
       return set_reports_directory( "" );
@@ -112,7 +112,7 @@ class ReportingServices : public CheckpointConversionBase
 
    /*! @brief Set the directory in which to generate the reports.
     * @return Success of setting the reports directory path.
-    * @detail If a path isn't provided, then a default path is constructed.
+    * @details If a path isn't provided, then a default path is constructed.
     * @param  path Full path to the reports directory.  */
    bool set_reports_directory( std::string const &path );
 

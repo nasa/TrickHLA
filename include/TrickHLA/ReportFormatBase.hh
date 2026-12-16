@@ -100,7 +100,7 @@ class ReportFormatBase : public CheckpointConversionBase
 
   public:
    /*! @brief Default constructor for the TrickHLA ReportFormatBase class.
-    *  @param services Reference to the reporting services. */
+    *  @param service Reference to the reporting services. */
    ReportFormatBase( ReportingServices &service );
 
    /*! @brief Destructor for the TrickHLA ReportFormatBase class. */

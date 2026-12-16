@@ -89,14 +89,14 @@ class SpaceTimeCoordinatePacking : public TrickHLA::Packing
     *  @param publishes     Does this federate publish the object.
     *  @param sim_obj_name  Name of SimObject containing this object.
     *  @param packing_name  Name of the data packing object in the SimObject.
-    *  @param working_data  Reference to the working data associated with this STC object.
+    *  @param working       Reference to the working data associated with this STC object.
     *  @param mngr_object   TrickHLA::Object associated with this STC object.
     *  */
    virtual void base_config( bool                     publishes,
                              char const              *sim_obj_name,
                              char const              *packing_name,
-                             SpaceTimeCoordinateData *working_data = nullptr,
-                             TrickHLA::Object        *mngr_object  = nullptr );
+                             SpaceTimeCoordinateData *working = nullptr,
+                             TrickHLA::Object        *mngr_object = nullptr );
 
    // Initialize the packing object.
    /*! @brief Finish the initialization of the RefFrame. */

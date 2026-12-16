@@ -3,7 +3,7 @@
 @ingroup TrickHLA
 @brief Memory management services implementation class for TrickHLA.
 
-@detail This class provide the Trick-based memory management services used by
+@details This class provide the Trick-based memory management services used by
 the TrickHLA source code for all memory management tasks.
 
 @copyright Copyright 2026 United States Government as represented by the
@@ -72,7 +72,7 @@ void *MemoryServices::declare_var(
 }
 
 void *MemoryServices::declare_var(
-   char const *enh_type_spec, size_t n_elems )
+   char const *enh_type_spec, std::size_t n_elems )
 {
    return trick_MM->declare_var( enh_type_spec, (int)n_elems );
 }

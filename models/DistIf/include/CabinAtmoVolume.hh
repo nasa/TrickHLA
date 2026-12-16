@@ -165,6 +165,6 @@ class CabinAtmoVolume
 
 } // namespace DistIf
 
-///@}
+/// @}
 
 #endif

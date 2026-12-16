@@ -105,8 +105,8 @@ class LRTreeNodeBase
 
    /*! @brief Set this node as the root node in the tree.
     *  @return True if set succeeded, false otherwise.
-    *  @param root_state Set this LRTreeNode root status state. */
-   virtual bool set_root( bool root_state );
+    *  @param root_status Set this LRTreeNode root status state status. */
+   virtual bool set_root( bool root_status );
 
    /*! @brief Print out the LRTree node.
     *  @param stream Output stream. */

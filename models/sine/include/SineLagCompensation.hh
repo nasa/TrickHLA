@@ -93,8 +93,8 @@ class SineLagCompensation : public SineData, public TrickHLA::LagCompensation
    void send_lag_compensation() override;
 
    /*! @brief When lag compensation is disabled, this function is called to
-    * bypass the send side lag compensation and your implementation must copy
-    * the sim-data to the lag-comp data to effect the bypass. */
+    *  bypass the send side lag compensation and your implementation must copy
+    *  the sim-data to the lag-comp data to effect the bypass. */
    void bypass_send_lag_compensation() override;
 
    /*! @brief Receive side lag-compensation where we propagate the sine wave
@@ -102,8 +102,8 @@ class SineLagCompensation : public SineData, public TrickHLA::LagCompensation
    void receive_lag_compensation() override;
 
    /*! @brief When lag compensation is disabled, this function is called to
-    * bypass the receive side lag compensation and your implementation must
-    * copy the lag-comp data to the sim-data to effect the bypass. */
+    *  bypass the receive side lag compensation and your implementation must
+    *  copy the lag-comp data to the sim-data to effect the bypass. */
    void bypass_receive_lag_compensation() override;
 
   private:

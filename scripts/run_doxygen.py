@@ -261,7 +261,7 @@ def main():
       output_dir = "docs/models"
       error_log_file = "docs/doxygen/modelsErr.txt"
       file_patterns = "*.cpp *.hh *.c *.h *.d *.dox *.md *.markdown"
-      exclude = "*/verif */build */scripts */sims"
+      exclude = "*/verif */build */scripts */sims include/IMSim source/IMSim"
       latex_dir = output_dir + "/latex"
 
       # Check if this is a clean command.

@@ -168,7 +168,7 @@ class SaveRestoreServices : public CheckpointConversionBase
    //
    /*! @brief Set the HLA save directory.
     * @return Success of setting the HLA Save directory path.
-    * @detail If a path isn't provided, then a default path is constructed. */
+    * @details If a path isn't provided, then a default path is constructed. */
    bool set_HLA_save_directory()
    {
       return set_HLA_save_directory( "" );
@@ -176,7 +176,7 @@ class SaveRestoreServices : public CheckpointConversionBase
 
    /*! @brief Set the HLA save directory.
     * @return Success of setting the HLA Save directory path.
-    * @detail If a path isn't provided, then a default path is constructed.
+    * @details If a path isn't provided, then a default path is constructed.
     * @param  path Full path to the HLA Save directory.  */
    bool set_HLA_save_directory( std::string const &path );
 
@@ -276,7 +276,7 @@ class SaveRestoreServices : public CheckpointConversionBase
    void save_failed_notification();
 
    /*! @brief Write the joined federates file as part of the Save process.
-    *  @detail This routine uses the ExecutionControl class call to map the
+    *  @details This routine uses the ExecutionControl class call to map the
     *  HLA Save label into an identifiable file name.  If label is empty then
     *  this routine uses the current Save label. */
    bool write_joined_federates_to_file()
@@ -285,7 +285,7 @@ class SaveRestoreServices : public CheckpointConversionBase
    }
 
    /*! @brief Write the joined federates file as part of the Save process.
-    *  @detail This routine uses the ExecutionControl class call to map the
+    *  @details This routine uses the ExecutionControl class call to map the
     *  HLA Save label into an identifiable file name.  If label is empty then
     *  this routine uses the current Save label.
     *  @param label The identifying Save label. */

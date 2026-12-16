@@ -106,7 +106,7 @@ void DynamicalEntity::initialize()
  */
 void DynamicalEntity::set_data(
    PhysicalEntityData  *physical_data_ptr,
-   DynamicalEntityData *dynamics_data_ptr )
+   DynamicalEntityData *dynamical_data_ptr )
 {
    // Set the reference to the reference frame.
    if ( dynamics_data_ptr == nullptr ) {
