@@ -8,6 +8,9 @@
 # There are command line options to generate separate documentation for
 # the Python scripts, the simulations, or everything.
 #
+# Install Doxygen and other tools:
+# brew install doxygen graphviz
+#
 # @revs_title
 # @revs_begin
 # @rev_entry{ Edwin Z. Crues, NASA ER7, TrickHLA, April 2019, --, Initial creation based off of Valkyrie scripts.}
