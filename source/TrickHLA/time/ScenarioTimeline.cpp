@@ -76,7 +76,7 @@ double ScenarioTimeline::compute_simulation_time(
 double ScenarioTimeline::time_from_simulation_time(
    double const sim_time )
 {
-   return ( sim_time + ( epoch + sim_offset ) );
+   return ( sim_time + epoch + sim_offset );
 }
 
 Int64Time const ScenarioTimeline::compute_HLT(
@@ -89,7 +89,7 @@ Int64Time const ScenarioTimeline::compute_HLT(
 double ScenarioTimeline::time_from_HLT(
    Int64Time const &hlt )
 {
-   return ( hlt.get_time_in_seconds() + hlt_offset.get_time_in_seconds() + epoch );
+   return ( hlt.get_time_in_seconds() + epoch + hlt_offset.get_time_in_seconds() );
 }
 
 /*!
@@ -97,7 +97,7 @@ double ScenarioTimeline::time_from_HLT(
  */
 double ScenarioTimeline::get_time() const
 {
-   return ( epoch + sim_offset + sim_timeline.get_time() );
+   return ( sim_timeline.get_time() + epoch + sim_offset );
 }
 
 /*!
