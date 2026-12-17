@@ -70,9 +70,12 @@ NASA, Johnson Space Center\n
 #include "RTI/Handle.h" // NOLINT(misc-include-cleaner)
 #include "RTI/Typedefs.h"
 #include "RTI/VariableLengthData.h"
-#include "RTI/time/LogicalTime.h" // IWYU pragma: keep
 
-#if defined( IEEE_1516_2010 )
+#if defined( IEEE_1516_2025 )
+#   include "RTI/time/LogicalTime.h" // IWYU pragma: keep
+#else
+#   include "RTI/LogicalTime.h" // IWYU pragma: keep
+
 #   pragma GCC diagnostic pop
 #endif
 
