@@ -1461,7 +1461,7 @@ bool ExecutionControl::set_pending_mtr(
 bool ExecutionControl::is_mtr_valid(
    MTREnum mtr_value )
 {
-   ExecutionConfiguration *ExCO = get_execution_configuration();
+   ExecutionConfiguration const *ExCO = get_execution_configuration();
    if ( ExCO != nullptr ) {
       switch ( mtr_value ) {
          case MTR_GOTO_RUN: {
@@ -2704,7 +2704,7 @@ void ExecutionControl::exit_freeze()
    // large mode transition padding time that controls when we go to run.
    int64_t ref;
    if ( does_cte_timeline_exist() ) {
-      ExecutionConfiguration *ExCO = get_execution_configuration();
+      ExecutionConfiguration const *ExCO = get_execution_configuration();
 
       // Account for the difference between the go-to-run CTE time and the
       // current CTE time. We may have been late trying to meet the go-to-run

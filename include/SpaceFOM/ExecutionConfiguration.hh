@@ -149,7 +149,7 @@ class ExecutionConfiguration : public TrickHLA::ExecutionConfigurationBase
    virtual void set_scenario_time_epoch( double const scenario_time );
    /*! @brief Get the scenario time line epoch.
     *  @return The scenario time line epoch. */
-   virtual double const get_scenario_time_epoch()
+   virtual double get_scenario_time_epoch() const
    {
       return scenario_time_epoch;
    }
@@ -159,7 +159,7 @@ class ExecutionConfiguration : public TrickHLA::ExecutionConfigurationBase
    virtual void set_next_mode_scenario_time( double const next_mode_time );
    /*! @brief Get the next mode scenario time.
     *  @return The next mode scenario time. */
-   virtual double const get_next_mode_scenario_time()
+   virtual double get_next_mode_scenario_time() const
    {
       return next_mode_scenario_time;
    }
@@ -169,7 +169,7 @@ class ExecutionConfiguration : public TrickHLA::ExecutionConfigurationBase
    virtual void set_next_mode_cte_time( double const cte_time );
    /*! @brief Get the next mode CTE time.
     *  @return The next mode CTE time. */
-   virtual double const get_next_mode_cte_time()
+   virtual double get_next_mode_cte_time() const
    {
       return next_mode_cte_time;
    }
@@ -182,7 +182,7 @@ class ExecutionConfiguration : public TrickHLA::ExecutionConfigurationBase
    virtual void set_current_execution_mode( SpaceFOM::ExecutionModeEnum mode );
    /*! @brief Get the current execution mode.
     *  @return The current execution mode as an integer. */
-   virtual short const get_current_execution_mode()
+   virtual short get_current_execution_mode() const
    {
       return current_execution_mode;
    }
@@ -195,7 +195,7 @@ class ExecutionConfiguration : public TrickHLA::ExecutionConfigurationBase
    virtual void set_next_execution_mode( SpaceFOM::ExecutionModeEnum mode );
    /*! @brief Get the next execution mode.
     *  @return The next execution mode as an integer. */
-   virtual short const get_next_execution_mode()
+   virtual short get_next_execution_mode() const
    {
       return this->next_execution_mode;
    }
@@ -206,7 +206,7 @@ class ExecutionConfiguration : public TrickHLA::ExecutionConfigurationBase
 
    /*! @brief Get the value of the least common time step.
     *  @return The value of the least common time step. */
-   virtual int64_t const get_least_common_time_step()
+   virtual int64_t get_least_common_time_step() const
    {
       return this->least_common_time_step;
    }
