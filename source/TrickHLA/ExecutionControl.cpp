@@ -64,8 +64,8 @@ NASA, Johnson Space Center\n
 #endif // IEEE_1516_2025
 
 // HLA include files.
-#include "RTI/Handle.h" // IWYU pragma: keep
-#include "RTI/Typedefs.h"
+#include "RTI/Handle.h"             // IWYU pragma: keep
+#include "RTI/Typedefs.h"           // IWYU pragma: keep
 #include "RTI/VariableLengthData.h" // IWYU pragma: keep
 
 #if defined( IEEE_1516_2025 )

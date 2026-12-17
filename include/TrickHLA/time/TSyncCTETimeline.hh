@@ -80,6 +80,7 @@ class TSyncCTETimeline : public CTETimelineBase
    //-----------------------------------------------------------------
    /*! @brief Default constructor for the TrickHLA TSyncCTETimeline class. */
    TSyncCTETimeline();
+
    /*! @brief Destructor for the TrickHLA TSyncCTETimeline class. */
    virtual ~TSyncCTETimeline() override;
 
@@ -117,6 +118,7 @@ class TSyncCTETimeline : public CTETimelineBase
    /*! @brief Copy constructor for TSyncCTETimeline class.
     *  @details This constructor is private to prevent inadvertent copies. */
    TSyncCTETimeline( TSyncCTETimeline const &rhs );
+
    /*! @brief Assignment operator for TSyncCTETimeline class.
     *  @details This assignment operator is private to prevent inadvertent copies. */
    TSyncCTETimeline &operator=( TSyncCTETimeline const &rhs );

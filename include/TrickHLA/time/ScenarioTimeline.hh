@@ -171,6 +171,9 @@ class ScenarioTimeline : public Timeline
 
   private:
    // Do not allow the copy constructor or assignment operator.
+   /*! @brief Do not allow the default constructor */
+   ScenarioTimeline();
+
    /*! @brief Copy constructor for ScenarioTimeline class.
     *  @details This constructor is private to prevent inadvertent copies. */
    ScenarioTimeline( ScenarioTimeline const &rhs );

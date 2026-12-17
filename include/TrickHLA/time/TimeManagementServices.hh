@@ -120,6 +120,7 @@ class TimeManagementServices : public TrickThreadCoordinator, public CheckpointC
    /*! @brief Default constructor for the TrickHLA TimeManagementServices class.
     *  @param fed Associated Federate instance. */
    explicit TimeManagementServices( Federate &fed );
+
    /*! @brief Destructor for the TrickHLA TimeManagementServices class. */
    virtual ~TimeManagementServices() override;
 
@@ -371,7 +372,9 @@ class TimeManagementServices : public TrickThreadCoordinator, public CheckpointC
 
   private:
    // Do not allow the copy constructor or assignment operator.
+   /*! @brief Do not allow the default constructor. */
    TimeManagementServices();
+
    /*! @brief Copy constructor for TimeManagementServices class.
     *  @details This constructor is private to prevent inadvertent copies. */
    TimeManagementServices( TimeManagementServices const &rhs );

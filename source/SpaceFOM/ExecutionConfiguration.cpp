@@ -330,7 +330,7 @@ void ExecutionConfiguration::set_root_frame_name(
  * @details WARNING: Only the Master federate should ever set this.
  */
 void ExecutionConfiguration::set_scenario_time_epoch(
-   double scenario_time )
+   double const scenario_time )
 {
    // WARNING: Only the Master federate should ever set this.
    if ( execution_control->is_master() ) {
@@ -342,7 +342,7 @@ void ExecutionConfiguration::set_scenario_time_epoch(
  * @details WARNING: Only the Master federate should ever set this.
  */
 void ExecutionConfiguration::set_next_mode_scenario_time(
-   double next_mode_time )
+   double const next_mode_time )
 {
    // TODO: Need more checking here.
    // WARNING: Only the Master federate should ever set this.
@@ -355,7 +355,7 @@ void ExecutionConfiguration::set_next_mode_scenario_time(
  * @details WARNING: Only the Master federate should ever set this.
  */
 void ExecutionConfiguration::set_next_mode_cte_time(
-   double cte_time )
+   double const cte_time )
 {
    // TODO: Need more checking here.
    // WARNING: Only the Master federate should ever set this.
@@ -368,7 +368,7 @@ void ExecutionConfiguration::set_next_mode_cte_time(
  * @details WARNING: Only the Master federate should ever set this.
  */
 void ExecutionConfiguration::set_current_execution_mode(
-   short mode )
+   short const mode )
 {
    // WARNING: Only the Master federate should ever set this.
    if ( execution_control->is_master() ) {
@@ -390,7 +390,7 @@ void ExecutionConfiguration::set_current_execution_mode(
  * @details WARNING: Only the Master federate should ever set this.
  */
 void ExecutionConfiguration::set_next_execution_mode(
-   short mode )
+   short const mode )
 {
    // WARNING: Only the Master federate should ever set this.
    if ( execution_control->is_master() ) {

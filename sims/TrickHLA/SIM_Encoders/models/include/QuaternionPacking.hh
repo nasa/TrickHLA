@@ -95,7 +95,7 @@ class QuaternionPacking : public TrickHLA::Packing
    virtual void base_config( bool              publishes,
                              char const       *sim_obj_name,
                              char const       *packing_name,
-                             QuaternionData   *working = nullptr,
+                             QuaternionData   *working     = nullptr,
                              TrickHLA::Object *mngr_object = nullptr );
 
    // Initialize the packing object.

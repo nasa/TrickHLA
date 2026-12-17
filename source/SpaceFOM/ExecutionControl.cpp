@@ -108,7 +108,7 @@ NASA, Johnson Space Center\n
 
 // HLA include files.
 #include "RTI/Handle.h"
-#include "RTI/Typedefs.h"
+#include "RTI/Typedefs.h"           // IWYU pragma: keep
 #include "RTI/VariableLengthData.h" // IWYU pragma: keep
 #if defined( IEEE_1516_2025 )
 #   include "RTI/time/LogicalTime.h" // IWYU pragma: keep
@@ -996,7 +996,7 @@ void ExecutionControl::late_joiner_hla_init_process()
       msg << "\n"
           << "     current_scenario_time: " << StringUtilities::format_time( scenario_timeline->get_time() ) << "\n"
           << "       scenario_time_epoch: " << StringUtilities::format_time( scenario_timeline->get_epoch() ) << "\n"
-          << " scenario_time_epoch(ExCO): " << StringUtilities::format_time( ExCO->scenario_time_epoch ) << "\n"
+          << " scenario_time_epoch(ExCO): " << StringUtilities::format_time( ExCO->get_scenario_time_epoch() ) << "\n"
           << "  scenario_time_sim_offset: " << StringUtilities::format_time( scenario_timeline->get_sim_offset() ) << "\n"
           << "    Current HLA grant time: " << StringUtilities::format_time( federate->get_granted_time() ) << "\n"
           << "  Current HLA request time: " << StringUtilities::format_time( federate->get_requested_time() ) << "\n"
@@ -1013,7 +1013,7 @@ void ExecutionControl::late_joiner_hla_init_process()
    }
 
    // Set the requested execution mode from the ExCO.
-   set_requested_execution_control_mode( ExCO->next_execution_mode );
+   set_requested_execution_control_mode( ExCO->get_next_execution_mode() );
 
    // Process the just received ExCO update.
    process_execution_control_updates();
@@ -1249,7 +1249,7 @@ void ExecutionControl::post_multi_phase_init_processes()
          msg << "\n"
              << "     current_scenario_time: " << StringUtilities::format_time( scenario_timeline->get_time() ) << "\n"
              << "       scenario_time_epoch: " << StringUtilities::format_time( scenario_timeline->get_epoch() ) << "\n"
-             << " scenario_time_epoch(ExCO): " << StringUtilities::format_time( ExCO->scenario_time_epoch ) << "\n"
+             << " scenario_time_epoch(ExCO): " << StringUtilities::format_time( ExCO->get_scenario_time_epoch() ) << "\n"
              << "  scenario_time_sim_offset: " << StringUtilities::format_time( scenario_timeline->get_sim_offset() ) << "\n"
              << "    Current HLA grant time: " << StringUtilities::format_time( federate->get_granted_time() ) << "\n"
              << "  Current HLA request time: " << StringUtilities::format_time( federate->get_requested_time() ) << "\n"
@@ -1461,17 +1461,19 @@ bool ExecutionControl::set_pending_mtr(
 bool ExecutionControl::is_mtr_valid(
    MTREnum mtr_value )
 {
-   ExecutionConfiguration const *ExCO = get_execution_configuration();
+   ExecutionConfiguration *ExCO = get_execution_configuration();
    if ( ExCO != nullptr ) {
       switch ( mtr_value ) {
          case MTR_GOTO_RUN: {
-            return ( ( ExCO->current_execution_mode == EXECUTION_MODE_INITIALIZING ) || ( ExCO->current_execution_mode == EXECUTION_MODE_FREEZE ) );
+            return ( ( ExCO->get_current_execution_mode() == EXECUTION_MODE_INITIALIZING )
+                     || ( ExCO->get_current_execution_mode() == EXECUTION_MODE_FREEZE ) );
          }
          case MTR_GOTO_FREEZE: {
-            return ( ( ExCO->current_execution_mode == EXECUTION_MODE_INITIALIZING ) || ( ExCO->current_execution_mode == EXECUTION_MODE_RUNNING ) );
+            return ( ( ExCO->get_current_execution_mode() == EXECUTION_MODE_INITIALIZING )
+                     || ( ExCO->get_current_execution_mode() == EXECUTION_MODE_RUNNING ) );
          }
          case MTR_GOTO_SHUTDOWN: {
-            return ( ExCO->current_execution_mode != EXECUTION_MODE_SHUTDOWN );
+            return ( ExCO->get_current_execution_mode() != EXECUTION_MODE_SHUTDOWN );
          }
          default: {
             return false;
@@ -1718,7 +1720,7 @@ bool ExecutionControl::process_mode_transition_request()
       msg << "\n"
           << "     current_scenario_time: " << StringUtilities::format_time( scenario_timeline->get_time() ) << "\n"
           << "       scenario_time_epoch: " << StringUtilities::format_time( scenario_timeline->get_epoch() ) << "\n"
-          << " scenario_time_epoch(ExCO): " << StringUtilities::format_time( ExCO->scenario_time_epoch ) << "\n"
+          << " scenario_time_epoch(ExCO): " << StringUtilities::format_time( ExCO->get_scenario_time_epoch() ) << "\n"
           << "  scenario_time_sim_offset: " << StringUtilities::format_time( scenario_timeline->get_sim_offset() ) << "\n"
           << "    Current HLA grant time: " << StringUtilities::format_time( federate->get_granted_time() ) << "\n"
           << "  Current HLA request time: " << StringUtilities::format_time( federate->get_requested_time() ) << "\n"
@@ -1731,8 +1733,8 @@ bool ExecutionControl::process_mode_transition_request()
          msg << "          current_CTE_time: Not Enabled\n"
              << "            CTE_time_epoch: Not Enabled\n";
       }
-      msg << "   next_mode_scenario_time: " << StringUtilities::format_time( ExCO->next_mode_scenario_time ) << "\n"
-          << "        next_mode_cte_time: " << StringUtilities::format_time( ExCO->next_mode_cte_time ) << "\n"
+      msg << "   next_mode_scenario_time: " << StringUtilities::format_time( ExCO->get_next_mode_scenario_time() ) << "\n"
+          << "        next_mode_cte_time: " << StringUtilities::format_time( ExCO->get_next_mode_cte_time() ) << "\n"
           << "      scenario_freeze_time: " << StringUtilities::format_time( this->scenario_freeze_time ) << "\n"
           << "    simulation_freeze_time: " << StringUtilities::format_time( this->simulation_freeze_time ) << "\n"
           << "=============================================================\n";
@@ -1884,8 +1886,8 @@ bool ExecutionControl::process_execution_control_updates()
    }
 
    // Translate the native ExCO mode values into ExecutionModeEnum.
-   ExecutionModeEnum const exco_cem              = execution_mode_int16_to_enum( ExCO->current_execution_mode );
-   ExecutionModeEnum const exco_nem              = execution_mode_int16_to_enum( ExCO->next_execution_mode );
+   ExecutionModeEnum const exco_cem              = execution_mode_int16_to_enum( ExCO->get_current_execution_mode() );
+   ExecutionModeEnum const exco_nem              = execution_mode_int16_to_enum( ExCO->get_next_execution_mode() );
    ExecutionModeEnum const current_exection_mode = from_execution_control_enum( this->current_execution_control_mode );
 
    // Check for consistency between ExecutionControl and ExCO ExecutionMode.
@@ -1915,7 +1917,7 @@ bool ExecutionControl::process_execution_control_updates()
          }
          case EXECUTION_MODE_FREEZE: {
             this->requested_execution_control_mode = EXECUTION_CONTROL_FREEZE;
-            this->scenario_freeze_time             = ExCO->next_mode_scenario_time;
+            this->scenario_freeze_time             = ExCO->get_next_mode_scenario_time();
             this->simulation_freeze_time           = scenario_timeline->compute_simulation_time( this->scenario_freeze_time );
             break;
          }
@@ -1933,7 +1935,7 @@ bool ExecutionControl::process_execution_control_updates()
 
    // Enforce CTE mode time update.
    if ( does_cte_timeline_exist() ) {
-      this->next_mode_cte_time = ExCO->next_mode_cte_time;
+      this->next_mode_cte_time = ExCO->get_next_mode_cte_time();
    } else {
       this->next_mode_cte_time = std::numeric_limits< double >::lowest();
    }
@@ -1953,7 +1955,7 @@ bool ExecutionControl::process_execution_control_updates()
             case EXECUTION_CONTROL_SHUTDOWN: { // Check for SHUTDOWN.
                // Mark the current execution mode as SHUTDOWN.
                this->current_execution_control_mode = EXECUTION_CONTROL_SHUTDOWN;
-               ExCO->current_execution_mode         = EXECUTION_MODE_SHUTDOWN;
+               ExCO->set_current_execution_mode( EXECUTION_MODE_SHUTDOWN );
 
                if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
                   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "EXECUTION_CONTROL_SHUTDOWN\n" );
@@ -1987,7 +1989,7 @@ bool ExecutionControl::process_execution_control_updates()
             case EXECUTION_CONTROL_SHUTDOWN: { // Check for SHUTDOWN.
                // Mark the current execution mode as SHUTDOWN.
                this->current_execution_control_mode = EXECUTION_CONTROL_SHUTDOWN;
-               ExCO->current_execution_mode         = EXECUTION_MODE_SHUTDOWN;
+               ExCO->set_current_execution_mode( EXECUTION_MODE_SHUTDOWN );
 
                if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
                   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "EXECUTION_CONTROL_SHUTDOWN\n" );
@@ -2049,7 +2051,7 @@ bool ExecutionControl::process_execution_control_updates()
             case EXECUTION_CONTROL_SHUTDOWN: { // Check for SHUTDOWN.
                // Mark the current execution mode as SHUTDOWN.
                this->current_execution_control_mode = EXECUTION_CONTROL_SHUTDOWN;
-               ExCO->current_execution_mode         = EXECUTION_MODE_SHUTDOWN;
+               ExCO->set_current_execution_mode( EXECUTION_MODE_SHUTDOWN );
 
                if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
                   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "EXECUTION_CONTROL_SHUTDOWN\n" );
@@ -2068,7 +2070,7 @@ bool ExecutionControl::process_execution_control_updates()
                   msg << "\n"
                       << "     current_scenario_time: " << StringUtilities::format_time( scenario_timeline->get_time() ) << "\n"
                       << "       scenario_time_epoch: " << StringUtilities::format_time( scenario_timeline->get_epoch() ) << "\n"
-                      << " scenario_time_epoch(ExCO): " << StringUtilities::format_time( ExCO->scenario_time_epoch ) << "\n"
+                      << " scenario_time_epoch(ExCO): " << StringUtilities::format_time( ExCO->get_scenario_time_epoch() ) << "\n"
                       << "  scenario_time_sim_offset: " << StringUtilities::format_time( scenario_timeline->get_sim_offset() ) << "\n"
                       << "          current_sim_time: " << StringUtilities::format_time( sim_timeline->get_time() ) << "\n"
                       << "     simulation_time_epoch: " << StringUtilities::format_time( sim_timeline->get_epoch() ) << "\n";
@@ -2079,8 +2081,8 @@ bool ExecutionControl::process_execution_control_updates()
                      msg << "          current_CTE_time: Not Enabled\n"
                          << "            CTE_time_epoch: Not Enabled\n";
                   }
-                  msg << "   next_mode_scenario_time: " << StringUtilities::format_time( ExCO->next_mode_scenario_time ) << "\n"
-                      << "        next_mode_cte_time: " << StringUtilities::format_time( ExCO->next_mode_cte_time ) << "\n"
+                  msg << "   next_mode_scenario_time: " << StringUtilities::format_time( ExCO->get_next_mode_scenario_time() ) << "\n"
+                      << "        next_mode_cte_time: " << StringUtilities::format_time( ExCO->get_next_mode_cte_time() ) << "\n"
                       << "      scenario_freeze_time: " << StringUtilities::format_time( this->scenario_freeze_time ) << "\n"
                       << "    simulation_freeze_time: " << StringUtilities::format_time( this->simulation_freeze_time ) << "\n"
                       << "=============================================================\n";
@@ -2132,7 +2134,7 @@ bool ExecutionControl::process_execution_control_updates()
             case EXECUTION_CONTROL_SHUTDOWN: { // Check for SHUTDOWN.
                // Mark the current execution mode as SHUTDOWN.
                this->current_execution_control_mode = EXECUTION_CONTROL_SHUTDOWN;
-               ExCO->current_execution_mode         = EXECUTION_MODE_SHUTDOWN;
+               ExCO->set_current_execution_mode( EXECUTION_MODE_SHUTDOWN );
 
                if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
                   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "EXECUTION_CONTROL_SHUTDOWN\n" );
@@ -2765,24 +2767,24 @@ void ExecutionControl::epoch_and_root_frame_discovery_process()
       // compared to what this federate is configured for in the input file,
       // or it should be an integer multiple of the LCTS.
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-         if ( ExCO->least_common_time_step <= 0 ) {
+         if ( ExCO->get_least_common_time_step() <= 0 ) {
             ostringstream errmsg;
             errmsg << "Execution Configuration has a Least Common Time Step"
-                   << " value (" << ExCO->least_common_time_step << ") that is less"
+                   << " value (" << ExCO->get_least_common_time_step() << ") that is less"
                    << " than 0!\n";
             DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 
-         } else if ( ExCO->least_common_time_step < this->least_common_time_step ) {
+         } else if ( ExCO->get_least_common_time_step() < this->least_common_time_step ) {
             ostringstream errmsg;
             errmsg << "Execution Configuration has a Least Common Time Step"
-                   << " value (" << ExCO->least_common_time_step << ") that is less"
+                   << " value (" << ExCO->get_least_common_time_step() << ") that is less"
                    << " than the LCTS value (" << this->least_common_time_step
                    << ") configured for this federate in the input file.\n";
             DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
-         } else if ( ( ExCO->least_common_time_step % this->least_common_time_step ) != 0 ) {
+         } else if ( ( ExCO->get_least_common_time_step() % this->least_common_time_step ) != 0 ) {
             ostringstream errmsg;
             errmsg << "Execution Configuration has a Least Common Time Step"
-                   << " value (" << ExCO->least_common_time_step << ") that is not"
+                   << " value (" << ExCO->get_least_common_time_step() << ") that is not"
                    << " an integer multiple of the LCTS value ("
                    << this->least_common_time_step
                    << ") configured for this federate in the input file.\n";

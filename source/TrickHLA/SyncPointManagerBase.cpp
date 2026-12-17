@@ -76,7 +76,7 @@ class Int64Time;
 #include "RTI/Enums.h"
 #include "RTI/Exception.h"
 #include "RTI/RTIambassador.h"
-#include "RTI/Typedefs.h"
+#include "RTI/Typedefs.h" // IWYU pragma: keep
 
 namespace RTI1516_NAMESPACE
 {

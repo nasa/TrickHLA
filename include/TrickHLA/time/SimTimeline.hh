@@ -74,10 +74,6 @@ class SimTimeline : public Timeline
     *  @return Returns the minimum time resolution in seconds. */
    virtual double get_min_resolution() const override;
 
-   //
-   // Additional function specific to this implementation.
-   //
-
   private:
    // Do not allow the copy constructor or assignment operator.
    /*! @brief Copy constructor for SimTimeline class.

@@ -72,6 +72,7 @@ class TimeOfDayCTETimeline : public CTETimelineBase
    //-----------------------------------------------------------------
    /*! @brief Default constructor for the TrickHLA TimeOfDayCTETimeline class. */
    TimeOfDayCTETimeline();
+
    /*! @brief Destructor for the TrickHLA TimeOfDayCTETimeline class. */
    virtual ~TimeOfDayCTETimeline() override;
 
@@ -119,6 +120,7 @@ class TimeOfDayCTETimeline : public CTETimelineBase
    /*! @brief Copy constructor for TimeOfDayCTETimeline class.
     *  @details This constructor is private to prevent inadvertent copies. */
    TimeOfDayCTETimeline( TimeOfDayCTETimeline const &rhs );
+
    /*! @brief Assignment operator for TimeOfDayCTETimeline class.
     *  @details This assignment operator is private to prevent inadvertent copies. */
    TimeOfDayCTETimeline &operator=( TimeOfDayCTETimeline const &rhs );

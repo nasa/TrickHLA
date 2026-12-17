@@ -75,6 +75,7 @@ class CTETimelineBase : public Trick::Clock, public Timeline
    /*! @brief Constructor for the TrickHLA CTETimelineBase class. */
    CTETimelineBase( uint64_t const     clock_tics_per_sec,
                     std::string const &clock_name );
+
    /*! @brief Destructor for the TrickHLA CTETimelineBase class. */
    virtual ~CTETimelineBase() override;
 
@@ -111,9 +112,11 @@ class CTETimelineBase : public Trick::Clock, public Timeline
    // Do not allow the copy constructor or assignment operator.
    /*! @brief Default constructor for CTETimelineBase class. */
    CTETimelineBase();
+
    /*! @brief Copy constructor for CTETimelineBase class.
     *  @details This constructor is private to prevent inadvertent copies. */
    CTETimelineBase( CTETimelineBase const &rhs );
+
    /*! @brief Assignment operator for CTETimelineBase class.
     *  @details This assignment operator is private to prevent inadvertent copies. */
    CTETimelineBase &operator=( CTETimelineBase const &rhs );

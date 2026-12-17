@@ -56,6 +56,7 @@ class BasicClock
    {
       return;
    }
+
    /*! @brief Destructor for the TrickHLA BasicClock class. */
    virtual ~BasicClock()
    {
