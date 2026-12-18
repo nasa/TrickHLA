@@ -51,8 +51,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     THLA.federate.setup_time_management( 0.250, True, True )
 ```
 
-- The minimum supported Trick version is 25.2.0 because of Trick changes to the checkpoint interface.
-- The minimum supported Trick version is 25.1.1 because of Trick changes for variable server security, swig class pointers, std::wstring and checkpoint ssupport.
+- The minimum supported Trick version is 25.2.0 because of Trick changes to the checkpoint interface and the subsequent Trick changes in 25.1.1 for variable server security, swig class pointers, std::wstring and checkpoint support.
 
 
 ### Added
@@ -64,6 +63,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Improved performance by removing the reflected attribute queue internal mutex because of unnecessary multiple mutex locking.
 - Fixed enable and disable functions in Federate config (issue #191).
 - Updated the S_hla.mk makefile to add the PRTI6_ROOT environment variable to the simulation executable because the Pitch RTI libraries for version 6 depend on it in order find and load its jar files.
+
+
+### Known Issues
+- The IMSim code is broken because of the major TrickHLA code rewrite and restructuring in this release. This will be addressed in a later release.
 
 
 ## [v3.3.0] - 2026-10-05
