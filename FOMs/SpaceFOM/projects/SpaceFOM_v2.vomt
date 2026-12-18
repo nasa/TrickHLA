@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<java version="17.0.16" class="java.beans.XMLDecoder">
+ <int>10</int>
+ <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentProject">
+  <boolean>true</boolean>
+  <string>SpaceFOM_v2</string>
+  <boolean>true</boolean>
+  <boolean>true</boolean>
+  <boolean>true</boolean>
+  <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentDefaults">
+   <object class="java.lang.Enum" id="Sharing0" method="valueOf">
+    <class>se.pitch.vomt2.model.Sharing</class>
+    <string>PUBLISH_SUBSCRIBE</string>
+   </object>
+   <object idref="Sharing0"/>
+   <object class="java.lang.Enum" method="valueOf">
+    <class>se.pitch.vomt2.model.Ownership</class>
+    <string>NO_TRANSFER</string>
+   </object>
+   <object class="java.lang.Enum" id="TransportationType0" method="valueOf">
+    <class>se.pitch.vomt2.model.TransportationType</class>
+    <string>HLA_RELIABLE</string>
+   </object>
+   <object class="java.lang.Enum" id="OrderType0" method="valueOf">
+    <class>se.pitch.vomt2.model.OrderType</class>
+    <string>RECEIVE</string>
+   </object>
+   <object idref="Sharing0"/>
+   <object idref="TransportationType0"/>
+   <object idref="OrderType0"/>
+   <object idref="Sharing0"/>
+  </object>
+  <object class="java.util.ArrayList">
+   <void method="add">
+    <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentModule">
+     <string>MIM</string>
+     <string>HLAstandardMIM.xml</string>
+     <boolean>true</boolean>
+     <boolean>false</boolean>
+     <boolean>true</boolean>
+     <boolean>true</boolean>
+     <object class="java.util.ArrayList"/>
+     <boolean>true</boolean>
+     <boolean>true</boolean>
+     <object class="java.awt.Color">
+      <int>253</int>
+      <int>180</int>
+      <int>98</int>
+      <int>255</int>
+     </object>
+     <object class="java.util.UUID" method="fromString">
+      <string>097cb634-c33e-43bd-b8c5-c868d0e04d1d</string>
+     </object>
+    </object>
+   </void>
+   <void method="add">
+    <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentModule">
+     <string>SISO_SpaceFOM_switches</string>
+     <string>../HLA4/SISO_SpaceFOM_switches.xml</string>
+     <boolean>false</boolean>
+     <boolean>false</boolean>
+     <boolean>true</boolean>
+     <boolean>true</boolean>
+     <object class="java.util.ArrayList">
+      <void method="add">
+       <int>0</int>
+      </void>
+     </object>
+     <boolean>false</boolean>
+     <boolean>false</boolean>
+     <object class="java.awt.Color">
+      <int>255</int>
+      <int>237</int>
+      <int>111</int>
+      <int>255</int>
+     </object>
+     <object class="java.util.UUID" method="fromString">
+      <string>e1624f25-93a3-4568-b1ae-d14e572c2a5b</string>
+     </object>
+    </object>
+   </void>
+   <void method="add">
+    <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentModule">
+     <string>SISO_SpaceFOM_datatypes</string>
+     <string>../HLA4/SISO_SpaceFOM_datatypes.xml</string>
+     <boolean>false</boolean>
+     <boolean>false</boolean>
+     <boolean>true</boolean>
+     <boolean>true</boolean>
+     <object class="java.util.ArrayList">
+      <void method="add">
+       <int>0</int>
+      </void>
+     </object>
+     <boolean>false</boolean>
+     <boolean>false</boolean>
+     <object class="java.awt.Color">
+      <int>141</int>
+      <int>211</int>
+      <int>199</int>
+      <int>255</int>
+     </object>
+     <object class="java.util.UUID" method="fromString">
+      <string>4730bbe4-21ab-48af-a546-52381a2b7c88</string>
+     </object>
+    </object>
+   </void>
+   <void method="add">
+    <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentModule">
+     <string>SISO_SpaceFOM_management</string>
+     <string>../HLA4/SISO_SpaceFOM_management.xml</string>
+     <boolean>false</boolean>
+     <boolean>false</boolean>
+     <boolean>true</boolean>
+     <boolean>true</boolean>
+     <object class="java.util.ArrayList">
+      <void method="add">
+       <int>0</int>
+      </void>
+     </object>
+     <boolean>false</boolean>
+     <boolean>false</boolean>
+     <object class="java.awt.Color">
+      <int>255</int>
+      <int>255</int>
+      <int>179</int>
+      <int>255</int>
+     </object>
+     <object class="java.util.UUID" method="fromString">
+      <string>df006ca3-9149-4f8a-87e1-47c9299d0474</string>
+     </object>
+    </object>
+   </void>
+   <void method="add">
+    <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentModule">
+     <string>SISO_SpaceFOM_management2</string>
+     <string>../HLA4/SISO_SpaceFOM_management2.xml</string>
+     <boolean>false</boolean>
+     <boolean>false</boolean>
+     <boolean>true</boolean>
+     <boolean>true</boolean>
+     <object class="java.util.ArrayList">
+      <void method="add">
+       <int>0</int>
+      </void>
+      <void method="add">
+       <int>3</int>
+      </void>
+      <void method="add">
+       <int>2</int>
+      </void>
+     </object>
+     <boolean>false</boolean>
+     <boolean>false</boolean>
+     <object class="java.awt.Color">
+      <int>204</int>
+      <int>235</int>
+      <int>197</int>
+      <int>255</int>
+     </object>
+     <object class="java.util.UUID" method="fromString">
+      <string>ae599d1f-2309-4386-bf4f-6042efb63e84</string>
+     </object>
+    </object>
+   </void>
+   <void method="add">
+    <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentModule">
+     <string>SISO_SpaceFOM_environment</string>
+     <string>../HLA4/SISO_SpaceFOM_environment.xml</string>
+     <boolean>false</boolean>
+     <boolean>false</boolean>
+     <boolean>true</boolean>
+     <boolean>true</boolean>
+     <object class="java.util.ArrayList">
+      <void method="add">
+       <int>0</int>
+      </void>
+     </object>
+     <boolean>false</boolean>
+     <boolean>false</boolean>
+     <object class="java.awt.Color">
+      <int>251</int>
+      <int>128</int>
+      <int>114</int>
+      <int>255</int>
+     </object>
+     <object class="java.util.UUID" method="fromString">
+      <string>cb2fd15d-9f1c-47ea-97c5-f1ce5a712a6d</string>
+     </object>
+    </object>
+   </void>
+   <void method="add">
+    <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentModule">
+     <string>SISO_SpaceFOM_entity</string>
+     <string>../HLA4/SISO_SpaceFOM_entity.xml</string>
+     <boolean>false</boolean>
+     <boolean>false</boolean>
+     <boolean>true</boolean>
+     <boolean>true</boolean>
+     <object class="java.util.ArrayList">
+      <void method="add">
+       <int>0</int>
+      </void>
+     </object>
+     <boolean>false</boolean>
+     <boolean>false</boolean>
+     <object class="java.awt.Color">
+      <int>211</int>
+      <int>207</int>
+      <int>238</int>
+      <int>255</int>
+     </object>
+     <object class="java.util.UUID" method="fromString">
+      <string>89917363-630e-4d7b-9454-6f57a7dbadfd</string>
+     </object>
+    </object>
+   </void>
+  </object>
+  <null/>
+  <null/>
+  <null/>
+  <null/>
+  <null/>
+  <null/>
+  <boolean>false</boolean>
+  <object class="java.util.UUID" method="fromString">
+   <string>6b4d2923-ac12-455e-8a41-677f4a614a19</string>
+  </object>
+  <null/>
+ </object>
+</java>

@@ -105,7 +105,7 @@ THLA.federate.local_settings = "crcHost = localhost:8989"
 # Configure the federate.
 THLA.federate.name = "A-side-Federate"
 THLA.federate.FOM_modules = (
-   "FOMs/S_FOMfile.xml,FOMs/FixedRecordTest.xml,FOMs/TrickHLAFreezeInteraction.xml"
+   "FOMS/SineSimConfig.xml,FOMs/Sine_FOM.xml,FOMs/FixedRecordTest.xml"
 )
 THLA.federate.federation_name = "SineWaveSim"
 
@@ -194,7 +194,7 @@ obj_service.objects = trick.sim_services.alloc_type(
 
 # Configure the object this federate will create an HLA instance and
 # publish data for.
-obj_service.objects[0].FOM_name = "Test"
+obj_service.objects[0].FOM_name = "Sine"
 obj_service.objects[0].name = "A-side-Federate.Sine"
 obj_service.objects[0].create_HLA_instance = True
 obj_service.objects[0].packing = A.packing
@@ -273,7 +273,7 @@ obj_service.objects[0].attributes[7].rti_encoding = trick.ENCODING_UNICODE_STRIN
 
 # Configure the object this federate subscribes to but will not create an
 # HLA instance for.
-obj_service.objects[1].FOM_name = "Test"
+obj_service.objects[1].FOM_name = "Sine"
 obj_service.objects[1].name = "P-side-Federate.Sine"
 obj_service.objects[1].create_HLA_instance = False
 obj_service.objects[1].packing = P.packing

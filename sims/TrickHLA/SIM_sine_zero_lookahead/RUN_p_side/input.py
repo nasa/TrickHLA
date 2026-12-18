@@ -98,7 +98,7 @@ THLA.federate.local_settings = "crcHost = localhost:8989"
 
 # Configure the federate.
 THLA.federate.name = "P-side-Federate"
-THLA.federate.FOM_modules = "FOMs/S_FOMfile.xml,FOMs/TrickHLAFreezeInteraction.xml"
+THLA.federate.FOM_modules = "FOMs/Sine_FOM.xml,FOMS/SineSimConfig.xml"
 THLA.federate.federation_name = "SineWaveSim"
 
 # Time management: lookahead, constrained, regulating
@@ -146,7 +146,7 @@ obj_service.objects = trick.sim_services.alloc_type(
 
 # Configure the object this federate subscribes to but will not create an
 # HLA instance for.
-obj_service.objects[0].FOM_name = "Test"
+obj_service.objects[0].FOM_name = "Sine"
 obj_service.objects[0].name = "A-side-Federate.Sine.zero"
 obj_service.objects[0].create_HLA_instance = False
 obj_service.objects[0].packing = AZ.packing
@@ -228,7 +228,7 @@ obj_service.objects[0].attributes[7].rti_encoding = trick.ENCODING_UNICODE_STRIN
 
 # Configure the object this federate will create an HLA instance and
 # publish data for.
-obj_service.objects[1].FOM_name = "Test"
+obj_service.objects[1].FOM_name = "Sine"
 obj_service.objects[1].name = "P-side-Federate.Sine.zero"
 obj_service.objects[1].create_HLA_instance = True
 obj_service.objects[1].packing = PZ.packing
@@ -297,7 +297,7 @@ obj_service.objects[1].attributes[7].locally_owned = True
 obj_service.objects[1].attributes[7].rti_encoding = trick.ENCODING_UNICODE_STRING
 
 # Cyclic analytic data.
-obj_service.objects[2].FOM_name = "Test"
+obj_service.objects[2].FOM_name = "Sine"
 obj_service.objects[2].name = "A-side-Federate.Sine.cyclic"
 obj_service.objects[2].create_HLA_instance = False
 obj_service.objects[2].packing = AC.packing
@@ -377,7 +377,7 @@ obj_service.objects[2].attributes[7].locally_owned = False
 obj_service.objects[2].attributes[7].rti_encoding = trick.ENCODING_UNICODE_STRING
 
 # Cyclic propagated data.
-obj_service.objects[3].FOM_name = "Test"
+obj_service.objects[3].FOM_name = "Sine"
 obj_service.objects[3].name = "P-side-Federate.Sine.cyclic"
 obj_service.objects[3].create_HLA_instance = True
 obj_service.objects[3].packing = PC.packing

@@ -18,3 +18,16 @@ endif
 TRICK_CFLAGS   += -I. -I../../models
 TRICK_CXXFLAGS += -I. -I../../models
 
+
+all: build_FOM_links
+
+spotless: clean_FOMs
+
+build_FOM_links:
+	ln -s -fn  ${TRICKHLA_HOME}/models/sine/FOMs/${HLA_FOM_VERSION}/Sine_FOM.xml FOMs/Sine_FOM.xml
+	ln -s -fn  ${TRICKHLA_HOME}/models/sine/FOMs/${HLA_FOM_VERSION}/SineSimConfig.xml FOMs/SineSimConfig.xml
+
+clean_FOMs:
+	@echo "Cleaning up the FOM module links."
+	@cd FOMs; rm -f Sine_FOM.xml SineSimConfig.xml
+

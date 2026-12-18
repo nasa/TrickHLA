@@ -112,7 +112,7 @@ THLA.federate.set_HLA_base_time_unit_and_scale_trick_tics(
 
 # Configure the federate.
 THLA.federate.name = "A-side-Federate"
-THLA.federate.FOM_modules = "FOMs/S_FOMfile.xml,FOMs/TrickHLAFreezeInteraction.xml"
+THLA.federate.FOM_modules = "FOMs/Sine_FOM.xml,FOMS/SineSimConfig.xml"
 THLA.federate.federation_name = "SineWaveSim"
 
 # Time management: lookahead, constrained, regulating
@@ -200,7 +200,7 @@ obj_service.objects = trick.sim_services.alloc_type(
 
 # Configure the object this federate will create an HLA instance and
 # publish data for.
-obj_service.objects[0].FOM_name = "Test"
+obj_service.objects[0].FOM_name = "Sine"
 obj_service.objects[0].name = "A-side-Federate.Sine"
 obj_service.objects[0].create_HLA_instance = True
 obj_service.objects[0].thread_ids = "1"
@@ -279,7 +279,7 @@ obj_service.objects[0].attributes[7].rti_encoding = trick.ENCODING_UNICODE_STRIN
 
 # Configure the object this federate subscribes to but will not create an
 # HLA instance for.
-obj_service.objects[1].FOM_name = "Test"
+obj_service.objects[1].FOM_name = "Sine"
 obj_service.objects[1].name = "P-side-Federate.Sine"
 obj_service.objects[1].create_HLA_instance = False
 obj_service.objects[1].thread_ids = "2"

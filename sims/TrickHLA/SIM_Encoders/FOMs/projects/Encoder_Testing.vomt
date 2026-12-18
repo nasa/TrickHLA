@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<java version="22.0.1" class="java.beans.XMLDecoder">
- <int>7</int>
+<java version="17.0.16" class="java.beans.XMLDecoder">
+ <int>10</int>
  <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentProject">
   <boolean>true</boolean>
   <string>Encoder_Testing</string>
@@ -28,18 +28,17 @@
    <object idref="Sharing0"/>
    <object idref="TransportationType0"/>
    <object idref="OrderType0"/>
+   <object idref="Sharing0"/>
   </object>
   <object class="java.util.ArrayList">
    <void method="add">
-    <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentModule" id="PersistentProjectHelper$PersistentModule0">
+    <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentModule">
      <string>MIM</string>
      <string>HLAstandardMIM.xml</string>
      <boolean>true</boolean>
      <boolean>false</boolean>
      <boolean>true</boolean>
      <boolean>true</boolean>
-     <object class="java.util.ArrayList"/>
-     <object class="java.util.ArrayList"/>
      <object class="java.util.ArrayList"/>
      <boolean>true</boolean>
      <boolean>true</boolean>
@@ -49,26 +48,19 @@
       <int>98</int>
       <int>255</int>
      </object>
+     <object class="java.util.UUID" method="fromString">
+      <string>11427109-2f6e-49e2-a1ee-8ef5014d9489</string>
+     </object>
     </object>
    </void>
    <void method="add">
     <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentModule">
      <string>SISO_SpaceFOM_datatypes</string>
-     <string>../../../../../FOMs/SpaceFOM/SISO_SpaceFOM_datatypes.xml</string>
+     <string>../../../../../FOMs/SpaceFOM/HLA4/SISO_SpaceFOM_datatypes.xml</string>
      <boolean>true</boolean>
      <boolean>false</boolean>
      <boolean>true</boolean>
      <boolean>true</boolean>
-     <object class="java.util.ArrayList">
-      <void method="add">
-       <int>0</int>
-      </void>
-     </object>
-     <object class="java.util.ArrayList">
-      <void method="add">
-       <int>0</int>
-      </void>
-     </object>
      <object class="java.util.ArrayList">
       <void method="add">
        <int>0</int>
@@ -82,32 +74,19 @@
       <int>250</int>
       <int>255</int>
      </object>
+     <object class="java.util.UUID" method="fromString">
+      <string>40bf8e31-33fe-4e33-8767-810a1d9beeab</string>
+     </object>
     </object>
    </void>
    <void method="add">
-    <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentModule" id="PersistentProjectHelper$PersistentModule1">
+    <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentModule">
      <string>Encoders_Test_FOM</string>
-     <string>../Encoders_Test_FOM.xml</string>
+     <string>../HLA4/Encoders_Test_FOM.xml</string>
      <boolean>false</boolean>
      <boolean>false</boolean>
      <boolean>true</boolean>
      <boolean>true</boolean>
-     <object class="java.util.ArrayList">
-      <void method="add">
-       <int>0</int>
-      </void>
-      <void method="add">
-       <int>1</int>
-      </void>
-     </object>
-     <object class="java.util.ArrayList">
-      <void method="add">
-       <int>0</int>
-      </void>
-      <void method="add">
-       <int>1</int>
-      </void>
-     </object>
      <object class="java.util.ArrayList">
       <void method="add">
        <int>0</int>
@@ -119,43 +98,27 @@
      <boolean>false</boolean>
      <boolean>false</boolean>
      <object class="java.awt.Color">
-      <int>141</int>
-      <int>211</int>
-      <int>199</int>
+      <int>255</int>
+      <int>255</int>
+      <int>179</int>
       <int>255</int>
      </object>
-    </object>
-   </void>
-  </object>
-  <null/>
-  <null/>
-  <null/>
-  <null/>
-  <null/>
-  <object class="java.util.LinkedHashSet">
-   <void method="add">
-    <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentView">
-     <boolean>true</boolean>
-     <object class="java.lang.Enum" method="valueOf">
-      <class>se.pitch.vomt2.model.TableType</class>
-      <string>OBJECT_CLASS_TABLE</string>
+     <object class="java.util.UUID" method="fromString">
+      <string>67ccbe58-c40c-4917-a71e-6bd6bc00f482</string>
      </object>
-     <object idref="PersistentProjectHelper$PersistentModule1"/>
-     <int>5</int>
-     <int>45</int>
-     <int>1701</int>
-     <int>774</int>
-     <object class="java.util.LinkedHashSet"/>
-     <object class="java.util.Collections" method="emptySet"/>
     </object>
    </void>
   </object>
-  <object class="java.util.LinkedHashSet">
-   <void method="add">
-    <object idref="PersistentProjectHelper$PersistentModule0"/>
-   </void>
+  <null/>
+  <null/>
+  <null/>
+  <null/>
+  <null/>
+  <null/>
+  <boolean>false</boolean>
+  <object class="java.util.UUID" method="fromString">
+   <string>8cf58d80-6610-4b3a-9efa-98abbce94408</string>
   </object>
-  <boolean>false</boolean>
-  <boolean>false</boolean>
+  <null/>
  </object>
 </java>
