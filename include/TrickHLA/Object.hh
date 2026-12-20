@@ -52,7 +52,6 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/CheckpointConversionBase.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/Types.hh"
-#include "TrickHLA/time/BasicClock.hh"
 #include "TrickHLA/utils/ElapsedTimeStats.hh"
 #include "TrickHLA/utils/MutexLock.hh"
 #include "TrickHLA/utils/MutexProtection.hh"
@@ -744,8 +743,6 @@ class Object : public CheckpointConversionBase
    /*! @brief Gets the RTI Ambassador.
     *  @return Pointer to associated HLA RTIambassador instance. */
    RTI1516_NAMESPACE::RTIambassador *get_RTI_ambassador() const;
-
-   BasicClock clock; ///< @trick_units{--} Clock time object.
 
    bool name_registered; ///< @trick_units{--} True if the object instance name is registered.
 

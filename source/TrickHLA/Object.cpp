@@ -137,7 +137,6 @@ Object::Object()
      ownership_mutex(),
      send_mutex(),
      receive_mutex(),
-     clock(),
      name_registered( false ),
      changed( false ),
      attr_update_requested( false ),
