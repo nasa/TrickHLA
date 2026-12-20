@@ -69,9 +69,16 @@ class BasicClock
     *  @return Computer system time in seconds. */
    static double get_time()
    {
-      // The Trick wall clock is an integer in microseconds regardless of the
-      // Trick time tic resolution.
-      return ( (double)clock_wall_time() / 1000000.0 );
+      return ( (double)get_time_in_microseconds() / 1000000.0 );
+   }
+
+   /*! @brief Get the computer system time in microseconds.
+    *  @return Computer system time in microseconds. */
+   static int64_t get_time_in_microseconds()
+   {
+      // The Trick wall clock is an integer in microseconds regardless
+      // of the Trick time tic resolution.
+      return clock_wall_time();
    }
 };
 
