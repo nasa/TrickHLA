@@ -84,8 +84,10 @@ Int64BaseTime::~Int64BaseTime()
    return;
 }
 
-/*! @brief Set the base time resolution multiplier.
- *  @param multiplier The base time multiplier to use. */
+/*!
+ * @brief Set the base time resolution multiplier.
+ * @param multiplier The base time multiplier to use.
+ */
 void Int64BaseTime::set(
    int64_t const multiplier )
 {
@@ -224,6 +226,9 @@ void Int64BaseTime::set(
    time_max = std::numeric_limits< long long >::max() / base_time_multiplier;
 }
 
+/*!
+ * @brief Update the unit and unit string for the multiplier.
+ */
 void Int64BaseTime::update_unit_for_multiplier()
 {
    switch ( base_time_multiplier ) {
@@ -449,9 +454,9 @@ bool Int64BaseTime::exceeds_base_time_resolution(
 }
 
 /*!
- * @brief Converts the given floating point time to an integer representing
- *  the time in the HLA Logical base time.
- * @return Time value in the HLA Logical base time.
+ * @brief Converts the given floating point time in seconds to an integer
+ * representing the time in the base-unit set for this class.
+ * @return Time value in the base time.
  * @param time The time in seconds as a floating point double.
  */
 int64_t Int64BaseTime::to_base_time(
@@ -466,9 +471,9 @@ int64_t Int64BaseTime::to_base_time(
 }
 
 /*!
- * @brief Converts the given integer time to an floating-point time representing seconds.
+ * @brief Converts the given integer time to a floating-point time representing seconds.
  * @return Time value in seconds.
- * @param time_in_base_unit Time value as a 64-bit integer in the base_unit_string specified for this class.
+ * @param time_in_base_unit Time value as a 64-bit integer in the base-unit specified for this class.
  */
 double Int64BaseTime::to_seconds(
    int64_t const time_in_base_unit )

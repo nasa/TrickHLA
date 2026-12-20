@@ -133,15 +133,15 @@ class Int64BaseTime
     *  @param multiplier Base time multiplier. */
    static bool exceeds_base_time_resolution( double const value, int64_t multiplier );
 
-   /*! @brief Converts the given floating point time to an integer representing
-    *  the time in the HLA Logical base time.
-    *  @return Time value in the HLA Logical base time.
+   /*! @brief Converts the given floating point time in seconds to an integer
+    *  representing the time in the base-unit set for this class.
+    *  @return Time value in the base time.
     *  @param time The time in seconds as a floating point double. */
    static int64_t to_base_time( double const time );
 
-   /*! @brief Converts the given integer time to an floating-point time representing seconds.
+   /*! @brief Converts the given integer time to a floating-point time representing seconds.
     *  @return Time value in seconds.
-    *  @param time_in_base_unit Time value as a 64-bit integer in the base_unit_string specified for this class. */
+    *  @param time_in_base_unit Time value as a 64-bit integer in the base-unit specified for this class. */
    static double to_seconds( int64_t const time_in_base_unit );
 
   protected:
