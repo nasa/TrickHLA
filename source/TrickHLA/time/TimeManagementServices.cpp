@@ -163,7 +163,7 @@ TimeManagementServices::TimeManagementServices(
                                  1,
                                  &cdims );
    */
-   // Alternate declaration call.  This call relies on Trick to parse the type specification.
+   // Alternate declaration call. This call relies on Trick to parse the type specification.
    trick_MM->declare_extern_var( &TrickHLA::def_sim_timeline, "TrickHLA::SimTimeline TrickHLA__def_sim_timeline" );
    trick_MM->declare_extern_var( &TrickHLA::def_scenario_timeline, "TrickHLA::ScenarioTimeline TrickHLA__def_scenario_timeline" );
 
@@ -353,7 +353,8 @@ HLABaseTimeEnum TimeManagementServices::get_HLA_base_time_unit()
 void TimeManagementServices::set_HLA_base_time_unit(
    HLABaseTimeEnum const base_time_unit )
 {
-   if ( base_time_unit != Int64BaseTime::get_base_unit_enum() ) {
+   int64_t const current_multiplier = Int64BaseTime::get_base_time_multiplier();
+   if ( base_time_unit != current_multiplier ) {
       Int64BaseTime::set( base_time_unit );
       refresh_HLA_time_constants();
       verify_time_constraints();
@@ -365,7 +366,8 @@ void TimeManagementServices::set_HLA_base_time_unit(
 void TimeManagementServices::set_HLA_base_time_unit_and_scale_trick_tics(
    HLABaseTimeEnum const base_time_unit )
 {
-   if ( base_time_unit != Int64BaseTime::get_base_unit_enum() ) {
+   int64_t const current_multiplier = Int64BaseTime::get_base_time_multiplier();
+   if ( base_time_unit != current_multiplier ) {
       Int64BaseTime::set( base_time_unit );
       refresh_HLA_time_constants();
 
@@ -381,7 +383,8 @@ void TimeManagementServices::set_HLA_base_time_unit_and_scale_trick_tics(
 void TimeManagementServices::set_HLA_base_time_multiplier(
    int64_t const multiplier )
 {
-   if ( multiplier != Int64BaseTime::get_base_time_multiplier() ) {
+   int64_t const current_multiplier = Int64BaseTime::get_base_time_multiplier();
+   if ( multiplier != current_multiplier ) {
       Int64BaseTime::set( multiplier );
       refresh_HLA_time_constants();
       verify_time_constraints();
@@ -393,7 +396,8 @@ void TimeManagementServices::set_HLA_base_time_multiplier(
 void TimeManagementServices::set_HLA_base_time_multiplier_and_scale_trick_tics(
    int64_t const multiplier )
 {
-   if ( multiplier != Int64BaseTime::get_base_time_multiplier() ) {
+   int64_t const current_multiplier = Int64BaseTime::get_base_time_multiplier();
+   if ( multiplier != current_multiplier ) {
       Int64BaseTime::set( multiplier );
       refresh_HLA_time_constants();
 
@@ -410,7 +414,8 @@ void TimeManagementServices::refresh_HLA_time_constants()
    // mutex even if there is an exception.
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   refresh_lookahead();
+   // Recalculate the lookahead HLA time in base time units.
+   set_lookahead( this->lookahead_time );
 
    federate->get_execution_control()->refresh_least_common_time_step();
 
@@ -497,13 +502,6 @@ void TimeManagementServices::set_lookahead(
    MutexProtection const auto_unlock_mutex( &time_adv_state_mutex );
    lookahead.set( value );
    this->lookahead_time = value;
-}
-
-/*! @brief Update the HLA lookahead base time. */
-void TimeManagementServices::refresh_lookahead()
-{
-   // Recalculate the lookahead HLA time in base time units.
-   set_lookahead( this->lookahead_time );
 }
 
 void TimeManagementServices::time_advance_request_to_GALT()

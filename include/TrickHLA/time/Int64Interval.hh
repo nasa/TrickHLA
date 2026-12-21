@@ -22,6 +22,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{../../../source/TrickHLA/time/Int64BaseTime.cpp}
 @trick_link_dependency{../../../source/TrickHLA/time/Int64Time.cpp}
 @trick_link_dependency{../../../source/TrickHLA/time/Int64Interval.cpp}
+@trick_link_dependency{../../../source/TrickHLA/time/TimeMultiplierChangeHandler.cpp}
 
 @revs_title
 @revs_begin
@@ -42,6 +43,7 @@ NASA, Johnson Space Center\n
 // TrickHLA includes.
 #include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/time/Int64BaseTime.hh"
+#include "TrickHLA/time/TimeMultiplierChangeHandler.hh"
 
 // C++11 deprecated dynamic exception specifications for a function so we need
 // to silence the warnings coming from the IEEE 1516 declared functions.
@@ -62,7 +64,7 @@ NASA, Johnson Space Center\n
 namespace TrickHLA
 {
 
-class Int64Interval
+class Int64Interval : public TimeMultiplierChangeHandler
 {
    // Let the Trick input processor access protected and private data.
    // InputProcessor is really just a marker class (does not really
@@ -105,7 +107,17 @@ class Int64Interval
    Int64Interval( Int64Interval const &value );
 
    /*! @brief Destructor for the TrickHLA Int64Interval class. */
-   virtual ~Int64Interval();
+   virtual ~Int64Interval() override;
+
+   /*! @brief Callback from TimeManagementServices to indicate the time multipler changed.
+    *  @param prev_time_multiplier Previous time multiplier value.
+    *  @param time_multiplier Current time multiplier value. */
+   virtual void time_multiplier_changed(
+      int64_t const prev_time_multiplier,
+      int64_t const time_multiplier ) override
+   {
+      hla_interval = calculate_base_time( hla_interval, prev_time_multiplier, time_multiplier );
+   }
 
    //
    // Operators

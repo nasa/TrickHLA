@@ -328,9 +328,6 @@ class TimeManagementServices : public TrickThreadCoordinator, public CheckpointC
     *  @param value HLA lookahead time in seconds. */
    void set_lookahead( double const value );
 
-   /*! @brief Refresh the HLA lookahead base time, which needs to be done if the HLA base time unit change. */
-   void refresh_lookahead();
-
    /*! @brief Query if time management is enabled.
     *  @return True if time management is enabled; False otherwise. */
    bool is_time_management_enabled() const
