@@ -44,6 +44,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/ReportFormatBase.hh"
 #include "TrickHLA/ReportFormatCSV.hh"
+#include "TrickHLA/ReportFormatConsole.hh"
 #include "TrickHLA/ReportingServices.hh"
 #include "TrickHLA/Types.hh"
 
@@ -183,12 +184,12 @@ bool ReportingServices::check_for_report(
    if ( format == THLAReportFormatEnum::REPORT_FORMAT_NONE ) {
       return ( report_formats == 0 );
    } else if ( format == THLAReportFormatEnum::REPORT_FORMAT_ALL ) {
-      return (    check_for_report( THLAReportFormatEnum::REPORT_FORMAT_TEXT )
+      return ( check_for_report( THLAReportFormatEnum::REPORT_FORMAT_TEXT )
                && check_for_report( THLAReportFormatEnum::REPORT_FORMAT_TERMINAL )
-               && check_for_report( THLAReportFormatEnum::REPORT_FORMAT_CONSOLE ) 
+               && check_for_report( THLAReportFormatEnum::REPORT_FORMAT_CONSOLE )
                && check_for_report( THLAReportFormatEnum::REPORT_FORMAT_MD )
-               && check_for_report( THLAReportFormatEnum::REPORT_FORMAT_LATEX ) 
-               && check_for_report( THLAReportFormatEnum::REPORT_FORMAT_CSV ));
+               && check_for_report( THLAReportFormatEnum::REPORT_FORMAT_LATEX )
+               && check_for_report( THLAReportFormatEnum::REPORT_FORMAT_CSV ) );
    }
 
    // Return true is format is found in the report formats bit field.
@@ -293,8 +294,8 @@ void ReportingServices::generate_reports()
  */
 void ReportingServices::convert_data_before_checkpoint()
 {
-   //format_text.convert_data_before_checkpoint();
-   //format_terminal.convert_data_before_checkpoint();
+   // format_text.convert_data_before_checkpoint();
+   // format_terminal.convert_data_before_checkpoint();
    format_console.convert_data_before_checkpoint();
    // format_md.convert_data_before_checkpoint();
    // format_latex.convert_data_before_checkpoint();
@@ -307,8 +308,8 @@ void ReportingServices::convert_data_before_checkpoint()
  */
 void ReportingServices::restore_data_after_checkpoint()
 {
-   //format_text.restore_data_after_checkpoint();
-   //format_terminal.restore_data_after_checkpoint();
+   // format_text.restore_data_after_checkpoint();
+   // format_terminal.restore_data_after_checkpoint();
    format_console.restore_data_after_checkpoint();
    // format_md.restore_data_after_checkpoint();
    // format_latex.restore_data_after_checkpoint();
@@ -321,8 +322,8 @@ void ReportingServices::restore_data_after_checkpoint()
  */
 void ReportingServices::free_converted_data_for_checkpoint()
 {
-   //format_text.free_converted_data_for_checkpoint();
-   //format_terminal.free_converted_data_for_checkpoint();
+   // format_text.free_converted_data_for_checkpoint();
+   // format_terminal.free_converted_data_for_checkpoint();
    format_console.free_converted_data_for_checkpoint();
    // format_md.free_converted_data_for_checkpoint();
    // format_latex.free_converted_data_for_checkpoint();

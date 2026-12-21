@@ -36,7 +36,6 @@ NASA, Johnson Space Center\n
 
 // System include files.
 #include <fstream>
-#include <regex>
 #include <sstream>
 #include <string>
 
@@ -49,7 +48,6 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/Federate.hh"
 #include "TrickHLA/Interaction.hh"
 #include "TrickHLA/InteractionServices.hh"
-#include "TrickHLA/KnownFederate.hh"
 #include "TrickHLA/Object.hh"
 #include "TrickHLA/ObjectServices.hh"
 #include "TrickHLA/Parameter.hh"

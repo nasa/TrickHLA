@@ -35,7 +35,6 @@ NASA, Johnson Space Center\n
 */
 
 // System include files.
-#include <fstream>
 #include <regex>
 #include <sstream>
 #include <string>
@@ -56,7 +55,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/ReportFormatBase.hh"
 #include "TrickHLA/ReportFormatConsole.hh"
 #include "TrickHLA/ReportingServices.hh"
-#include "TrickHLA/Types.hh"
+#include "TrickHLA/utils/StringUtilities.hh"
 
 using namespace std;
 using namespace TrickHLA;
@@ -106,7 +105,8 @@ void ReportFormatConsole::generate_report()
          if ( federate->known_federates.size() == 0 ) {
             msg << "\tNo Known Federates\n";
          } else {
-            std::string name_str, type_str;
+            std::string name_str;
+            std::string type_str;
             for ( long unsigned int i = 0; i < federate->known_federates.size(); ++i ) {
                StringUtilities::to_string( name_str, federate->known_federates[i].name );
                StringUtilities::to_string( type_str, federate->known_federates[i].type );
@@ -178,9 +178,9 @@ void ReportFormatConsole::generate_report()
             }
          }
       }
-      
+
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_NORMAL );
-         
+
       msg.str( "" );
       msg.clear();
    }
@@ -213,9 +213,9 @@ void ReportFormatConsole::generate_report()
             }
          }
       }
-      
+
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_NORMAL );
-         
+
       msg.str( "" );
       msg.clear();
    }

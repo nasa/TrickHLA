@@ -38,16 +38,10 @@ NASA, Johnson Space Center\n
 #include <cstdint>
 #include <string>
 
-// Trick includes.
-
 // TrickHLA includes.
 #include "TrickHLA/CheckpointConversionBase.hh"
-//#include "TrickHLA/ReportFormatText.hh"
-//#include "TrickHLA/ReportFormatTerminal.hh"
-#include "TrickHLA/ReportFormatConsole.hh"
-//#include "TrickHLA/ReportFormatMD.hh"
-//#include "TrickHLA/ReportFormatLaTeX.hh"
 #include "TrickHLA/ReportFormatCSV.hh"
+#include "TrickHLA/ReportFormatConsole.hh"
 
 namespace TrickHLA
 {
@@ -94,12 +88,12 @@ class ReportingServices : public CheckpointConversionBase
    //
    // Known report formats.
    //
-   //ReportFormatText     format_text; ///< @trick_units{--} Text report generation instance.
-   //ReportFormatTerminal format_terminal; ///< @trick_units{--} Terminal report generation instance.
-   ReportFormatConsole  format_console; ///< @trick_units{--} Console report generation instance.
-   //ReportFormatMD       format_md; ///< @trick_units{--} Markdown report generation instance.
-   //ReportFormatLaTeX    format_latex; ///< @trick_units{--} LaTeX report generation instance.
-   ReportFormatCSV      format_csv;     ///< @trick_units{--} CSV report generation instance.
+   // ReportFormatText     format_text; ///< @trick_units{--} Text report generation instance.
+   // ReportFormatTerminal format_terminal; ///< @trick_units{--} Terminal report generation instance.
+   ReportFormatConsole format_console; ///< @trick_units{--} Console report generation instance.
+   // ReportFormatMD       format_md; ///< @trick_units{--} Markdown report generation instance.
+   // ReportFormatLaTeX    format_latex; ///< @trick_units{--} LaTeX report generation instance.
+   ReportFormatCSV format_csv; ///< @trick_units{--} CSV report generation instance.
 
    //
    // Public constructors and destructor.
