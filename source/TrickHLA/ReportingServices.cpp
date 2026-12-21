@@ -47,6 +47,13 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/Federate.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
+#include "TrickHLA/ReportFormatBase.hh"
+#include "TrickHLA/ReportFormatCSV.hh"
+#include "TrickHLA/ReportFormatConsole.hh"
+#include "TrickHLA/ReportFormatLaTeX.hh"
+#include "TrickHLA/ReportFormatMD.hh"
+#include "TrickHLA/ReportFormatTerminal.hh"
+#include "TrickHLA/ReportFormatText.hh"
 #include "TrickHLA/ReportingServices.hh"
 #include "TrickHLA/Types.hh"
 

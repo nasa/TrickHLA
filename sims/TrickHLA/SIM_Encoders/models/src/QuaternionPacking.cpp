@@ -32,7 +32,6 @@ NASA, Johnson Space Center\n
 */
 
 // System include files.
-#include <cmath>
 #include <cstdlib>
 #include <limits>
 #include <ostream> // IWYU pragma: keep

@@ -30,8 +30,6 @@ NASA, Johnson Space Center\n
 #include <cstdint>
 #include <string>
 
-// Trick includes.
-
 // TrickHLA includes.
 #include "TrickHLA/ReportFormatBase.hh"
 

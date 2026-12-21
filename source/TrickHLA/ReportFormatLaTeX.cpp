@@ -57,6 +57,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/ReportFormatLaTeX.hh"
 #include "TrickHLA/ReportingServices.hh"
 #include "TrickHLA/Types.hh"
+#include "TrickHLA/utils/StringUtilities.hh"
 
 using namespace std;
 using namespace TrickHLA;
@@ -109,7 +110,8 @@ void ReportFormatLaTeX::generate_report()
          if ( federate->known_federates.size() == 0 ) {
             msg << "\tNo Known Federates\n";
          } else {
-            std::string name_str, type_str;
+            std::string name_str;
+            std::string type_str;
             for ( long unsigned int i = 0; i < federate->known_federates.size(); ++i ) {
                StringUtilities::to_string( name_str, federate->known_federates[i].name );
                StringUtilities::to_string( type_str, federate->known_federates[i].type );
