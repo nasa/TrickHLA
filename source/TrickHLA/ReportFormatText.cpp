@@ -103,7 +103,7 @@ void ReportFormatText::generate_report()
    if ( has_report_topic( THLAReportTopicsEnum::REPORT_TOPICS_FEDERATION ) ) {
 
       // Print Known Federates
-      msg << "\nKnown Federates:\n";
+      msg << "\nKnown Federates: Name, Type\n";
       if ( federate->enable_known_feds ) {
          if ( federate->known_federates.size() == 0 ) {
             msg << "\tNo Known Federates\n";

@@ -249,6 +249,14 @@ reporting_service.format_md.set_detail(
    trick.TrickHLA.THLAReportDetailEnum_REPORT_DETAIL_NOMINAL
 )
 
+THLA.federate.add_report(trick.TrickHLA.THLAReportFormatEnum_REPORT_FORMAT_LATEX)
+reporting_service.format_latex.add_topic(
+   trick.TrickHLA.THLAReportTopicsEnum_REPORT_TOPICS_ALL
+)
+reporting_service.format_latex.set_detail(
+   trick.TrickHLA.THLAReportDetailEnum_REPORT_DETAIL_NOMINAL
+)
+
 THLA.federate.add_report(trick.TrickHLA.THLAReportFormatEnum_REPORT_FORMAT_CSV)
 reporting_service.format_csv.add_topic(
    trick.TrickHLA.THLAReportTopicsEnum_REPORT_TOPICS_ALL

@@ -19,6 +19,11 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{DebugHandler.cpp}
 @trick_link_dependency{Federate.cpp}
 @trick_link_dependency{ReportFormatBase.cpp}
+@trick_link_dependency{ReportFormatText.cpp}
+@trick_link_dependency{ReportFormatTerminal.cpp}
+@trick_link_dependency{ReportFormatConsole.cpp}
+@trick_link_dependency{ReportFormatMD.cpp}
+@trick_link_dependency{ReportFormatLaTeX.cpp}
 @trick_link_dependency{ReportFormatCSV.cpp}
 
 @revs_title
@@ -42,8 +47,6 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/Federate.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
-#include "TrickHLA/ReportFormatBase.hh"
-#include "TrickHLA/ReportFormatCSV.hh"
 #include "TrickHLA/ReportingServices.hh"
 #include "TrickHLA/Types.hh"
 
@@ -67,7 +70,7 @@ ReportingServices::ReportingServices(
      format_terminal( *this ),
      format_console( *this ),
      format_md( *this ),
-     // format_latex( *this ),
+     format_latex( *this ),
      format_csv( *this ),
      reports_directory( "" ),
      report_formats( static_cast< uint16_t >( THLAReportFormatEnum::REPORT_FORMAT_NONE ) ),
@@ -253,10 +256,7 @@ void ReportingServices::generate_reports()
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_REPORTING_SERVICES ) ) {
          report_msg << " REPORT_FORMAT_LATEX,";
       }
-      // format_latex.generate_report();
-      ostringstream errmsg;
-      errmsg << "LaTeX format not yet implemented!\n";
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+      format_latex.generate_report();
    }
 
    // Check for CSV format report generation.
@@ -288,7 +288,7 @@ void ReportingServices::convert_data_before_checkpoint()
    format_terminal.convert_data_before_checkpoint();
    format_console.convert_data_before_checkpoint();
    format_md.convert_data_before_checkpoint();
-   // format_latex.convert_data_before_checkpoint();
+   format_latex.convert_data_before_checkpoint();
    format_csv.convert_data_before_checkpoint();
    return;
 }
@@ -302,7 +302,7 @@ void ReportingServices::restore_data_after_checkpoint()
    format_terminal.restore_data_after_checkpoint();
    format_console.restore_data_after_checkpoint();
    format_md.restore_data_after_checkpoint();
-   // format_latex.restore_data_after_checkpoint();
+   format_latex.restore_data_after_checkpoint();
    format_csv.restore_data_after_checkpoint();
    return;
 }
@@ -316,7 +316,7 @@ void ReportingServices::free_converted_data_for_checkpoint()
    format_terminal.free_converted_data_for_checkpoint();
    format_console.free_converted_data_for_checkpoint();
    format_md.free_converted_data_for_checkpoint();
-   // format_latex.free_converted_data_for_checkpoint();
+   format_latex.free_converted_data_for_checkpoint();
    format_csv.free_converted_data_for_checkpoint();
    return;
 }
