@@ -49,11 +49,14 @@ class ReportingServices;
  * Enumerated type used to identify a report format.
  */
 enum class THLAReportFormatEnum : uint16_t {
-   REPORT_FORMAT_NONE  = 0x0000, ///< No report format selected.
-   REPORT_FORMAT_CSV   = 0x0001, ///< Comma separated value format.
-   REPORT_FORMAT_MD    = 0x0002, ///< Markdown format.
-   REPORT_FORMAT_LATEX = 0x0004, ///< LaTeX format.
-   REPORT_FORMAT_ALL   = 0xFFFF  ///< Generate reports in all formats.
+   REPORT_FORMAT_NONE     = 0x0000, ///< No report format selected.
+   REPORT_FORMAT_TEXT     = 0x0001, ///< ASCII output goes to text file.
+   REPORT_FORMAT_TERMINAL = 0x0002, ///< Text output goes to C standard out.
+   REPORT_FORMAT_CONSOLE  = 0x0004, ///< Text output goes to the Trick console.
+   REPORT_FORMAT_MD       = 0x0008, ///< Output in Markdown format to file.
+   REPORT_FORMAT_LATEX    = 0x0010, ///< Output in LaTeX format to files.
+   REPORT_FORMAT_CSV      = 0x0020, ///< Output in reduced comma separated value (CSV) format to files.
+   REPORT_FORMAT_ALL      = 0xFFFF  ///< Generate reports in all formats.
 };
 
 /*! @brief Convert a THLAReportFormatEnum value into a string representation.
