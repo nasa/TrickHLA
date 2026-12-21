@@ -41,7 +41,6 @@ NASA, Johnson Space Center\n
 #include <string>
 
 // Trick includes.
-#include "trick/message_type.h"
 
 // TrickHLA includes.
 #include "TrickHLA/Attribute.hh"
@@ -186,11 +185,6 @@ void ReportFormatText::generate_report()
          
       msg.str( "" );
       msg.clear();
-
-      // Close the report files.
-      close_report_files();
-
-      return;
    }
 
    //
@@ -228,6 +222,10 @@ void ReportFormatText::generate_report()
       msg.str( "" );
       msg.clear();
    }
+
+   // Close the report files.
+   text_file << "\n";
+   close_report_files();
 
    return;
 }

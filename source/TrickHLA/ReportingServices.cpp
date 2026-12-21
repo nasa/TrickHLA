@@ -66,7 +66,7 @@ ReportingServices::ReportingServices(
    : format_text( *this ),
      format_terminal( *this ),
      format_console( *this ),
-     // format_md( *this ),
+     format_md( *this ),
      // format_latex( *this ),
      format_csv( *this ),
      reports_directory( "" ),
@@ -245,10 +245,7 @@ void ReportingServices::generate_reports()
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_REPORTING_SERVICES ) ) {
          report_msg << " REPORT_FORMAT_MD,";
       }
-      // format_md.generate_report();
-      ostringstream errmsg;
-      errmsg << "Markdown format not yet implemented!\n";
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+      format_md.generate_report();
    }
 
    // Check for LaTeX format report generation.
@@ -287,10 +284,10 @@ void ReportingServices::generate_reports()
  */
 void ReportingServices::convert_data_before_checkpoint()
 {
-   //format_text.convert_data_before_checkpoint();
+   format_text.convert_data_before_checkpoint();
    format_terminal.convert_data_before_checkpoint();
    format_console.convert_data_before_checkpoint();
-   // format_md.convert_data_before_checkpoint();
+   format_md.convert_data_before_checkpoint();
    // format_latex.convert_data_before_checkpoint();
    format_csv.convert_data_before_checkpoint();
    return;
@@ -301,10 +298,10 @@ void ReportingServices::convert_data_before_checkpoint()
  */
 void ReportingServices::restore_data_after_checkpoint()
 {
-   //format_text.restore_data_after_checkpoint();
+   format_text.restore_data_after_checkpoint();
    format_terminal.restore_data_after_checkpoint();
    format_console.restore_data_after_checkpoint();
-   // format_md.restore_data_after_checkpoint();
+   format_md.restore_data_after_checkpoint();
    // format_latex.restore_data_after_checkpoint();
    format_csv.restore_data_after_checkpoint();
    return;
@@ -315,10 +312,10 @@ void ReportingServices::restore_data_after_checkpoint()
  */
 void ReportingServices::free_converted_data_for_checkpoint()
 {
-   //format_text.free_converted_data_for_checkpoint();
+   format_text.free_converted_data_for_checkpoint();
    format_terminal.free_converted_data_for_checkpoint();
    format_console.free_converted_data_for_checkpoint();
-   // format_md.free_converted_data_for_checkpoint();
+   format_md.free_converted_data_for_checkpoint();
    // format_latex.free_converted_data_for_checkpoint();
    format_csv.free_converted_data_for_checkpoint();
    return;
