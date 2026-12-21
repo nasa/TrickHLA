@@ -33,8 +33,6 @@ NASA, Johnson Space Center\n
 #define TRICKHLA_REPORT_FORMAT_CONSOLE_HH
 
 // System includes.
-#include <fstream>
-#include <string>
 
 // TrickHLA includes.
 #include "TrickHLA/ReportFormatBase.hh"
