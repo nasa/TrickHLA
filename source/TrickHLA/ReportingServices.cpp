@@ -19,6 +19,11 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{DebugHandler.cpp}
 @trick_link_dependency{Federate.cpp}
 @trick_link_dependency{ReportFormatBase.cpp}
+@trick_link_dependency{ReportFormatText.cpp}
+@trick_link_dependency{ReportFormatTerminal.cpp}
+@trick_link_dependency{ReportFormatConsole.cpp}
+@trick_link_dependency{ReportFormatMD.cpp}
+@trick_link_dependency{ReportFormatLaTeX.cpp}
 @trick_link_dependency{ReportFormatCSV.cpp}
 
 @revs_title
@@ -44,6 +49,11 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/ReportFormatBase.hh"
 #include "TrickHLA/ReportFormatCSV.hh"
+#include "TrickHLA/ReportFormatConsole.hh"
+#include "TrickHLA/ReportFormatLaTeX.hh"
+#include "TrickHLA/ReportFormatMD.hh"
+#include "TrickHLA/ReportFormatTerminal.hh"
+#include "TrickHLA/ReportFormatText.hh"
 #include "TrickHLA/ReportingServices.hh"
 #include "TrickHLA/Types.hh"
 
@@ -63,9 +73,12 @@ using namespace TrickHLA;
  */
 ReportingServices::ReportingServices(
    Federate &fed )
-   : format_csv( *this ),
-     // format_md( *this ),
-     // format_latex( *this ),
+   : format_text( *this ),
+     format_terminal( *this ),
+     format_console( *this ),
+     format_md( *this ),
+     format_latex( *this ),
+     format_csv( *this ),
      reports_directory( "" ),
      report_formats( static_cast< uint16_t >( THLAReportFormatEnum::REPORT_FORMAT_NONE ) ),
      federate( &fed ),
@@ -180,9 +193,12 @@ bool ReportingServices::check_for_report(
    if ( format == THLAReportFormatEnum::REPORT_FORMAT_NONE ) {
       return ( report_formats == 0 );
    } else if ( format == THLAReportFormatEnum::REPORT_FORMAT_ALL ) {
-      return ( check_for_report( THLAReportFormatEnum::REPORT_FORMAT_CSV )
+      return ( check_for_report( THLAReportFormatEnum::REPORT_FORMAT_TEXT )
+               && check_for_report( THLAReportFormatEnum::REPORT_FORMAT_TERMINAL )
+               && check_for_report( THLAReportFormatEnum::REPORT_FORMAT_CONSOLE )
                && check_for_report( THLAReportFormatEnum::REPORT_FORMAT_MD )
-               && check_for_report( THLAReportFormatEnum::REPORT_FORMAT_LATEX ) );
+               && check_for_report( THLAReportFormatEnum::REPORT_FORMAT_LATEX )
+               && check_for_report( THLAReportFormatEnum::REPORT_FORMAT_CSV ) );
    }
 
    // Return true is format is found in the report formats bit field.
@@ -194,30 +210,73 @@ bool ReportingServices::check_for_report(
  */
 void ReportingServices::generate_reports()
 {
+
+   ostringstream report_msg;
+
    // Check to see if any reports are being generated.
    if ( check_for_report( THLAReportFormatEnum::REPORT_FORMAT_NONE ) ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_REPORTING_SERVICES ) ) {
+         report_msg << "Generating NO reports!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, report_msg.str(), MSG_NORMAL );
+      }
       return;
    }
 
-   // Check for CSV format report generation.
-   if ( check_for_report( THLAReportFormatEnum::REPORT_FORMAT_CSV ) ) {
-      format_csv.generate_report();
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_REPORTING_SERVICES ) ) {
+      report_msg << "Generating reports:";
+   }
+
+   // Check for Text format report generation.
+   if ( check_for_report( THLAReportFormatEnum::REPORT_FORMAT_TEXT ) ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_REPORTING_SERVICES ) ) {
+         report_msg << " REPORT_FORMAT_TEXT,";
+      }
+      format_text.generate_report();
+   }
+
+   // Check for Terminal format report generation.
+   if ( check_for_report( THLAReportFormatEnum::REPORT_FORMAT_TERMINAL ) ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_REPORTING_SERVICES ) ) {
+         report_msg << " REPORT_FORMAT_TERMINAL,";
+      }
+      format_terminal.generate_report();
+   }
+
+   // Check for Console format report generation.
+   if ( check_for_report( THLAReportFormatEnum::REPORT_FORMAT_CONSOLE ) ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_REPORTING_SERVICES ) ) {
+         report_msg << " REPORT_FORMAT_CONSOLE,";
+      }
+      format_console.generate_report();
    }
 
    // Check for Markdown format report generation.
    if ( check_for_report( THLAReportFormatEnum::REPORT_FORMAT_MD ) ) {
-      // format_md.generate_report();
-      ostringstream errmsg;
-      errmsg << "Markdown format not yet implemented!\n";
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_REPORTING_SERVICES ) ) {
+         report_msg << " REPORT_FORMAT_MD,";
+      }
+      format_md.generate_report();
    }
 
-   //// Check for LaTeX format report generation.
+   // Check for LaTeX format report generation.
    if ( check_for_report( THLAReportFormatEnum::REPORT_FORMAT_LATEX ) ) {
-      // format_latex.generate_report();
-      ostringstream errmsg;
-      errmsg << "LaTeX format not yet implemented!\n";
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_REPORTING_SERVICES ) ) {
+         report_msg << " REPORT_FORMAT_LATEX,";
+      }
+      format_latex.generate_report();
+   }
+
+   // Check for CSV format report generation.
+   if ( check_for_report( THLAReportFormatEnum::REPORT_FORMAT_CSV ) ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_REPORTING_SERVICES ) ) {
+         report_msg << " REPORT_FORMAT_CSV";
+      }
+      format_csv.generate_report();
+   }
+
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_REPORTING_SERVICES ) ) {
+      report_msg << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, report_msg.str(), MSG_NORMAL );
    }
 
    return;
@@ -232,9 +291,12 @@ void ReportingServices::generate_reports()
  */
 void ReportingServices::convert_data_before_checkpoint()
 {
+   format_text.convert_data_before_checkpoint();
+   format_terminal.convert_data_before_checkpoint();
+   format_console.convert_data_before_checkpoint();
+   format_md.convert_data_before_checkpoint();
+   format_latex.convert_data_before_checkpoint();
    format_csv.convert_data_before_checkpoint();
-   // format_md.convert_data_before_checkpoint();
-   // format_latex.convert_data_before_checkpoint();
    return;
 }
 
@@ -243,9 +305,12 @@ void ReportingServices::convert_data_before_checkpoint()
  */
 void ReportingServices::restore_data_after_checkpoint()
 {
+   format_text.restore_data_after_checkpoint();
+   format_terminal.restore_data_after_checkpoint();
+   format_console.restore_data_after_checkpoint();
+   format_md.restore_data_after_checkpoint();
+   format_latex.restore_data_after_checkpoint();
    format_csv.restore_data_after_checkpoint();
-   // format_md.restore_data_after_checkpoint();
-   // format_latex.restore_data_after_checkpoint();
    return;
 }
 
@@ -254,8 +319,11 @@ void ReportingServices::restore_data_after_checkpoint()
  */
 void ReportingServices::free_converted_data_for_checkpoint()
 {
+   format_text.free_converted_data_for_checkpoint();
+   format_terminal.free_converted_data_for_checkpoint();
+   format_console.free_converted_data_for_checkpoint();
+   format_md.free_converted_data_for_checkpoint();
+   format_latex.free_converted_data_for_checkpoint();
    format_csv.free_converted_data_for_checkpoint();
-   // format_md.free_converted_data_for_checkpoint();
-   // format_latex.free_converted_data_for_checkpoint();
    return;
 }

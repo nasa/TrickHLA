@@ -212,6 +212,59 @@ if ball_fed_config.is_master:
 #
 ball_fed_config.add_known_federate(True, str(ball_fed_config.federate.name), "Ball")
 
+#
+# Set up Report generation
+#
+reporting_service = THLA.federate.get_reporting_service()
+
+THLA.federate.add_report(trick.TrickHLA.THLAReportFormatEnum_REPORT_FORMAT_TEXT)
+reporting_service.format_text.add_topic(
+   trick.TrickHLA.THLAReportTopicsEnum_REPORT_TOPICS_ALL
+)
+reporting_service.format_text.set_detail(
+   trick.TrickHLA.THLAReportDetailEnum_REPORT_DETAIL_NOMINAL
+)
+
+THLA.federate.add_report(trick.TrickHLA.THLAReportFormatEnum_REPORT_FORMAT_TERMINAL)
+reporting_service.format_terminal.add_topic(
+   trick.TrickHLA.THLAReportTopicsEnum_REPORT_TOPICS_ALL
+)
+reporting_service.format_terminal.set_detail(
+   trick.TrickHLA.THLAReportDetailEnum_REPORT_DETAIL_NOMINAL
+)
+
+THLA.federate.add_report(trick.TrickHLA.THLAReportFormatEnum_REPORT_FORMAT_CONSOLE)
+reporting_service.format_console.add_topic(
+   trick.TrickHLA.THLAReportTopicsEnum_REPORT_TOPICS_ALL
+)
+reporting_service.format_console.set_detail(
+   trick.TrickHLA.THLAReportDetailEnum_REPORT_DETAIL_NOMINAL
+)
+
+THLA.federate.add_report(trick.TrickHLA.THLAReportFormatEnum_REPORT_FORMAT_MD)
+reporting_service.format_md.add_topic(
+   trick.TrickHLA.THLAReportTopicsEnum_REPORT_TOPICS_ALL
+)
+reporting_service.format_md.set_detail(
+   trick.TrickHLA.THLAReportDetailEnum_REPORT_DETAIL_NOMINAL
+)
+
+THLA.federate.add_report(trick.TrickHLA.THLAReportFormatEnum_REPORT_FORMAT_LATEX)
+reporting_service.format_latex.add_topic(
+   trick.TrickHLA.THLAReportTopicsEnum_REPORT_TOPICS_ALL
+)
+reporting_service.format_latex.set_detail(
+   trick.TrickHLA.THLAReportDetailEnum_REPORT_DETAIL_NOMINAL
+)
+
+THLA.federate.add_report(trick.TrickHLA.THLAReportFormatEnum_REPORT_FORMAT_CSV)
+reporting_service.format_csv.add_topic(
+   trick.TrickHLA.THLAReportTopicsEnum_REPORT_TOPICS_ALL
+)
+reporting_service.format_csv.set_detail(
+   trick.TrickHLA.THLAReportDetailEnum_REPORT_DETAIL_NOMINAL
+)
+
 # ...........................................................................
 # Configure the Wall HLA data.
 # ...........................................................................

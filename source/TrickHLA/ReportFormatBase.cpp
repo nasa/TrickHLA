@@ -30,8 +30,6 @@ NASA, Johnson Space Center\n
 #include <cstdint>
 #include <string>
 
-// Trick includes.
-
 // TrickHLA includes.
 #include "TrickHLA/ReportFormatBase.hh"
 
@@ -51,16 +49,25 @@ std::string TrickHLA::to_string(
 {
    switch ( report_format ) {
       case THLAReportFormatEnum::REPORT_FORMAT_NONE:
-         return ( "REPORT_FORMAT_UNKNOWN" );
+         return ( "REPORT_FORMAT_NONE" );
          break;
-      case THLAReportFormatEnum::REPORT_FORMAT_CSV:
-         return ( "REPORT_FORMAT_CSV" );
+      case THLAReportFormatEnum::REPORT_FORMAT_TEXT:
+         return ( "REPORT_FORMAT_TEXT" );
+         break;
+      case THLAReportFormatEnum::REPORT_FORMAT_TERMINAL:
+         return ( "REPORT_FORMAT_TERMINAL" );
+         break;
+      case THLAReportFormatEnum::REPORT_FORMAT_CONSOLE:
+         return ( "REPORT_FORMAT_CONSOLE" );
          break;
       case THLAReportFormatEnum::REPORT_FORMAT_MD:
          return ( "REPORT_FORMAT_MD" );
          break;
       case THLAReportFormatEnum::REPORT_FORMAT_LATEX:
          return ( "REPORT_FORMAT_LATEX" );
+         break;
+      case THLAReportFormatEnum::REPORT_FORMAT_CSV:
+         return ( "REPORT_FORMAT_CSV" );
          break;
       default:
          return ( "REPORT_FORMAT_UNKNOWN" );

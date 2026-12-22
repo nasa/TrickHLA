@@ -20,6 +20,13 @@ NASA, Johnson Space Center\n
 
 @tldh
 @trick_link_dependency{../../source/TrickHLA/ReportingServices.cpp}
+@trick_link_dependency{../../source/TrickHLA/ReportFormatBase.cpp}
+@trick_link_dependency{../../source/TrickHLA/ReportFormatText.cpp}
+@trick_link_dependency{../../source/TrickHLA/ReportFormatTerminal.cpp}
+@trick_link_dependency{../../source/TrickHLA/ReportFormatConsole.cpp}
+@trick_link_dependency{../../source/TrickHLA/ReportFormatMD.cpp}
+@trick_link_dependency{../../source/TrickHLA/ReportFormatLaTeX.cpp}
+@trick_link_dependency{../../source/TrickHLA/ReportFormatCSV.cpp}
 
 @revs_title
 @revs_begin
@@ -35,11 +42,14 @@ NASA, Johnson Space Center\n
 #include <cstdint>
 #include <string>
 
-// Trick includes.
-
 // TrickHLA includes.
 #include "TrickHLA/CheckpointConversionBase.hh"
 #include "TrickHLA/ReportFormatCSV.hh"
+#include "TrickHLA/ReportFormatConsole.hh"
+#include "TrickHLA/ReportFormatLaTeX.hh"
+#include "TrickHLA/ReportFormatMD.hh"
+#include "TrickHLA/ReportFormatTerminal.hh"
+#include "TrickHLA/ReportFormatText.hh"
 
 namespace TrickHLA
 {
@@ -71,6 +81,10 @@ class ReportingServices : public CheckpointConversionBase
    friend class ExecutionControlBase;
    friend class FedAmb;
 
+   friend class ReportFormatText;
+   friend class ReportFormatTerminal;
+   friend class ReportFormatConsole;
+   friend class ReportFormatCSV;
    friend class ReportFormatCSV;
    friend class ReportFormatMD;
    friend class ReportFormatLaTeX;
@@ -82,9 +96,12 @@ class ReportingServices : public CheckpointConversionBase
    //
    // Known report formats.
    //
-   ReportFormatCSV format_csv; ///< @trick_units{--} CSV report generation instance.
-   // ReportFormatMD    format_md; ///< @trick_units{--} Markdown report generation instance.
-   // ReportFormatLaTeX format_latex; ///< @trick_units{--} LaTeX report generation instance.
+   ReportFormatText     format_text;     ///< @trick_units{--} Text report generation instance.
+   ReportFormatTerminal format_terminal; ///< @trick_units{--} Terminal report generation instance.
+   ReportFormatConsole  format_console;  ///< @trick_units{--} Console report generation instance.
+   ReportFormatMD       format_md;       ///< @trick_units{--} Markdown report generation instance.
+   ReportFormatLaTeX    format_latex;    ///< @trick_units{--} LaTeX report generation instance.
+   ReportFormatCSV      format_csv;      ///< @trick_units{--} CSV report generation instance.
 
    //
    // Public constructors and destructor.
