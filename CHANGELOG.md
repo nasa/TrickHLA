@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased] - 2026-10-18
+## [v3.4.0] - 2026-12-21
 
 ### Notable Additions
 - Fixed the issue for a federate not going into freeze if the freeze scenario time is in the past (issue #190).
@@ -20,19 +20,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     THLA.manager.interactions = trick.sim_services.alloc_type( THLA.manager.inter_count, 'TrickHLA::Interaction' )
     THLA.manager.interactions[0].FOM_name = 'Communication'
     ...
-    
+
     THLA.manager.obj_count = 3
     THLA.manager.objects = trick.sim_services.alloc_type( THLA.manager.obj_count, 'TrickHLA::Object' )
     THLA.manager.objects[0].FOM_name = 'Test'
     ...
-    
+
   - TO:
     interaction_service = THLA.federate.get_interaction_service()
     interaction_service.inter_count = 1
     interaction_service.interactions = trick.sim_services.alloc_type( interaction_service.inter_count, 'TrickHLA::Interaction' )
     interaction_service.interactions[0].FOM_name = 'Communication'
     ...
-    
+
     obj_service = THLA.federate.get_object_service()
     obj_service.obj_count = 2
     obj_service.objects = trick.sim_services.alloc_type( obj_service.obj_count, 'TrickHLA::Object' )
@@ -474,7 +474,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [d3.0.0] - 2024-11-22
 
 
-[Unreleased]: https://github.com/nasa/TrickHLA/compare/v3.3.0...HEAD
+[Unreleased]: https://github.com/nasa/TrickHLA/compare/v3.4.0...HEAD
+[v3.4.0]: https://github.com/nasa/TrickHLA/compare/v3.3.0...v3.4.0
 [v3.3.0]: https://github.com/nasa/TrickHLA/compare/v3.2.2...v3.3.0
 [v3.2.2]: https://github.com/nasa/TrickHLA/compare/v3.2.1...v3.2.2
 [v3.2.1]: https://github.com/nasa/TrickHLA/compare/v3.2.0...v3.2.1
