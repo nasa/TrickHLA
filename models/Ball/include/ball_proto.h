@@ -29,6 +29,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{../src/ball_state_default_data.c}
 @trick_link_dependency{../src/ball_walls.c}
 
+@revs_title
 @revs_begin
 @rev_entry{ Edwin Z. Crues, NASA ER7, NExSyS, April 2025, --, TrickHLA Tutorial. }
 @revs_end
@@ -68,14 +69,14 @@ int ball_force_default_data( BallForce *force );
 
 /*! @brief Compute forces based on ball position.
  *  @param force Force parameters for force model.
- *  @param position Current ball state.
+ *  @param state Current ball state.
  *  @return Always returns zero. */
-int ball_force_field( BallForce *force, BallState *position );
+int ball_force_field( BallForce *force, BallState const *state );
 
 /*! @brief Simple print out of ball state.
  *  @param state Ball state parameters.
  *  @return Always returns zero. */
-int ball_print( BallState *state );
+int ball_print( BallState const *state );
 
 /*! @brief Initializes the ball state model.
  *  @param state Ball state parameters.
@@ -98,7 +99,7 @@ int ball_state_init( BallState *state );
 /*! @brief Regula Falsi routine for ceiling contact.
  *  @param walls Definition of wall constraints.
  *  @param ball_state Ball state for Regula Falsi testing.
- *  @return Time to go for Regula False logic. */
+ *  @return Time to go for Regula Falsi logic. */
 double ball_ceiling(
    BallWalls const *walls,
    BallState       *ball_state );
@@ -106,7 +107,7 @@ double ball_ceiling(
 /*! @brief Regula Falsi routine for left wall contact.
  *  @param walls Definition of wall constraints.
  *  @param ball_state Ball state for Regula Falsi testing.
- *  @return Time to go for Regula False logic. */
+ *  @return Time to go for Regula Falsi logic. */
 double ball_left_wall(
    BallWalls const *walls,
    BallState       *ball_state );
@@ -114,7 +115,7 @@ double ball_left_wall(
 /*! @brief Regula Falsi routine for floor contact.
  *  @param walls Definition of wall constraints.
  *  @param ball_state Ball state for Regula Falsi testing.
- *  @return Time to go for Regula False logic. */
+ *  @return Time to go for Regula Falsi logic. */
 double ball_floor(
    BallWalls const *walls,
    BallState       *ball_state );
@@ -122,7 +123,7 @@ double ball_floor(
 /*! @brief Regula Falsi routine for right wall contact.
  *  @param walls Definition of wall constraints.
  *  @param ball_state Ball state for Regula Falsi testing.
- *  @return Time to go for Regula False logic. */
+ *  @return Time to go for Regula Falsi logic. */
 double ball_right_wall(
    BallWalls const *walls,
    BallState       *ball_state );
@@ -133,7 +134,7 @@ double ball_right_wall(
  *  @param position      Ball position component.
  *  @param rf_state      Wall collision Regula Falsi state.
  *  @param velocity      Ball velocity component.
- *  @return Time to go for Regula False logic. */
+ *  @return Time to go for Regula Falsi logic. */
 double wall_contact(
    double        integ_time,
    double        wall_position,
@@ -141,8 +142,8 @@ double wall_contact(
    REGULA_FALSI *rf_state,
    double       *velocity );
 
-/*! @brief Regula Falsi routine for general wall contact testing.
- *  @param walls Walls configuration and REgula Falsi data.
+/*! @brief Initializes the ball walls model.
+ *  @param walls Walls configuration and Regula Falsi data.
  *  @return Always returns zero. */
 int ball_walls_default_data( BallWalls *walls );
 

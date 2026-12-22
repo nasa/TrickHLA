@@ -33,32 +33,30 @@ NASA, Johnson Space Center\n
 
 // System include files.
 #include <cstdlib>
-#include <cstring>
-#include <iostream>
 #include <limits>
-#include <math.h>
+#include <ostream> // IWYU pragma: keep
 #include <sstream>
 #include <string>
 
 // Trick include files.
 #include "trick/MemoryManager.hh"
-#include "trick/exec_proto.hh"
 #include "trick/message_proto.h"
+#include "trick/message_type.h"
 
 // TrickHLA model include files.
 #include "TrickHLA/Attribute.hh"
-#include "TrickHLA/CompileConfig.hh"
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/Object.hh"
 #include "TrickHLA/Packing.hh"
 #include "TrickHLA/Types.hh"
 
 // SpaceFOM include files.
-#include "SpaceFOM/ExecutionControl.hh"
-#if defined( USE_SPACEFOM_ENCODERS )
-#  include "SpaceFOM/SpaceTimeCoordinateEncoder.hh"
+#include "SpaceFOM/QuaternionData.hh"
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
+#   include "SpaceFOM/SpaceTimeCoordinateEncoder.hh"
 #else
-#  include "SpaceFOM/SpaceTimeCoordinateConfig.hh"
+#   include "SpaceFOM/SpaceTimeCoordinateConfig.hh"
 #endif
 
 // Artemis FOM includes.
@@ -74,10 +72,10 @@ using namespace SpaceFOM;
 SpaceTimeCoordinatePacking::SpaceTimeCoordinatePacking()
    : debug( false ),
      test( true ),
-     working_data( NULL ),
-     stc_attr( NULL ),
+     working_data( nullptr ),
+     stc_attr( nullptr ),
      packing_data()
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
      ,
      stc_encoder( packing_data )
 #endif
@@ -98,26 +96,26 @@ SpaceTimeCoordinatePacking::~SpaceTimeCoordinatePacking()
  * @job_class{default_data}
  */
 void SpaceTimeCoordinatePacking::base_config(
-   bool                               publishes,
-   char const                        *sim_obj_name,
-   char const                        *packing_name,
-   SpaceFOM::SpaceTimeCoordinateData *working,
-   TrickHLA::Object                  *mngr_object  )
+   bool                     publishes,
+   char const              *sim_obj_name,
+   char const              *packing_name,
+   SpaceTimeCoordinateData *working,
+   Object                  *mngr_object )
 {
-   string stc_name_str = string( sim_obj_name ) + "." + string( packing_name );
-   string trick_name_str;
+   string const stc_name_str = string( sim_obj_name ) + "." + string( packing_name );
+   string       trick_name_str;
 
    // Associate the instantiated Manager object with this packing object.
-   if ( mngr_object == NULL ) {
-      if ( this->object == NULL ) {
+   if ( mngr_object == nullptr ) {
+      if ( this->object == nullptr ) {
          ostringstream errmsg;
          errmsg << "SpaceFOM::SpaceTimeCoordinatePacking::base_config():" << __LINE__
-                << " WARNING: Unexpected NULL THLAManager object!\n";
+                << " WARNING: Unexpected nullptr THLAManager object!\n";
          DebugHandler::terminate( errmsg.str() );
       }
       // If the mngr_object is not set but the object is, use that.
    } else {
-      if ( this->object == NULL ) {
+      if ( this->object == nullptr ) {
          // If the object is not already set, use the passed in mngr_object.
          this->object = mngr_object;
       } else {
@@ -128,8 +126,8 @@ void SpaceTimeCoordinatePacking::base_config(
       }
    }
 
-   // Set the working data pointer if not NULL.
-   if ( working != NULL ) {
+   // Set the working data pointer if not nullptr.
+   if ( working != nullptr ) {
       working_data = working;
    }
 
@@ -143,15 +141,15 @@ void SpaceTimeCoordinatePacking::base_config(
    object->packing             = this;
    // Allocate the attributes for the SpaceTimeCoordinatePacking HLA object.
    object->attr_count = 1;
-   object->attributes = static_cast< TrickHLA::Attribute * >( trick_MM->declare_var( "TrickHLA::Attribute", object->attr_count ) );
+   object->attributes = static_cast< Attribute * >( trick_MM->declare_var( "TrickHLA::Attribute", object->attr_count ) );
 
    //
    // Specify the attributes.
    //
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
    object->attributes[0].FOM_name      = "state";
    trick_name_str                      = stc_name_str + string( ".stc_encoder.buffer" );
-   object->attributes[0].trick_name    = trick_name_str.c_str();
+   object->attributes[0].trick_name    = trick_name_str;
    object->attributes[0].config        = TrickHLA::CONFIG_INITIALIZE_AND_CYCLIC;
    object->attributes[0].publish       = publishes;
    object->attributes[0].subscribe     = !publishes;
@@ -166,7 +164,7 @@ void SpaceTimeCoordinatePacking::base_config(
                                          publishes,
                                          !publishes,
                                          publishes );
-#endif // USE_SPACEFOM_ENCODERS
+#endif // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
 
    return;
 }
@@ -177,10 +175,10 @@ void SpaceTimeCoordinatePacking::base_config(
 void SpaceTimeCoordinatePacking::initialize()
 {
    // Check to make sure the working data has been set.
-   if ( working_data == NULL ){
+   if ( working_data == nullptr ) {
       ostringstream errmsg;
       errmsg << "SpaceFOM::SpaceTimeCoordinatePacking::initialize():" << __LINE__
-             << " ERROR: NULL latitude reference!\n";
+             << " ERROR: nullptr latitude reference!\n";
       DebugHandler::terminate( errmsg.str() );
    }
 
@@ -188,7 +186,7 @@ void SpaceTimeCoordinatePacking::initialize()
    pack_from_working_data();
 
    // Mark this as initialized.
-   TrickHLA::Packing::initialize();
+   Packing::initialize();
 
    // Return to calling routine.
    return;
@@ -207,10 +205,10 @@ void SpaceTimeCoordinatePacking::initialize()
  * @job_class{initialization}
  */
 void SpaceTimeCoordinatePacking::initialize_callback(
-   TrickHLA::Object *obj )
+   Object *obj )
 {
    // We must call the original function so that the callback is initialized.
-   TrickHLA::Packing::initialize_callback( obj );
+   Packing::initialize_callback( obj );
 
    // Get references to all the TrickHLA::Attribute for this object type.
    // We do this here so that we only do the attribute lookup once instead of
@@ -276,7 +274,7 @@ void SpaceTimeCoordinatePacking::pack()
    }
 
    // Check for latency/lag compensation.
-   if ( this->object->lag_comp == NULL ) {
+   if ( this->object->lag_comp == nullptr ) {
       pack_from_working_data();
    }
 
@@ -288,7 +286,7 @@ void SpaceTimeCoordinatePacking::pack()
       message_publish( MSG_NORMAL, msg.str().c_str() );
    }
 
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
    // Encode the data into the buffer.
    stc_encoder.encode();
 #endif
@@ -310,7 +308,7 @@ void SpaceTimeCoordinatePacking::unpack()
       }
    }
 
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
    // Use the HLA encoder helpers to decode the STC fixed record.
    stc_encoder.decode();
 #endif
@@ -406,35 +404,35 @@ void SpaceTimeCoordinatePacking::unpack_into_working_data()
  */
 void SpaceTimeCoordinatePacking::unpack_test()
 {
-   double tol = 4.0 * std::numeric_limits< double >::min();
+   double const tol = 4.0 * std::numeric_limits< double >::min();
 
    // Position
-   if (     (abs( test_stc.pos[0] - packing_data.pos[0] ) > tol )
-         || (abs( test_stc.pos[1] - packing_data.pos[1] ) > tol )
-         || (abs( test_stc.pos[2] - packing_data.pos[2] ) > tol ) ) {
+   if ( ( abs( test_stc.pos[0] - packing_data.pos[0] ) > tol )
+        || ( abs( test_stc.pos[1] - packing_data.pos[1] ) > tol )
+        || ( abs( test_stc.pos[2] - packing_data.pos[2] ) > tol ) ) {
       ostringstream msg;
       msg << "SpaceTimeCoordinatePacking::unpack_test(): " << __LINE__
-          << " : Failed position test!" << std::endl;
+          << " : Failed position test!\n";
       message_publish( MSG_ERROR, msg.str().c_str() );
    } else {
       ostringstream msg;
       msg << "SpaceTimeCoordinatePacking::unpack_test(): " << __LINE__
-          << " : Passed position test!" << std::endl;
+          << " : Passed position test!\n";
       message_publish( MSG_INFO, msg.str().c_str() );
    }
 
    // Velocity
-   if (     (abs( test_stc.vel[0] - packing_data.vel[0] ) > tol )
-         || (abs( test_stc.vel[1] - packing_data.vel[1] ) > tol )
-         || (abs( test_stc.vel[2] - packing_data.vel[2] ) > tol ) ) {
+   if ( ( abs( test_stc.vel[0] - packing_data.vel[0] ) > tol )
+        || ( abs( test_stc.vel[1] - packing_data.vel[1] ) > tol )
+        || ( abs( test_stc.vel[2] - packing_data.vel[2] ) > tol ) ) {
       ostringstream msg;
       msg << "SpaceTimeCoordinatePacking::unpack_test(): " << __LINE__
-          << " : Failed velocity test!" << std::endl;
+          << " : Failed velocity test!\n";
       message_publish( MSG_ERROR, msg.str().c_str() );
    } else {
       ostringstream msg;
       msg << "SpaceTimeCoordinatePacking::unpack_test(): " << __LINE__
-          << " : Passed velocity test!" << std::endl;
+          << " : Passed velocity test!\n";
       message_publish( MSG_INFO, msg.str().c_str() );
    }
 
@@ -442,42 +440,42 @@ void SpaceTimeCoordinatePacking::unpack_test()
    if ( abs( test_stc.att.scalar - packing_data.att.scalar ) > tol ) {
       ostringstream msg;
       msg << "SpaceTimeCoordinatePacking::unpack_test(): " << __LINE__
-          << " : Failed quaternion scalar test!" << std::endl;
+          << " : Failed quaternion scalar test!\n";
       message_publish( MSG_ERROR, msg.str().c_str() );
    } else {
       ostringstream msg;
       msg << "SpaceTimeCoordinatePacking::unpack_test(): " << __LINE__
-          << " : Passed quaternion scalar test!" << std::endl;
+          << " : Passed quaternion scalar test!\n";
       message_publish( MSG_INFO, msg.str().c_str() );
    }
 
    // Quaternion vector
-   if (     (abs( test_stc.att.vector[0] - packing_data.att.vector[0] ) > tol )
-         || (abs( test_stc.att.vector[1] - packing_data.att.vector[1] ) > tol )
-         || (abs( test_stc.att.vector[2] - packing_data.att.vector[2] ) > tol ) ) {
+   if ( ( abs( test_stc.att.vector[0] - packing_data.att.vector[0] ) > tol )
+        || ( abs( test_stc.att.vector[1] - packing_data.att.vector[1] ) > tol )
+        || ( abs( test_stc.att.vector[2] - packing_data.att.vector[2] ) > tol ) ) {
       ostringstream msg;
       msg << "SpaceTimeCoordinatePacking::unpack_test(): " << __LINE__
-          << " : Failed quaternion vector test!" << std::endl;
+          << " : Failed quaternion vector test!\n";
       message_publish( MSG_ERROR, msg.str().c_str() );
    } else {
       ostringstream msg;
       msg << "SpaceTimeCoordinatePacking::unpack_test(): " << __LINE__
-          << " : Passed quaternion vector test!" << std::endl;
+          << " : Passed quaternion vector test!\n";
       message_publish( MSG_INFO, msg.str().c_str() );
    }
 
    // Angular velocity
-   if (     (abs( test_stc.ang_vel[0] - packing_data.ang_vel[0] ) > tol )
-         || (abs( test_stc.ang_vel[1] - packing_data.ang_vel[1] ) > tol )
-         || (abs( test_stc.ang_vel[2] - packing_data.ang_vel[2] ) > tol ) ) {
+   if ( ( abs( test_stc.ang_vel[0] - packing_data.ang_vel[0] ) > tol )
+        || ( abs( test_stc.ang_vel[1] - packing_data.ang_vel[1] ) > tol )
+        || ( abs( test_stc.ang_vel[2] - packing_data.ang_vel[2] ) > tol ) ) {
       ostringstream msg;
       msg << "SpaceTimeCoordinatePacking::unpack_test(): " << __LINE__
-          << " : Failed angular velocity test!" << std::endl;
+          << " : Failed angular velocity test!\n";
       message_publish( MSG_ERROR, msg.str().c_str() );
    } else {
       ostringstream msg;
       msg << "SpaceTimeCoordinatePacking::unpack_test(): " << __LINE__
-          << " : Passed angular velocity test!" << std::endl;
+          << " : Passed angular velocity test!\n";
       message_publish( MSG_INFO, msg.str().c_str() );
    }
 
@@ -486,13 +484,12 @@ void SpaceTimeCoordinatePacking::unpack_test()
       ostringstream msg;
       msg << "SpaceTimeCoordinatePacking::unpack_test(): " << __LINE__
           << " : Failed time test! (test_stc.time:" << test_stc.time
-          << " != packing_data.time:" << packing_data.time << ")"
-          << std::endl;
+          << " != packing_data.time:" << packing_data.time << ")\n";
       message_publish( MSG_ERROR, msg.str().c_str() );
    } else {
       ostringstream msg;
       msg << "SpaceTimeCoordinatePacking::unpack_test(): " << __LINE__
-          << " : Passed time test!" << std::endl;
+          << " : Passed time test!\n";
       message_publish( MSG_INFO, msg.str().c_str() );
    }
 

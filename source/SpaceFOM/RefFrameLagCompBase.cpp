@@ -30,8 +30,8 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
 #include <ostream>
+#include <string>
 
 // Trick includes.
 #include "trick/reference_frame.h"
@@ -39,12 +39,14 @@ NASA, Johnson Space Center\n
 
 // TrickHLA includes.
 #include "TrickHLA/LagCompensation.hh"
-#include "TrickHLA/Object.hh"
+#include "TrickHLA/Object.hh" // IWYU pragma: keep
 
 // SpaceFOM includes.
+#include "SpaceFOM/QuaternionData.hh"
 #include "SpaceFOM/RefFrameBase.hh"
 #include "SpaceFOM/RefFrameData.hh"
 #include "SpaceFOM/RefFrameLagCompBase.hh"
+#include "SpaceFOM/SpaceTimeCoordinateData.hh"
 
 using namespace std;
 using namespace TrickHLA;
@@ -53,11 +55,12 @@ using namespace SpaceFOM;
 /*!
  * @job_class{initialization}
  */
-RefFrameLagCompBase::RefFrameLagCompBase( RefFrameBase &ref_frame_ref ) // RETURN: -- None.
+RefFrameLagCompBase::RefFrameLagCompBase( // RETURN: -- None.
+   RefFrameBase &ref_frame_ref )
    : TrickHLA::LagCompensation( "RefFrameLagCompBase" ),
      debug( false ),
      ref_frame( ref_frame_ref ),
-     state_attr( NULL ),
+     state_attr( nullptr ),
      compensate_dt( 0.0 )
 {
    return;
@@ -169,7 +172,8 @@ void RefFrameLagCompBase::load_lag_comp_data()
 /*!
  * @job_class{scheduled}
  */
-void RefFrameLagCompBase::print_lag_comp_data( std::ostream &stream ) const
+void RefFrameLagCompBase::print_lag_comp_data(
+   std::ostream &stream ) const
 {
    double euler_angles[3];
    double quat[4];
@@ -184,34 +188,34 @@ void RefFrameLagCompBase::print_lag_comp_data( std::ostream &stream ) const
    // Compute the attitude Euler angles.
    euler_quat( euler_angles, quat, 1, Pitch_Yaw_Roll );
 
-   stream << "\tScenario time: " << get_scenario_time() << endl;
-   stream << "\tLag comp time: " << this->lag_comp_data.time << endl;
+   stream << "\tScenario time: " << get_scenario_time() << "\n";
+   stream << "\tLag comp time: " << this->lag_comp_data.time << "\n";
    stream << "\tposition: "
           << "\t\t" << this->lag_comp_data.pos[0] << ", "
           << "\t\t" << this->lag_comp_data.pos[1] << ", "
-          << "\t\t" << this->lag_comp_data.pos[2] << endl;
+          << "\t\t" << this->lag_comp_data.pos[2] << "\n";
    stream << "\tvelocity: "
           << "\t\t" << this->lag_comp_data.vel[0] << ", "
           << "\t\t" << this->lag_comp_data.vel[1] << ", "
-          << "\t\t" << this->lag_comp_data.vel[2] << endl;
+          << "\t\t" << this->lag_comp_data.vel[2] << "\n";
    stream << "\tattitude (s;v): "
           << "\t\t" << this->lag_comp_data.att.scalar << "; "
           << "\t\t" << this->lag_comp_data.att.vector[0] << ", "
           << "\t\t" << this->lag_comp_data.att.vector[1] << ", "
-          << "\t\t" << this->lag_comp_data.att.vector[2] << endl;
+          << "\t\t" << this->lag_comp_data.att.vector[2] << "\n";
    stream << "\tattitude (PYR): "
           << "\t\t" << euler_angles[0] << ", "
           << "\t\t" << euler_angles[1] << ", "
-          << "\t\t" << euler_angles[2] << endl;
+          << "\t\t" << euler_angles[2] << "\n";
    stream << "\tangular velocity: "
           << "\t\t" << this->lag_comp_data.ang_vel[0] << ", "
           << "\t\t" << this->lag_comp_data.ang_vel[1] << ", "
-          << "\t\t" << this->lag_comp_data.ang_vel[2] << endl;
+          << "\t\t" << this->lag_comp_data.ang_vel[2] << "\n";
    stream << "\tattitude rate (s;v): "
           << "\t\t" << this->Q_dot.scalar << "; "
           << "\t\t" << this->Q_dot.vector[0] << ", "
           << "\t\t" << this->Q_dot.vector[1] << ", "
-          << "\t\t" << this->Q_dot.vector[2] << endl;
+          << "\t\t" << this->Q_dot.vector[2] << "\n";
 
    // Return to the calling routine.
    return;

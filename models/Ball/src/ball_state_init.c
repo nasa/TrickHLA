@@ -1,6 +1,6 @@
 /*!
 @ingroup Ball
-@file models/Ball/src/ball_force_field.c
+@file models/Ball/src/ball_state_init.c
 @brief A simple routine to initialize the state of a ball.
 
 \par<b>ASSUMPTIONS AND LIMITATIONS:</b>
@@ -24,7 +24,7 @@ NASA, Johnson Space Center\n
 @python_module{TrickHLAModel}
 
 @tldh
-@trick_link_dependency{ball_force_field.c}
+@trick_link_dependency{ball_state_init.c}
 
 @revs_begin
 @rev_entry{ Edwin Z. Crues, NASA ER7, NExSyS, April 2025, --, TrickHLA Tutorial. }
@@ -33,13 +33,12 @@ NASA, Johnson Space Center\n
 */
 
 /* System include files. */
-#include <math.h>
-
-/* Trick include files. */
+#include <math.h> // IWYU pragma: keep
+// IWYU pragma: no_include <cmath>
 
 /* Model include files. */
-#include "../include/ball_proto.h"
-#include "../include/ball_state.h"
+#include "Ball/include/ball_proto.h"
+#include "Ball/include/ball_state.h"
 
 /*!
  * @job_class{initialization}
@@ -49,8 +48,8 @@ int ball_state_init(
 {
 
    /* GET SHORHAND NOTATION FOR DATA STRUCTURES */
-   BallState_In  *BI = &( state->input );
-   BallState_Out *BO = &( state->output );
+   BallState_In const *BI = &( state->input );
+   BallState_Out      *BO = &( state->output );
 
    /* TRANSFER INPUT POSITION STATES TO OUTPUT POSITION STATES */
    BO->position[0] = BI->position[0]; /* X position */

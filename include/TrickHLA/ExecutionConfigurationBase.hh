@@ -30,7 +30,6 @@ execution.
 @tldh
 @trick_link_dependency{../../source/TrickHLA/ExecutionConfigurationBase.cpp}
 @trick_link_dependency{../../source/TrickHLA/ExecutionControlBase.cpp}
-@trick_link_dependency{../../source/TrickHLA/Manager.cpp}
 @trick_link_dependency{../../source/TrickHLA/Object.cpp}
 @trick_link_dependency{../../source/TrickHLA/Packing.cpp}
 
@@ -44,20 +43,12 @@ execution.
 #ifndef TRICKHLA_EXECUTION_CONFIGURATION_BASE_HH
 #define TRICKHLA_EXECUTION_CONFIGURATION_BASE_HH
 
-// System includes.
-#include <string>
-
 // TrickHLA includes.
 #include "TrickHLA/Object.hh"
 #include "TrickHLA/Packing.hh"
 
 namespace TrickHLA
 {
-
-// Forward declaration of the TrickHLA::Manager class.
-// This is to resolve a circular reference.
-class Manager;
-class ExecutionControlBase;
 
 class ExecutionConfigurationBase : public Object, public Packing
 {
@@ -82,13 +73,13 @@ class ExecutionConfigurationBase : public Object, public Packing
     *  @param s_define_name Full path name in the S_define for this ExecutionConfiguration instance. */
    explicit ExecutionConfigurationBase( std::string const &s_define_name );
    /*! @brief Pure virtual destructor for the TrickHLA ExecutionConfigurationBase class. */
-   virtual ~ExecutionConfigurationBase() = 0;
+   virtual ~ExecutionConfigurationBase() override = 0;
 
    // Default data.
    /*! @brief Sets up the attributes for this Execution Configuration object
     *  using default values. These can be overridden in the input file.
     *  @param exec_control Reference to the associated TrickHLA::ExecutionControlBase object. */
-   virtual void setup( TrickHLA::ExecutionControlBase &exec_control );
+   virtual void setup( ExecutionControlBase &exec_control );
 
    /*! @brief Configure this Execution Configuration object. */
    virtual void configure() = 0;
@@ -111,8 +102,8 @@ class ExecutionConfigurationBase : public Object, public Packing
    }
 
    // From the TrickHLA::Packing class.
-   virtual void pack()   = 0;
-   virtual void unpack() = 0;
+   virtual void pack() override   = 0;
+   virtual void unpack() override = 0;
 
    /*! @brief Resets the object and attribute preferred-order flags to Receive-Order. */
    virtual void reset_preferred_order();
@@ -127,10 +118,6 @@ class ExecutionConfigurationBase : public Object, public Packing
    virtual void set_master( bool const is_master );
 
    // Execution configuration specific functions.
-   /*! @brief Setup the Trick Ref Attributes for the ExecutionConfiguration object.
-    *  @param packing_obj Associated packing object. */
-   virtual void setup_ref_attributes( Packing *packing_obj ) = 0;
-
    /*! @brief Print the current Execution Configuration object to the console. */
    virtual void print_execution_configuration() const = 0;
 
@@ -155,18 +142,33 @@ class ExecutionConfigurationBase : public Object, public Packing
       this->pending_update = false;
    }
 
-   /*! @brief Get the reference to the associated TrickHLA::ExecutionControlBase object.
+   /*! @brief Set the reference to the associated TrickHLA::ExecutionControlBase object.
     *  @param exec_control Pointer to the associated TrickHLA::ExecutionControlBase object. */
-   virtual void set_execution_control( ExecutionControlBase *exec_control )
-   {
-      execution_control = exec_control;
-   }
+   virtual void set_execution_control( ExecutionControlBase *exec_control );
 
    /*! @brief Get the reference to the associated TrickHLA::ExecutionControlBase object.
     *  @return Pointer to the associated TrickHLA::ExecutionControlBase object. */
-   virtual ExecutionControlBase *get_execution_control()
+   virtual ExecutionControlBase *get_execution_control();
+
+   //
+   // CheckpointConversionBase Interface.
+   //
+   /*! @brief Convert data to a form Trick can checkpoint. */
+   virtual void convert_data_before_checkpoint() override
    {
-      return execution_control;
+      Object::convert_data_before_checkpoint();
+   }
+
+   /*! @brief Restore data structures after loading a Trick checkpoint. */
+   virtual void restore_data_after_checkpoint() override
+   {
+      Object::restore_data_after_checkpoint();
+   }
+
+   /*! @brief Clear/release the memory used for the conversion data for the checkpoint. */
+   virtual void free_converted_data_for_checkpoint() override
+   {
+      Object::free_converted_data_for_checkpoint();
    }
 
   protected:

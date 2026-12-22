@@ -31,18 +31,19 @@ NASA, Johnson Space Center\n
 
 // System include files.
 #include <cstring>
-#include <ostream>
 #include <sstream>
 #include <string>
+// IWYU pragma: no_include <_string.h>
 
 // Trick include files.
 #include "trick/attributes.h"
-#include "trick/memorymanager_c_intf.h"
 #include "trick/parameter_types.h"
 
 // TrickHLA include files.
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
+#include "TrickHLA/MemoryServices.hh"
+#include "TrickHLA/MemoryServices_impl.hh" // NOLINT(misc-include-cleaner)
 #include "TrickHLA/encoding/CharOpaqueDataEncoder.hh"
 #include "TrickHLA/encoding/VariableArrayEncoderBase.hh"
 
@@ -55,6 +56,7 @@ NASA, Johnson Space Center\n
 #endif
 
 // HLA include files.
+#include "RTI/encoding/DataElement.h" // NOLINT(misc-include-cleaner)
 #include "RTI/encoding/EncodingConfig.h"
 #include "RTI/encoding/HLAopaqueData.h"
 
@@ -75,22 +77,20 @@ CharOpaqueDataEncoder::CharOpaqueDataEncoder(
    if ( ( this->type != TRICK_CHARACTER )
         && ( this->type != TRICK_UNSIGNED_CHARACTER ) ) {
       ostringstream errmsg;
-      errmsg << "CharOpaqueDataEncoder::CharOpaqueDataEncoder():" << __LINE__
-             << " ERROR: Trick type for the '" << data_name
+      errmsg << "Trick type for the '" << data_name
              << "' simulation variable (type:" << attr->type_name
              << ") is not the expected type '"
              << trickTypeCharString( TRICK_CHARACTER, "UNSUPPORTED_TYPE" )
              << "'.\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 
    if ( !is_dynamic_array() ) {
       ostringstream errmsg;
-      errmsg << "CharOpaqueDataEncoder::CharOpaqueDataEncoder():" << __LINE__
-             << " ERROR: Trick ref-attributes for '" << data_name
+      errmsg << "Trick ref-attributes for '" << data_name
              << "' the variable must be a dynamic variable array!\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
    this->data_encoder = new HLAopaqueData();
@@ -106,7 +106,7 @@ void CharOpaqueDataEncoder::update_before_encode()
    HLAopaqueData *opaque_encoder = dynamic_cast< HLAopaqueData * >( data_encoder );
    Octet         *byte_data      = *static_cast< Octet ** >( address );
 
-   opaque_encoder->set( const_cast< Octet const * >( byte_data ), get_size( byte_data ) );
+   opaque_encoder->set( const_cast< Octet const * >( byte_data ), MemoryServices::get_size( byte_data ) );
 }
 
 void CharOpaqueDataEncoder::update_after_decode()
@@ -116,7 +116,7 @@ void CharOpaqueDataEncoder::update_after_decode()
    resize_trick_var( opaque_encoder->dataLength() );
 
    Octet *byte_data = *static_cast< Octet ** >( address );
-   if ( byte_data != NULL ) {
-      memcpy( byte_data, opaque_encoder->get(), opaque_encoder->dataLength() ); // flawfinder: ignore
+   if ( byte_data != nullptr ) {
+      std::memcpy( byte_data, opaque_encoder->get(), opaque_encoder->dataLength() ); // flawfinder: ignore
    }
 }

@@ -24,16 +24,22 @@ NASA, Johnson Space Center\n
 
 */
 
+// TrickHLA includes.
+#include "TrickHLA/utils/SleepTimeout.hh"
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
+
 // System includes.
 #include <cstdint>
-#include <time.h>
+#if defined( TRICKHLA_USE_THREAD_YIELD )
+#   include <chrono>
+#   include <thread>
+#else
+#   include <time.h> // IWYU pragma: keep
+// IWYU pragma: no_include <_time.h>
+#endif               // TRICKHLA_USE_THREAD_YIELD
 
 // Trick includes.
 #include "trick/clock_proto.h"
-#include "trick/exec_proto.h"
-
-// TrickHLA includes.
-#include "TrickHLA/utils/SleepTimeout.hh"
 
 using namespace TrickHLA;
 
@@ -74,14 +80,11 @@ void SleepTimeout::set(
    long const   sleep_micros )
 {
    // Do a bounds check on the timeout in seconds and convert it to microseconds.
-   if ( timeout_seconds <= 0.0 ) {
-      this->timeout_time = 0;
-   } else if ( timeout_seconds >= ( INT64_MAX / 1000000 ) ) {
-      this->timeout_time = INT64_MAX;
-   } else {
-      this->timeout_time = timeout_seconds * 1000000; // in microseconds
-   }
+   this->timeout_time = ( timeout_seconds > 0.0 ) ? ( timeout_seconds * 1000000 ) : 0;
 
+#if defined( TRICKHLA_USE_THREAD_YIELD )
+   this->sleep_time = std::chrono::microseconds( ( sleep_micros > 0 ) ? sleep_micros : 0 );
+#else
    // Calculate the requested sleep-time.
    if ( sleep_micros >= 1000000 ) {
       sleep_time.tv_sec  = ( sleep_micros / 1000000 );
@@ -93,6 +96,7 @@ void SleepTimeout::set(
       sleep_time.tv_sec  = 0;
       sleep_time.tv_nsec = 0;
    }
+#endif // TRICKHLA_USE_THREAD_YIELD
 
    // Make sure we do a reset now that the timeout and sleep values are set.
    reset();
@@ -100,17 +104,22 @@ void SleepTimeout::set(
 
 int SleepTimeout::sleep() const
 {
-   return nanosleep( &sleep_time, NULL ); // NOLINT
+#if defined( TRICKHLA_USE_THREAD_YIELD )
+   auto const end_time = std::chrono::high_resolution_clock::now() + sleep_time;
+   do {
+      std::this_thread::yield();
+   } while ( std::chrono::high_resolution_clock::now() < end_time );
+   return 0;
+#else
+   return nanosleep( &sleep_time, nullptr ); // NOLINT
+#endif // TRICKHLA_USE_THREAD_YIELD
 }
 
 // Current time as an integer in microseconds.
 int64_t SleepTimeout::time()
 {
-   // Make sure the time is always an integer in microseconds.
-   int const time_tic_value = exec_get_time_tic_value();
-   return ( time_tic_value == 1000000 )
-             ? clock_wall_time()
-             : ( ( clock_wall_time() * 1000000 ) / time_tic_value );
+   // This Trick clock API is always an integer in microseconds.
+   return clock_wall_time();
 }
 
 bool SleepTimeout::timeout() const
@@ -127,10 +136,8 @@ bool SleepTimeout::timeout(
 /*! @brief Reset the internal timeout time. */
 void SleepTimeout::reset()
 {
-   int64_t const t = time();
-   if ( t < ( INT64_MAX - this->timeout_time ) ) {
-      this->timeout_clock_time = t + this->timeout_time;
-   } else {
-      this->timeout_clock_time = INT64_MAX;
-   }
+   int64_t const t          = time();
+   this->timeout_clock_time = ( t < ( INT64_MAX - this->timeout_time ) )
+                                 ? ( t + this->timeout_time )
+                                 : INT64_MAX;
 }

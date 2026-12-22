@@ -47,8 +47,15 @@ NASA, Johnson Space Center\n
 
 // TrickHLA includes.
 #include "TrickHLA/time/Int64Time.hh"
-#include "TrickHLA/time/SimTimeline.hh"
 #include "TrickHLA/time/Timeline.hh"
+
+// Forward Declared Classes: Since these classes are only used as references
+// through pointers, these classes are included as forward declarations. This
+// helps to limit issues with recursive includes.
+namespace TrickHLA
+{
+class SimTimeline;
+} // namespace TrickHLA
 
 namespace TrickHLA
 {
@@ -78,19 +85,19 @@ class ScenarioTimeline : public Timeline
                               double const st0 = 0.0 );
 
    /*! @brief Destructor for the TrickHLA ScenarioTimeline class. */
-   virtual ~ScenarioTimeline();
+   virtual ~ScenarioTimeline() override;
 
    //-----------------------------------------------------------------
    // This is virtual function must be defined by a full class.
    //-----------------------------------------------------------------
    /*! @brief Get the current scenario time.
     *  @return Current scenario time in seconds. */
-   virtual double get_time() const;
+   virtual double get_time() const override;
 
    /*! Get the minimum time resolution which is the smallest nonzero
     *  time for the given timeline.
     *  @return Returns the minimum time resolution in seconds. */
-   virtual double get_min_resolution() const;
+   virtual double get_min_resolution() const override;
 
    //
    // Additional function specific to this implementation.
@@ -164,6 +171,9 @@ class ScenarioTimeline : public Timeline
 
   private:
    // Do not allow the copy constructor or assignment operator.
+   /*! @brief Do not allow the default constructor */
+   ScenarioTimeline();
+
    /*! @brief Copy constructor for ScenarioTimeline class.
     *  @details This constructor is private to prevent inadvertent copies. */
    ScenarioTimeline( ScenarioTimeline const &rhs );

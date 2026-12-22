@@ -29,17 +29,26 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_COMPILE_CONFIG_HH
 #define TRICKHLA_COMPILE_CONFIG_HH
 
-// TEMP
-#define DONT_USE_SPACEFOM_ENCODERS
+// This is intended to always print a summary to the console regardless of the
+// input file configured verbose level. This is useful for debugging HLA time
+// overhead and leaving verbose comments off to not affect timing statistics.
+// See sims/SpaceFOM/SIM_hla_time_overhead.
+// Default: NO_TRICKHLA_PRINT_HLA_TIME_STATS
+#define NO_TRICKHLA_PRINT_HLA_TIME_STATS
+
+// Use the tread API to explicitly yield the processor in tight wait loops
+// waiting on an asynchronous callback. Otherwise use nanosleep.
+// Default: NO_TRICKHLA_USE_THREAD_YIELD
+#define NO_TRICKHLA_USE_THREAD_YIELD
+
+// Either use encoding into opaque buffer (old way) or the EncoderFactory (preferred).
+// Default: DONT_USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
+#define DONT_USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
 
 // Print an error and terminate if the Conditional, Packing or LagCompenstion
 // user code is not initialized before use.
 // Default: TRICKHLA_ERROR_IF_NOT_INITIALIZED
 #define NO_TRICKHLA_ERROR_IF_NOT_INITIALIZED
-
-// Collect statistics on the wait times for the Time Advance Grant (TAG).
-// Default: NO_TRICKHLA_COLLECT_TAG_STATS
-#define NO_TRICKHLA_COLLECT_TAG_STATS
 
 // For blocking cyclic reads, do a check on the send and received data counts.
 // Default: NO_TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
@@ -50,29 +59,29 @@ NASA, Johnson Space Center\n
 #define NO_TRICKHLA_CYCLIC_READ_TIME_STATS
 
 // Insert a compile time error if an unsupported version of Trick is used.
-// Minimum supported Trick version: 25.1.0
+// Minimum supported Trick version: 25.2.0
 #define MIN_TRICK_VER 25  // Set to the minimum supported Trick Major version.
-#define MIN_TRICK_MINOR 1 // Set to the minimum supported Trick Minor version.
+#define MIN_TRICK_MINOR 2 // Set to the minimum supported Trick Minor version.
 #define MIN_TRICK_PATCH 0 // Set to the minimum supported Trick Patch version.
 // Make sure the TRICK_VER compiler define is set.
 #if ( !defined( TRICK_VER ) )
-#   error The Trick version variable TRICK_VER is not set!
-#   error The minimum acceptable version of Trick is 25.1.0!
+#   error "The Trick version variable TRICK_VER is not set!"
+#   error "The minimum acceptable version of Trick is 25.2.0!"
 #endif
 // Check for the minimum major version of Trick.
 #if ( TRICK_VER < MIN_TRICK_VER )
-#   error The minimum acceptable version of Trick is 25.1.0!
+#   error "The minimum acceptable version of Trick is 25.2.0!"
 #else // Check the minor version if set.
 #   if ( ( TRICK_VER == MIN_TRICK_VER ) && defined( TRICK_MINOR ) )
 #      if ( TRICK_MINOR < MIN_TRICK_MINOR )
-#         error The minimum acceptable version of Trick is 25.1.0!
+#         error "The minimum acceptable version of Trick is 25.2.0!"
 #      else // Check the patch version if set.
 #         if ( TRICK_MINOR == MIN_TRICK_MINOR )
 #            if ( defined( TRICK_PATCH ) && ( TRICK_PATCH < MIN_TRICK_PATCH ) )
-#               error The minimum acceptable version of Trick is 25.1.0!
+#               error "The minimum acceptable version of Trick is 25.2.0!"
 #            endif
 #            if ( defined( TRICK_TINY ) && ( TRICK_TINY < MIN_TRICK_PATCH ) )
-#               error The minimum acceptable version of Trick is 25.1.0!
+#               error "The minimum acceptable version of Trick is 25.2.0!"
 #            endif
 #         endif
 #      endif

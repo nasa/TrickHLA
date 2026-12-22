@@ -32,7 +32,6 @@ NASA, Johnson Space Center\n
 @revs_end
 
 @{
-
 */
 
 #include <string>
@@ -106,7 +105,7 @@ class Distributed2WayBusNotification
 class Distributed2WayBusBase
 {
   public:
-   /// @brief Enumeration of interface roles. */
+   /// @brief Enumeration of interface roles.
    typedef enum {
       NONE   = 0, ///< No role.
       SUPPLY = 1, ///< Supply role.

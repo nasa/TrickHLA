@@ -22,6 +22,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{../src/ball_walls.c}
 @trick_link_dependency{../src/ball_walls_default_data.c}
 
+@revs_title
 @revs_begin
 @rev_entry{ Edwin Z. Crues, NASA ER7, NExSyS, April 2025, --, TrickHLA Tutorial. }
 @revs_end
@@ -32,7 +33,7 @@ NASA, Johnson Space Center\n
 #define MODELS_TRICKHLA_BALL_WALLS_H_
 
 /* System include files. */
-#include <stdbool.h>
+#include <stdbool.h> // IWYU pragma: keep
 
 /** @struct BallWalls
     @brief Ball walls parameters

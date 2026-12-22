@@ -29,11 +29,13 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
 #include <ostream>
+#include <string>
 
 // SpaceFOM includes.
 #include "SpaceFOM/PhysicalEntityData.hh"
+#include "SpaceFOM/QuaternionData.hh"
+#include "SpaceFOM/SpaceTimeCoordinateData.hh"
 
 using namespace std;
 using namespace SpaceFOM;
@@ -48,7 +50,7 @@ PhysicalEntityData::PhysicalEntityData()
      parent_frame(),
      state()
 {
-   for ( unsigned int iinc = 0; iinc < 3; iinc++ ) {
+   for ( unsigned int iinc = 0; iinc < 3; ++iinc ) {
       this->accel[iinc]     = 0.0;
       this->ang_accel[iinc] = 0.0;
       this->cm[iinc]        = 0.0;
@@ -58,7 +60,8 @@ PhysicalEntityData::PhysicalEntityData()
 /*!
  * @job_class{initialization}
  */
-PhysicalEntityData::PhysicalEntityData( PhysicalEntityData const &source )
+PhysicalEntityData::PhysicalEntityData(
+   PhysicalEntityData const &source )
 {
    this->copy( source ); // NOLINT
 }
@@ -89,7 +92,8 @@ PhysicalEntityData &PhysicalEntityData::operator=(
 /*!
  * @job_class{scheduled}
  */
-void PhysicalEntityData::copy( PhysicalEntityData const &source )
+void PhysicalEntityData::copy(
+   PhysicalEntityData const &source )
 {
    // Copy the string based parameters.
    this->name         = source.name;
@@ -101,7 +105,7 @@ void PhysicalEntityData::copy( PhysicalEntityData const &source )
    this->state = source.state;
 
    // Copy the accelerations and CM vectors.
-   for ( int iinc = 0; iinc < 3; iinc++ ) {
+   for ( int iinc = 0; iinc < 3; ++iinc ) {
       this->accel[iinc]     = source.accel[iinc];
       this->ang_accel[iinc] = source.ang_accel[iinc];
       this->cm[iinc]        = source.cm[iinc];
@@ -116,34 +120,35 @@ void PhysicalEntityData::copy( PhysicalEntityData const &source )
 /*!
  * @job_class{scheduled}
  */
-void PhysicalEntityData::print_data( std::ostream &stream ) const
+void PhysicalEntityData::print_data(
+   std::ostream &stream ) const
 {
    // Set the print precision.
    stream.precision( 15 );
 
-   stream << "               name: '" << name << "'" << endl
-          << "               type: '" << type << "'" << endl
-          << "             status: '" << status << "'" << endl
-          << "       parent_frame: '" << parent_frame << "'" << endl;
+   stream << "               name: '" << name << "'\n"
+          << "               type: '" << type << "'\n"
+          << "             status: '" << status << "'\n"
+          << "       parent_frame: '" << parent_frame << "'\n";
 
    state.print_data( stream );
 
    stream << "       acceleration: "
           << "\t" << accel[0] << ", "
           << "\t\t" << accel[1] << ", "
-          << "\t\t" << accel[2] << endl;
+          << "\t\t" << accel[2] << "\n";
 
    stream << "angular acceleration: "
           << "\t" << ang_accel[0] << ", "
           << "\t\t" << ang_accel[1] << ", "
-          << "\t\t" << ang_accel[2] << endl;
+          << "\t\t" << ang_accel[2] << "\n";
 
    stream << " center of mass (cm): "
           << "\t" << cm[0] << ", "
           << "\t\t" << cm[1] << ", "
-          << "\t\t" << cm[2] << endl;
+          << "\t\t" << cm[2] << "\n";
 
-   stream << "Body frame orientation:" << endl;
+   stream << "Body frame orientation:\n";
    body_wrt_struct.print_data( stream );
 
    return;

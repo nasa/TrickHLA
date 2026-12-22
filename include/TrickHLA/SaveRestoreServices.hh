@@ -19,13 +19,16 @@ NASA, Johnson Space Center\n
 @python_module{TrickHLA}
 
 @tldh
+@trick_link_dependency{../../source/TrickHLA/ExecutionControlBase.cpp}
 @trick_link_dependency{../../source/TrickHLA/Federate.cpp}
 @trick_link_dependency{../../source/TrickHLA/SaveRestoreServices.cpp}
 @trick_link_dependency{../../source/TrickHLA/Types.cpp}
+@trick_link_dependency{../../source/TrickHLA/time/TimeManagementServices.cpp}
 
 @revs_title
 @revs_begin
 @rev_entry{Dan Dexter, NASA ER6, TrickHLA, March 2026, --, Refactor HLA Save and Restore services.}
+@rev_entry{Edwin Z. Crues, NASA ER7, TrickHLA, May 2026, --, Reformulation for SaveRestore state machine architecture.}
 @revs_end
 
 */
@@ -34,19 +37,12 @@ NASA, Johnson Space Center\n
 #define TRICKHLA_SAVE_RESTORE_SERVICES_HH
 
 // System includes.
-#include <cstddef>
-#include <map>
-#include <memory>
-#include <string>
-
-// Trick includes.
-#include "trick/Flag.h"
+#include <cstdint>
 
 // TrickHLA includes.
-#include "TrickHLA/CompileConfig.hh"
+#include "TrickHLA/CheckpointConversionBase.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
-#include "TrickHLA/KnownFederate.hh"
-#include "TrickHLA/Types.hh"
+#include "TrickHLA/time/Int64Time.hh"
 
 // C++11 deprecated dynamic exception specifications for a function so we need
 // to silence the warnings coming from the IEEE 1516 declared functions.
@@ -71,24 +67,71 @@ namespace TrickHLA
 {
 
 /*
- * Enumerated type used to step through the restore process.
+ * Enumerated type used to step through the Save process.
  */
-typedef enum {
-   NO_RESTORE                = 0,
-   RESTORE_REQUEST_FAILED    = 1,
-   RESTORE_REQUEST_SUCCEEDED = 2,
-   INITIATE_RESTORE          = 3,
-   RESTORE_IN_PROGRESS       = 4,
-   RESTORE_COMPLETE          = 5,
-   RESTORE_FAILED            = 6
-} THLARestoreProcessEnum;
+enum class THLASaveProcessEnum : uint8_t {
+   SAVE_NONE              = 0,
+   SAVE_INITIATED         = 1,
+   SAVE_REQUESTED         = 2,
+   SAVE_CHECKPOINT        = 3,
+   SAVE_IN_PROGRESS       = 4,
+   SAVE_COMPLETE          = 5,
+   SAVE_FAILED            = 6,
+   SAVE_FEDERATION_FAILED = 7,
+   SAVE_UNSUPPORTED       = 0xff
+};
+
+/*! @brief Convert a THLASaveProcessEnum value into a string representation.
+ *  @param save_state Value to convert to a string. */
+std::string to_string( THLASaveProcessEnum save_state );
+
+/*
+ * Enumerated type used to step through the Restore process.
+ */
+enum class THLARestoreProcessEnum : uint8_t {
+   RESTORE_NONE               = 0,
+   RESTORE_ACTIVATE           = 1,
+   RESTORE_REQUEST_STATUS     = 2,
+   RESTORE_STATUS_COMPLETE    = 3,
+   RESTORE_REQUESTED          = 4,
+   RESTORE_REQUEST_FAILED     = 5,
+   RESTORE_REQUEST_SUCCEEDED  = 6,
+   RESTORE_BEGUN              = 7,
+   RESTORE_INITIATED          = 8,
+   RESTORE_CHECKPOINT         = 9,
+   RESTORE_WAITING_COMPLETION = 10,
+   RESTORE_COMPLETE           = 11,
+   RESTORE_FAILED             = 12,
+   RESTORE_UNSUPPORTED        = 0xff
+};
+
+/*! @brief Convert a THLARestoreProcessEnum value into a string representation.
+ *  @param restore_state Value to convert to string. */
+std::string to_string( THLARestoreProcessEnum restore_state );
 
 // Forward Declared Classes: Since these classes are only used as references
 // through pointers, these classes are included as forward declarations. This
 // helps to limit issues with recursive includes.
 class Federate;
+class ObjectServices;
+class InteractionServices;
+class TimeManagementServices;
+class ExecutionControlBase;
 
-class SaveRestoreServices
+class ScheduledSave
+{
+  public:
+   std::wstring label;
+   Int64Time    time;
+
+   // Need a comparison operator for set ordering.  Ordering by time.
+   bool operator<( ScheduledSave const &other )
+   {
+      return ( this->time < other.time ); // Sort by time.
+   }
+};
+
+class SaveRestoreServices : public CheckpointConversionBase
 {
    // Let the Trick input processor access protected and private data.
    // InputProcessor is really just a marker class (does not really
@@ -100,333 +143,42 @@ class SaveRestoreServices
    // Syntax: friend void init_attr<namespace>__<class name>();
    friend void init_attrTrickHLA__SaveRestoreServices();
 
-   //----------------------------- USER VARIABLES -----------------------------
-   // The variables below this point are configured by the user in either the
-   // input or modified-data files.
-  public:
-   bool        restore_federation;          ///< @trick_io{*i} @trick_units{--} Flag indicating whether to trigger the restore.
-   std::string restore_file_name;           ///< @trick_io{*i} @trick_units{--} Filename, which will be the label name.
-   bool        initiated_a_federation_save; ///< @trick_io{**} Did this federate initiate the federation save?
+   // Allow the TrickHLA core classes to have direct access to protected
+   // and private data.
+   friend class Federate;
+   friend class ExecutionControlBase;
+   friend class FedAmb;
 
-   //--------------------------------------------------------------------------
-   // Public member functions.
-   //--------------------------------------------------------------------------
   public:
    //
    // Public constructors and destructor.
    //
-   /*! @brief Default constructor for the TrickHLA SaveRestoreServices class. */
-   explicit SaveRestoreServices( Federate *fed );
+   /*! @brief Initialization constructor for the TrickHLA SaveRestoreServices class.
+    *  @param fed Associated Federate instance. */
+   explicit SaveRestoreServices( Federate &fed );
    /*! @brief Destructor for the TrickHLA SaveRestoreServices class. */
-   virtual ~SaveRestoreServices();
+   virtual ~SaveRestoreServices() override;
 
-   /*! @brief Tell the federate to initiate a save announce with the
-    * user-supplied checkpoint name set for the current frame.
-    *  @param file_name Checkpoint file name. */
-   void initiate_federation_save( std::string const &file_name );
+   //--------------------------------------------------------------------------
+   // Principal public SaveRestoreService functions.
+   //--------------------------------------------------------------------------
 
-   /*! @brief Start the federation save as soon as possible.
-    *  @param file_name Checkpoint file name. */
-   void start_federation_save( std::string const &file_name );
-
-   /*! @brief Start the Federation save at the specified simulation time.
-    *  @param freeze_sim_time Simulation time to freeze.
-    *  @param file_name       Checkpoint file name. */
-   void start_federation_save_at_sim_time( double             freeze_sim_time,
-                                           std::string const &file_name );
-
-   /*! @brief Start the Federation save at the specified scenario time.
-    *  @param freeze_scenario_time Scenario time to freeze.
-    *  @param file_name            Checkpoint file name. */
-   void start_federation_save_at_scenario_time( double             freeze_scenario_time,
-                                                std::string const &file_name );
-
-   /*! @brief Load the running federate names from the RTI. */
-   void load_and_print_running_federate_names();
-
-   /*! @brief Update running federates based on current known information. */
-   void update_running_feds();
-
-   /*! @brief Deallocate running federates based on current known information
-    * in preparation for re-size. */
-   void clear_running_feds();
-
-   /*! @brief Grow the running_feds by one entry. */
-   void add_a_single_entry_into_running_feds();
-
-   /*! @brief Get the count of the currently running federates.
-    *  @return Count of the currently running federates. */
-   std::size_t get_running_feds_count() const
+   //
+   // General support functions.
+   //
+   /*! @brief Set the HLA save directory.
+    * @return Success of setting the HLA Save directory path.
+    * @details If a path isn't provided, then a default path is constructed. */
+   bool set_HLA_save_directory()
    {
-      return running_feds_count;
+      return set_HLA_save_directory( "" );
    }
 
-   /*! @brief Read the running_feds file, replacing the data in known federates
-    * data structure.
-    * @param file_name Checkpoint file name. */
-   void read_running_feds_file( std::string const &file_name );
-
-   /*! @brief Copies the contents of the checkpoint's list of federates into
-    * known federates data structure. */
-   void copy_running_feds_into_known_feds();
-
-   /*! @brief Restore checkpoint.
-    *  @param file_name Checkpoint file name. */
-   void restore_checkpoint( std::string const &file_name );
-
-   /*! @brief Inform the RTI of the success or failure of the federate restore. */
-   void inform_RTI_of_restore_completion();
-
-   /*! @brief Restart the sim from a checkpoint. */
-   void restart_checkpoint();
-
-   /*! @brief Federation save completed. */
-   void federation_saved();
-
-   /*! @brief Federation restore completed. */
-   void federation_restored();
-
-   /*! @brief Blocks until the federation restore has begun. */
-   void wait_for_federation_restore_begun();
-
-   /*! @brief Blocks until the federation is ready to restore. */
-   void wait_until_federation_is_ready_to_restore();
-
-   /*! @brief Blocks until the federation restore is complete.
-    *  @return Empty string if successful, descriptive string on failure. */
-   std::string wait_for_federation_restore_to_complete();
-
-   /*! @brief Blocks until the RTI responds with a federation request request
-    * success / failure. */
-   void wait_for_restore_request_callback();
-
-   /*! @brief Blocks until the RTI responds with a federation status of the
-    * restore is complete. */
-   void wait_for_restore_status_to_complete();
-
-   /*! @brief Blocks until the RTI responds with a federation status of the
-    * save is complete. */
-   void wait_for_save_status_to_complete();
-
-   /*! @brief Blocks until the RTI responds with a federation not restored
-    * callback via the federate ambassador. */
-   void wait_for_federation_restore_failed_callback_to_complete();
-
-   /*! @brief Requests the status of the Federation Save. */
-   void request_federation_save_status();
-
-   /*! @brief Requests the status of the Federation Restore. */
-   void request_federation_restore_status();
-
-   /*! @brief Query if restore process restore request failed.
-    *  @return True if failed, False otherwise. */
-   bool has_restore_process_restore_request_failed() const
-   {
-      return ( restore_process == RESTORE_REQUEST_FAILED );
-   }
-
-   /*! @brief Query if restore process restore request succeeded.
-    *  @return True if succeeded, False otherwise. */
-   bool has_restore_process_restore_request_succeeded() const
-   {
-      return ( restore_process == RESTORE_REQUEST_SUCCEEDED );
-   }
-
-   /*! @brief Query if restore request failed.
-    *  @return True if failed, False otherwise. */
-   bool has_restore_request_failed() const
-   {
-      return ( restore_process == RESTORE_REQUEST_FAILED );
-   }
-
-   /*! @brief Query if restore request succeeded.
-    *  @return True if succeeded, False otherwise. */
-   bool has_restore_request_succeeded() const
-   {
-      return ( restore_process == RESTORE_REQUEST_SUCCEEDED );
-   }
-
-   /*! @brief Get the announce save flag.
-    *  @return The state of the announce save flag. */
-   bool is_announce_save()
-   {
-      return announce_save;
-   }
-
-   /*! @brief Set the announce save flag. */
-   void set_announce_save()
-   {
-      this->announce_save = true;
-   }
-
-   /*! @brief Set the announce save flag.
-    *  @param flag State to set flag. */
-   void set_announce_save( bool flag )
-   {
-      this->announce_save = flag;
-   }
-
-   /*! @brief Set the save completed state. */
-   void set_save_completed()
-   {
-      this->save_completed = true;
-      this->start_to_save  = false;
-      this->publish_data   = true;
-   }
-
-   /*! @brief Get save completed flag state.
-    *  @return True if flag set, false otherwise. */
-   bool is_save_completed()
-   {
-      return save_completed;
-   }
-
-   /*! @brief Get the restore process state.
-    *  @return The Restore process state. */
-   THLARestoreProcessEnum get_restore_process()
-   {
-      return restore_process;
-   }
-
-   /*! @brief Set the restore process state.
-    *  @param process_state The Restore process state. */
-   void set_restore_process( THLARestoreProcessEnum process_state )
-   {
-      this->restore_process = process_state;
-   }
-
-   /*! @brief Save the restore process state as a previous value. */
-   void preserve_restore_process()
-   {
-      this->prev_restore_process = restore_process;
-   }
-
-   /*! @brief Set the restore begun state. */
-   void set_restore_begun()
-   {
-      this->restore_begun     = true;
-      this->restore_completed = false;
-      this->publish_data      = false;
-   }
-
-   /*! @brief Set the restore completed state. */
-   void set_restore_completed()
-   {
-      this->restore_process   = RESTORE_COMPLETE;
-      this->restore_completed = true;
-      this->restore_begun     = false;
-      this->start_to_restore  = false;
-      this->publish_data      = true;
-   }
-
-   /*! @brief Set the restore failed state. */
-   void set_restore_failed()
-   {
-      this->restore_process   = RESTORE_FAILED;
-      this->restore_completed = true;
-      this->restore_begun     = false;
-      this->start_to_restore  = false;
-      this->publish_data      = true;
-   }
-
-   /*! @brief Set the restore request failed state. */
-   void set_restore_request_failed()
-   {
-      this->restore_process = RESTORE_REQUEST_FAILED;
-   }
-
-   /*! @brief Set the restore request succeeded state. */
-   void set_restore_request_succeeded()
-   {
-      this->restore_process = RESTORE_REQUEST_SUCCEEDED;
-   }
-
-   /*! @brief Query if federate should publish data.
-    *  @return True if data should be published; False otherwise. */
-   bool should_publish_data() const
-   {
-      return publish_data;
-   }
-
-   /*! @brief Set the restore is imminent flag. */
-   void set_restore_is_imminent()
-   {
-      this->restore_is_imminent = true;
-   }
-
-   /*! @brief Sets the Restore filename and flag.
-    * @param status Restore success status from RTI. */
-   void requested_federation_restore_status( bool status );
-
-   /*! @brief Prints the federation restore status from the RTI.
-    * @param status_vector Save status. */
-   void print_requested_federation_restore_status(
-      RTI1516_NAMESPACE::FederateRestoreStatusVector const &status_vector );
-
-   /*! @brief Processes the federation restore status received from the RTI.
-    * @param status_vector Save status. */
-   void process_requested_federation_restore_status(
-      RTI1516_NAMESPACE::FederateRestoreStatusVector const &status_vector );
-
-   /*! @brief Processes the federation save status received from the RTI.
-    * @param status_vector Save status. */
-   void process_requested_federation_save_status(
-      RTI1516_NAMESPACE::FederateHandleSaveStatusPairVector const &status_vector );
-
-   /*! @brief Prints the reason for the federation restore failure.
-    * @param reason Restore failure reason. */
-   void print_restore_failure_reason( RTI1516_NAMESPACE::RestoreFailureReason reason );
-
-   /*! @brief Prints the reason for the federation save failure.
-    * @param reason Save failure reason. */
-   static void print_save_failure_reason( RTI1516_NAMESPACE::SaveFailureReason reason );
-
-   /*! @brief Save the supplied checkpoint file name.
-    * @param name Checkpoint file name. */
-   void set_checkpoint_file_name( std::string const &name );
-
-   /*! @brief Get the state of the save initiated flag.
-    *  @return True if save has been initiated, false otherwise. */
-   bool is_initiate_save_flag()
-   {
-      return initiate_save_flag;
-   }
-
-   /*! @brief Set the initiate save flag.
-    *  @param state The initiate save flag state. */
-   void set_initiate_save_flag( bool state )
-   {
-      this->initiate_save_flag = state;
-   }
-
-   /*! @brief Sets the Save filename and flag. */
-   void initiate_save_announce();
-
-   /*! @brief Sets the Save filename and flag.
-    *  @param restore_name_label Restore file name. */
-   void initiate_restore_announce( std::string const &restore_name_label );
-
-   /*! @brief Sets the Save filename and flag.
-    *  @return True if restore has been announced; False otherwise. */
-   bool has_restore_been_announced() const
-   {
-      return restore_begun;
-   }
-
-   /*! @brief Informs of completion of federation restore. */
-   void complete_restore();
-
-   /*! @brief Converts HLA sync points into something Trick can save in a checkpoint. */
-   void convert_sync_pts();
-
-   /*! @brief Converts checkpointed sync points into HLA sync points. */
-   void reinstate_logged_sync_pts();
-
-   /*! @brief Set the start to save flag. */
-   void set_start_to_save()
-   {
-      start_to_save = true;
-   }
+   /*! @brief Set the HLA save directory.
+    * @return Success of setting the HLA Save directory path.
+    * @details If a path isn't provided, then a default path is constructed.
+    * @param  path Full path to the HLA Save directory.  */
+   bool set_HLA_save_directory( std::string const &path );
 
    /*! @brief Get the HLA save directory.
     * @return HLA save directory. */
@@ -436,180 +188,289 @@ class SaveRestoreServices
    }
 
    /*! @brief Check if HLA_save_directory is empty. If so, ask the EXECUTIVE
-    * for info and build the absolute path of the RUN directory. */
-   void check_HLA_save_directory();
+    * for info and build the absolute path of the RUN directory.
+    * @return Success of HLA Save directory path. */
+   bool check_HLA_save_directory();
 
-   /*! @brief Set the federate has begun execution state. */
-   void set_federate_has_begun_execution();
+   //..........................................................................
+   // Save functions.
+   //..........................................................................
 
-   /*! @brief Get the save label.
-    *  @return Save label. */
-   std::string const &get_save_label()
+   /*! @brief Set the Save state.
+    *  @param state Desired save state. */
+   bool save_set_state( THLASaveProcessEnum state );
+
+   /*! @brief Get the current Federate HLA Save state.
+    *  @return Federate HLA Save state. */
+   THLASaveProcessEnum save_get_state()
    {
-      return save_label;
+      return ( save_state );
    }
 
-   /*! @brief Get the name of the save.
-    *  @return Save name as a wide string. */
-   std::wstring const &get_save_name()
+   /*! @brief Set the Save label.
+    *  @param label Desired save label. */
+   void save_set_label( std::wstring const &label );
+
+   /*! @brief Get the current Federate HLA Save label.
+    *  @return Federate HLA Save lable. */
+   std::wstring const &save_get_label()
    {
-      return save_name;
+      return ( save_label );
    }
 
-   /*! @brief Set the name of the save.
-    *  @param name Save name. */
-   void set_save_name( std::wstring const &name )
+   /*! @brief Set the Save time.
+    *  @param time Desired save time. */
+   void save_set_time( Int64Time const &time );
+
+   /*! @brief Get the current Federate HLA Save time.
+    *  @return Federate HLA Save time. */
+   Int64Time save_get_time()
    {
-      this->save_name = name;
+      return ( save_time );
    }
 
-   /*! @brief Get the name of the restore.
-    *  @return Restore name. */
-   std::wstring const &get_restore_name()
+   /*! @brief Tell the federate to initiate a federation Save with the
+    * associated Save label. */
+   void save_request()
    {
-      return restore_name;
+      save_request( L"" );
    }
 
-   /*! @brief Set the name of the restore.
-    *  @param name Restore label name. */
-   void set_restore_name( std::wstring const &name )
+   /*! @brief Tell the federate to initiate a federation Save with the
+    * associated Save label.
+    *  @param label The HLA Save label. */
+   void save_request( std::wstring const &label );
+
+   /*! @brief Save this federate's state with the associated Save label. */
+   void save()
    {
-      this->restore_name = name;
+      save( L"" );
    }
 
-   /*! @brief Get announce restore flag.
-    *  @return True if restore announced, False otherwise. */
-   bool is_announce_restore()
+   /*! @brief Save this federate's state with the associated Save label.
+    *  @param label The HLA Save label. */
+   void save( std::wstring const &label );
+
+   /*! @brief Check if a Save checkpoint succeeds.
+    *  @return Returns true if checkpoint succeeds.  Otherwise, it
+    *  returns false. */
+   bool save_check_checkpoint();
+
+   /*! @brief Check if a Save is in progress and report.
+    *  @return Returns true is the Save is in progress.  Otherwise, it
+    *  returns false. */
+   bool save_in_progress_check();
+
+   /*! @brief The Federation Save process completed successfully. */
+   void save_succeeded();
+
+   /*! @brief The Federation Save process did NOT complete successfully. */
+   void save_failed();
+
+   /*! @brief Function called to inform the Federation that this federate has
+    *  successfully completed a Trick checkpoint Save. */
+   void save_success_notification();
+
+   /*! @brief Function called to inform the Federation that this federate has
+    *  failed to complete a Trick checkpoint Save. */
+   void save_failed_notification();
+
+   /*! @brief Write the joined federates file as part of the Save process.
+    *  @details This routine uses the ExecutionControl class call to map the
+    *  HLA Save label into an identifiable file name.  If label is empty then
+    *  this routine uses the current Save label. */
+   bool write_joined_federates_to_file()
    {
-      return announce_restore;
+      return write_joined_federates_to_file( L"" );
    }
 
-   /*! @brief Set announce restore flag.
-    *  @param flag announce restore flag. */
-   void set_announce_restore( bool flag )
+   /*! @brief Write the joined federates file as part of the Save process.
+    *  @details This routine uses the ExecutionControl class call to map the
+    *  HLA Save label into an identifiable file name.  If label is empty then
+    *  this routine uses the current Save label.
+    *  @param label The identifying Save label. */
+   bool write_joined_federates_to_file( std::wstring const &label );
+
+   /*! @brief Prints the reason for the federation save failure.
+    * @param reason Save failure reason. */
+   static void print_save_failure_reason( RTI1516_NAMESPACE::SaveFailureReason reason );
+
+   /*! @brief Requests the status of the Federation Save. */
+   void request_federation_save_status();
+
+   /*! @brief Set the flag to ignore a checkpoint error on Save.
+    *  @param state Set the flag to ingore a checkpoint error during Save. */
+   void save_ignore_checkpoint_error( bool state = false )
    {
-      this->announce_restore = flag;
+      save_ignore_checkpoint_fail = state;
+      return;
    }
 
-   /*! @brief Get the state of the start-to-save flag.
-    *  @return True is save is started, false otherwise.
-    */
-   bool is_start_to_save()
+   //..........................................................................
+   // Restore functions.
+   //..........................................................................
+
+   /*! @brief Set the Restore label.
+    *  @param label Desired Restore label. */
+   void restore_set_label( std::wstring const &label );
+
+   /*! @brief Get the current Federate HLA Restore label.
+    *  @return Federate HLA Restore lable. */
+   std::wstring const &restore_get_label()
    {
-      return start_to_save;
+      return ( restore_label );
    }
 
-   /*! @brief Set start to save flag.
-    *  @param save_flag True if save started; False otherwise. */
-   void set_start_to_save( bool const save_flag )
+   /*! @brief Read the known federates file.
+    * @return True is read from file succeeded, False otherwise. */
+   bool read_known_federates_from_file()
    {
-      this->start_to_save = save_flag;
+      return read_known_federates_from_file( L"" );
    }
 
-   /*! @brief Query if federate has started a restore process.
-    *  @return True if restore has started; False otherwise. */
-   bool is_start_to_restore() const
+   /*! @brief Read the known federates file.
+    * @return True is read from file succeeded, False otherwise.
+    * @param label Restore label. */
+   bool read_known_federates_from_file( std::wstring const &label );
+
+   /*! @brief Set the Restore state.
+    *  @param state Desired Restore state. */
+   bool restore_set_state( THLARestoreProcessEnum state );
+
+   /*! @brief Get the current Federate HLA Restore state.
+    *  @return Federate HLA Restore state. */
+   THLARestoreProcessEnum restore_get_state()
    {
-      return start_to_restore;
+      return ( restore_state );
    }
 
-   /*! @brief Set start to restore flag.
-    *  @param restore_flag True if restore started; False otherwise. */
-   void set_start_to_restore( bool const restore_flag )
+   /*! @brief Request that the Federation Restore status from the RTI ambassador. */
+   void restore_request_status();
+
+   /*! @brief Routine to check if the restore request status in complete. */
+   void restore_waiting_for_request_status();
+
+   /*! @brief Format a FederateRestore status response string. */
+   static std::string to_string( RTI1516_NAMESPACE::FederateRestoreStatus const &restore_status );
+
+   /*! @brief Format a FederateRestore status response string. */
+   static std::string to_string( RTI1516_NAMESPACE::FederateRestoreStatusVector const &response );
+
+   /*! @brief Request that the Federation Restore with the associated Restore label.
+    *  @param label The HLA Restore label. */
+   void restore_request( std::wstring const &label );
+
+   /*! @brief Checks for Restore request success or failure. */
+   void restore_waiting_for_request();
+
+   /*! @brief Function called when a Restore request fails. */
+   void restore_request_failed();
+
+   /*! @brief Function called when waiting for a Restore to begin. */
+   void restore_waiting_for_begun();
+
+   /*! @brief Function called when a Restore has begun. */
+   void restore_begun();
+
+   /*! @brief Function called cyclicly while waiting for Restore initiated callback. */
+   void restore_waiting_for_initiated();
+
+   /*! @brief Function called when a Restore has been initiated. */
+   void restore_initiated(
+      std::wstring const                      &label,
+      std::wstring const                      &federate_name,
+      RTI1516_NAMESPACE::FederateHandle const &new_federate_handle );
+
+   /*! @brief Function called cyclicly while waiting for Trick to complete loading
+    *  the checkpoint file associated with a Restore label. */
+   virtual void restore_waiting_for_checkpoint_load();
+
+   /*! @brief Rebuild the HLA state after a checkpoint load. */
+   void restore_after_checkpoint_load();
+
+   /*! @brief Function called to inform the Federation that this federate has
+    *  successfully completed a Trick checkpoint Restore. */
+   void restore_success_notification();
+
+   /*! @brief Function called to inform the Federation that this federate has
+    *  failed to complete a Trick checkpoint Restore. */
+   void restore_failed_notification();
+
+   /*! @brief Function called cyclicly checking on Restore process progress.
+    *  @return Returns true if the Restore has been initiated. */
+   bool restore_waiting_for_completion();
+
+   /*! @brief Function called when a Restore process succeeds. */
+   void restore_succeeded();
+
+   /*! @brief Function called when a Restore process fails. */
+   void restore_failed();
+
+   /*! @brief Retore the federate handles in the joined federates list. */
+   void restore_joined_federates();
+
+   /*! @brief Prints the reason for the federation restore failure.
+    * @param reason Restore failure reason. */
+   static void restore_failed_print_reason( RTI1516_NAMESPACE::RestoreFailureReason reason );
+
+   //-------------------------------------------------------------------------
+   // CheckpointConversionBase Interface.
+   //-------------------------------------------------------------------------
+   //
+   // Save and Restore functions.
+   //
+   /*! @brief Convert data to a form Trick can checkpoint. */
+   virtual void convert_data_before_checkpoint() override
    {
-      this->start_to_restore = restore_flag;
+      return;
    }
 
-   /*! @brief Get restart state.
-    *  @return True if in restart, False otherwise. */
-   bool is_restart() const
+   /*! @brief Restore data structures after loading a Trick checkpoint. */
+   virtual void restore_data_after_checkpoint() override
    {
-      return restart_flag;
+      return;
    }
 
-   /*! @brief Set restart flag.
-    *  @param restart_now True for federate restart; False otherwise. */
-   void set_restart( bool const restart_now )
+   /*! @brief Clear/release the memory used for the conversion data for the checkpoint. */
+   virtual void free_converted_data_for_checkpoint() override
    {
-      this->restart_flag = restart_now;
+      return;
    }
-
-   /*! @brief Get restart configuration state.
-    *  @return True if configuring restart, False otherwise. */
-   bool is_restart_cfg() const
-   {
-      return restart_cfg_flag;
-   }
-
-   /*! @brief Set restart configuration flag.
-    *  @param restart_cfg_now True for configuring restart; False otherwise. */
-   void set_restart_cfg( bool const restart_cfg_now )
-   {
-      this->restart_cfg_flag = restart_cfg_now;
-   }
-
-   /*! @brief Dumps the contents of the running_feds object into the supplied
-    *  file name with ".running_feds" appended to it.
-    *  @param file_name Checkpoint file name. */
-   void write_running_feds_file( std::string const &file_name );
-
-   /*! @brief Request federation save from the RTI. */
-   void request_federation_save();
 
   protected:
-   Federate *federate; ///< @trick_units{--} Associated TrickHLA::Federate.
+   //
+   // References to the Federate and associated services.
+   //
+   Federate               *federate;                ///< @trick_units{--} Associated TrickHLA::Federate.
+   ObjectServices         *object_service;          ///< @trick_units{--} Associated ObjectServices.
+   InteractionServices    *interaction_service;     ///< @trick_units{--} Associated InteractionServices.
+   TimeManagementServices *time_management_service; ///< @trick_units{--} Associated TrickHLA::TimeManagementServices.
+   ExecutionControlBase   *execution_control;       ///< @trick_units{--} Associated TrickHLA::ExecutionControlBase.
 
-   std::wstring save_name;    ///< @trick_io{**} Name for a save file
-   std::wstring restore_name; ///< @trick_io{**} Name for a restore file
+   // The SaveRestoreServices information known at execution time. This is
+   // loaded when we join the federation and is automatically kept current when
+   // other federates join / resign from the federation.
+   std::string joined_federates_file_name; ///< @trick_io{**} File containing the names of the joined federates.
 
-   std::string HLA_save_directory; ///< @trick_io{*i} @trick_units{--} HLA Save directory
-   bool        initiate_save_flag; ///< @trick_io{**} Save announce flag
+   // Save and Restore variables.
+   std::string HLA_save_directory; ///< @trick_units{--} HLA Save directory.
 
-   THLARestoreProcessEnum restore_process;       ///< @trick_io{**} Where we are in the restore process
-   THLARestoreProcessEnum prev_restore_process;  ///< @trick_io{**} previous state of the restore process
-   bool                   initiate_restore_flag; ///< @trick_io{**} Restore announce flag
-   bool                   restore_in_progress;   ///< @trick_io{**} Restore in progress flag
-   bool                   restore_failed;        ///< @trick_io{**} Restore of the federate failed
-   bool                   restore_is_imminent;   ///< @trick_io{**} Restore has been signalled by the Manager
+   // Save process variables.
+   THLASaveProcessEnum save_state;                  ///< @trick_units{1} Where we are in the Save process.
+   std::wstring        save_label;                  ///< @trick_units{--} Save label.
+   Int64Time           save_time;                   ///< @trick_units{--} HLA Logical Time for Save.
+   bool                save_ignore_checkpoint_fail; ///< @trick_units{1} Ignore error if a checkpoint fails.
 
-   std::string save_label;            ///< @trick_io{**} Save label
-   bool        announce_save;         ///< @trick_io{**} flag to indicate whether we have announced the federation save
-   bool        save_label_generated;  ///< @trick_io{**} Save filename has been generated.
-   bool        save_request_complete; ///< @trick_io{**} save status request complete
-   bool        save_completed;        ///< @trick_io{**} Save completed.
+   // Restore process variables.
+   THLARestoreProcessEnum            restore_state;  ///< @trick_units{1}  @trick_io{*io} @trick_chkpnt_io{**} Where we are in the restore process
+   std::wstring                      restore_label;  ///< @trick_units{--} @trick_io{*io} @trick_chkpnt_io{**} Restore label.
+   std::wstring                      restore_name;   ///< @trick_units{--} @trick_io{*o} @trick_chkpnt_io{**} Restored federate name.
+   RTI1516_NAMESPACE::FederateHandle restore_handle; ///< @trick_io{**} Restored federate handle.
 
-   std::string restore_label;                               ///< @trick_io{**} Restore file label.
-   bool        announce_restore;                            ///< @trick_io{**} flag to indicate whether we have announced the federation restore
-   bool        restore_label_generated;                     ///< @trick_io{**} Restore filename has been generated.
-   bool        restore_begun;                               ///< @trick_io{**} Restore begun
-   bool        restore_request_complete;                    ///< @trick_io{**} restore status request complete
-   bool        restore_completed;                           ///< @trick_io{**} Restore completed.
-   bool        federation_restore_failed_callback_complete; ///< @trick_io{**} federation not restored callback complete
-
-   bool federate_has_been_restarted; /**< @trick_io{**} SaveRestoreServices has restarted; so, do not restart again! */
-
-   bool publish_data; /**< @trick_io{**} Default true. indicates if this federate's data & interactions should be processed. */
-
-   // The SaveRestoreServicess known at execution time. This is loaded when we join the
-   // federation and is automatically kept current when other federates
-   // join / resign from the federation.
-   std::size_t    running_feds_count;                    ///< @trick_units{--} Number of running SaveRestoreServicess (default: 0)
-   KnownFederate *running_feds;                          ///< @trick_units{--} Checkpoint-able Array of running Federation SaveRestoreServicess
-   std::size_t    running_feds_count_at_time_of_restore; ///< @trick_io{**} Number of running SaveRestoreServicess at the time of the restore (default: 0)
-
-   std::string checkpoint_file_name; ///< @trick_io{*i} @trick_units{--} label to attach to sync point
-   Flag        checkpoint_rt_itimer; ///< @trick_io{**} loaded checkpoint RT ITIMER
-
-   bool execution_has_begun; ///< @trick_units{--} Flag to indicate if the federate has begun simulation execution.
-
-   bool start_to_save;    ///< @trick_io{**} Save flag
-   bool start_to_restore; ///< @trick_io{**} Restore flag
-   bool restart_flag;     ///< @trick_io{**} Restart flag
-   bool restart_cfg_flag; ///< @trick_io{**} Restart flag with new configuration
+   RTI1516_NAMESPACE::FederateRestoreStatusVector restore_status_response; ///< @trick_io{**} Federation Restore status vector.
 
   private:
    // Do not allow the copy constructor or assignment operator.
-   SaveRestoreServices();
    /*! @brief Copy constructor for SaveRestoreServices class.
     *  @details This constructor is private to prevent inadvertent copies. */
    SaveRestoreServices( SaveRestoreServices const &rhs );

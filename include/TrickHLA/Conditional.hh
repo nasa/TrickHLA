@@ -37,18 +37,19 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_CONDITIONAL_HH
 #define TRICKHLA_CONDITIONAL_HH
 
-// System includes.
-#include <string>
-
 // TrickHLA includes.
+#include "TrickHLA/CheckpointConversionBase.hh"
 #include "TrickHLA/ObjectCallbackBase.hh"
 
 namespace TrickHLA
 {
 
+// Forward Declared Classes:  Since these classes are only used as references
+// through pointers, these classes are included as forward declarations. This
+// helps to limit issues with recursive includes.
 class Attribute;
 
-class Conditional : public ObjectCallbackBase
+class Conditional : public ObjectCallbackBase, public CheckpointConversionBase
 {
    // Let the Trick input processor access protected and private data.
    // InputProcessor is really just a marker class (does not really
@@ -69,12 +70,33 @@ class Conditional : public ObjectCallbackBase
    /*! @brief Constructor for the TrickHLA Conditional class with a name. */
    explicit Conditional( std::string name );
    /*! @brief Destructor for the TrickHLA Conditional class. */
-   virtual ~Conditional();
+   virtual ~Conditional() override;
 
    /*! @brief Indicate true if the attribute data should be sent, false otherwise.
     *  @return True if the attribute data should be sent, false otherwise.
     *  @param attr Pointer to TrickHLA Attribute. */
    virtual bool should_send( Attribute *attr );
+
+   //
+   // CheckpointConversionBase Interface.
+   //
+   /*! @brief Convert data to a form Trick can checkpoint. */
+   virtual void convert_data_before_checkpoint() override
+   {
+      return;
+   }
+
+   /*! @brief Restore data structures after loading a Trick checkpoint. */
+   virtual void restore_data_after_checkpoint() override
+   {
+      return;
+   }
+
+   /*! @brief Clear/release the memory used for the conversion data for the checkpoint. */
+   virtual void free_converted_data_for_checkpoint() override
+   {
+      return;
+   }
 
   private:
    // Do not allow the copy constructor or assignment operator.

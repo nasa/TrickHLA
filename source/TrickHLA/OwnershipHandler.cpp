@@ -39,23 +39,23 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
+#include <iomanip>
 #include <limits>
-#include <ostream>
+#include <map>
 #include <sstream>
 #include <string>
 #include <utility>
 
 // Trick includes.
-#include "trick/MemoryManager.hh"
-#include "trick/memorymanager_c_intf.h"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // TrickHLA includes.
+#include "TrickHLA/Attribute.hh"
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/ExecutionControlBase.hh"
 #include "TrickHLA/Federate.hh"
+#include "TrickHLA/MemoryServices.hh"
+#include "TrickHLA/MemoryServices_impl.hh" // NOLINT(misc-include-cleaner)
 #include "TrickHLA/Object.hh"
 #include "TrickHLA/OwnershipHandler.hh"
 #include "TrickHLA/OwnershipItem.hh"
@@ -71,13 +71,13 @@ using namespace TrickHLA;
  * @job_class{initialization}
  */
 OwnershipHandler::OwnershipHandler()
-   : object( NULL ),
+   : object( nullptr ),
      pull_requests(),
      push_requests(),
      pull_items_cnt( 0 ),
-     pull_items( NULL ),
+     pull_items( nullptr ),
      push_items_cnt( 0 ),
-     push_items( NULL )
+     push_items( nullptr )
 {
    return;
 }
@@ -97,49 +97,40 @@ void OwnershipHandler::convert_data_before_checkpoint()
    // mutex even if there is an exception.
    MutexProtection const auto_unlock_mutex( &object->ownership_mutex );
 
-   // To keep from leaking memory make sure we clear all checkpointing
-   // structures before we create new ones.
-   free_converted_data_for_checkpoint();
-
-   AttributeOwnershipMap::const_iterator owner_map_iter;
-   THLAAttributeMap::const_iterator      attrib_iter;
-
    pull_items_cnt = 0;
    push_items_cnt = 0;
 
    // Count the # of pull_request elements that need to be checkpointed
    if ( !pull_requests.empty() ) {
-
       // Count the number of elements to allocate
-      for ( owner_map_iter = pull_requests.begin(); owner_map_iter != pull_requests.end(); ++owner_map_iter ) {
-         pull_items_cnt += owner_map_iter->second->size();
+      for ( auto const &attr_ownership : pull_requests ) {
+         pull_items_cnt += attr_ownership.second->size(); // cppcheck-suppress [useStlAlgorithm]
       }
    }
 
    // If there are any pull_request entries, encode them to get checkpointed.
    if ( pull_items_cnt > 0 ) {
       if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OWNERSHIP ) ) {
-         message_publish( MSG_NORMAL, "OwnershipHandler::convert_data_before_checkpoint():%d Checkpointing %d pull_request elements.\n",
-                          __LINE__, pull_items_cnt );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "Checkpointing " ).append( std::to_string( pull_items_cnt ) ).append( " pull_request elements.\n" ) );
       }
-      pull_items = reinterpret_cast< OwnershipItem * >( alloc_type( (int)pull_items_cnt, "TrickHLA::OwnershipItem" ) );
-      if ( pull_items == NULL ) {
-         ostringstream errmsg;
-         errmsg << "OwnershipHandler::convert_data_before_checkpoint():" << __LINE__
-                << " CERROR: ould not allocate memory for pull_items (array of OwnershipItem type)!"
-                << endl;
-         DebugHandler::terminate( errmsg.str() );
+      pull_items = MemoryServices::declare_var( pull_items, pull_items_cnt );
+      if ( pull_items == nullptr ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                                  "Could not allocate memory for pull_items (array of OwnershipItem type)!\n" );
       }
 
+      // FIXME: Is this needed anymore?
       // Now, encode them to get checkpointed.
       int count = 0;
-      for ( owner_map_iter = pull_requests.begin(); owner_map_iter != pull_requests.end(); ++owner_map_iter ) {
-         double const      curr_time = owner_map_iter->first;
-         THLAAttributeMap *tMap      = owner_map_iter->second;
-         for ( attrib_iter = tMap->begin(); attrib_iter != tMap->end(); ++attrib_iter ) {
-            pull_items[count].time     = curr_time;
-            pull_items[count].FOM_name = trick_MM->mm_strdup( attrib_iter->first.c_str() );
-            ++count;
+      for ( auto const &attr_ownership : pull_requests ) {
+         double const curr_time = attr_ownership.first;
+         if ( attr_ownership.second != nullptr ) {
+            for ( auto const &attr_map_element : *attr_ownership.second ) {
+               pull_items[count].time     = curr_time;
+               pull_items[count].FOM_name = attr_map_element.first;
+               ++count;
+            }
          }
       }
    }
@@ -148,35 +139,33 @@ void OwnershipHandler::convert_data_before_checkpoint()
    if ( !push_requests.empty() ) {
 
       // count the number of elements to allocate
-      for ( owner_map_iter = push_requests.begin(); owner_map_iter != push_requests.end(); ++owner_map_iter ) {
-         push_items_cnt += owner_map_iter->second->size();
+      for ( auto const &attr_ownership : push_requests ) {
+         push_items_cnt += attr_ownership.second->size(); // cppcheck-suppress [useStlAlgorithm]
       }
    }
 
    // If there are any push_request entries, encode them to get checkpointed.
    if ( push_items_cnt > 0 ) {
       if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OWNERSHIP ) ) {
-         message_publish( MSG_NORMAL, "OwnershipHandler::convert_data_before_checkpoint():%d Checkpointing %d push_request elements.\n",
-                          __LINE__, push_items_cnt );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "Checkpointing " ).append( std::to_string( push_items_cnt ) ).append( " push_request elements.\n" ) );
       }
-      push_items = reinterpret_cast< OwnershipItem * >( alloc_type( (int)push_items_cnt, "TrickHLA::OwnershipItem" ) );
-      if ( push_items == NULL ) {
-         ostringstream errmsg;
-         errmsg << "OwnershipHandler::convert_data_before_checkpoint():" << __LINE__
-                << "ERROR:  Could not allocate memory for push_items (array of OwnershipItem type)!"
-                << endl;
-         DebugHandler::terminate( errmsg.str() );
+      push_items = MemoryServices::declare_var( push_items, push_items_cnt );
+      if ( push_items == nullptr ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                                  "Could not allocate memory for push_items (array of OwnershipItem type)!\n" );
       }
 
       // Now, encode them to get checkpointed.
       int count = 0;
-      for ( owner_map_iter = push_requests.begin(); owner_map_iter != push_requests.end(); ++owner_map_iter ) {
-         double const      curr_time = owner_map_iter->first;
-         THLAAttributeMap *tMap      = owner_map_iter->second;
-         for ( attrib_iter = tMap->begin(); attrib_iter != tMap->end(); ++attrib_iter ) {
-            push_items[count].time     = curr_time;
-            push_items[count].FOM_name = trick_MM->mm_strdup( attrib_iter->first.c_str() );
-            ++count;
+      for ( auto const &attr_ownership : push_requests ) {
+         double const curr_time = attr_ownership.first;
+         if ( attr_ownership.second != nullptr ) {
+            for ( auto const &attr_map_element : *attr_ownership.second ) {
+               push_items[count].time     = curr_time;
+               push_items[count].FOM_name = attr_map_element.first;
+               ++count;
+            }
          }
       }
    }
@@ -215,8 +204,8 @@ void OwnershipHandler::restore_data_after_checkpoint()
          attr_map->insert( make_pair( pull_items[count].FOM_name, attribute ) );
 
          if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OWNERSHIP ) ) {
-            message_publish( MSG_NORMAL, "OwnershipHandler::restore_data_after_checkpoint():%d Restoring ownership pull item attribute \"%s\"\n",
-                             __LINE__, pull_items[count].FOM_name.c_str() );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                         string( "Restoring ownership pull item attribute '" ).append( pull_items[count].FOM_name ).append( "'\n" ) );
          }
       }
    }
@@ -244,8 +233,8 @@ void OwnershipHandler::restore_data_after_checkpoint()
          attr_map->insert( make_pair( push_items[count].FOM_name, attribute ) );
 
          if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OWNERSHIP ) ) {
-            message_publish( MSG_NORMAL, "OwnershipHandler::restore_data_after_checkpoint():%d Restoring ownership push item attribute \"%s\"\n",
-                             __LINE__, push_items[count].FOM_name.c_str() );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                         string( "Restoring ownership push item attribute '" ).append( push_items[count].FOM_name ).append( "'\n" ) );
          }
       }
    }
@@ -258,11 +247,11 @@ void OwnershipHandler::free_converted_data_for_checkpoint()
       for ( int i = 0; i < pull_items_cnt; ++i ) {
          pull_items[i].clear();
       }
-      if ( trick_MM->delete_var( static_cast< void * >( pull_items ) ) ) {
-         message_publish( MSG_WARNING, "OwnershipHandler::free_converted_data_for_checkpoint():%d WARNING failed to delete Trick Memory for 'pull_items'\n",
-                          __LINE__ );
+      if ( !MemoryServices::delete_var( pull_items ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "Failed to delete Trick Memory for 'pull_items'\n", MSG_WARNING );
       }
-      pull_items     = NULL;
+      pull_items     = nullptr;
       pull_items_cnt = 0;
    }
 
@@ -271,11 +260,11 @@ void OwnershipHandler::free_converted_data_for_checkpoint()
       for ( int i = 0; i < push_items_cnt; ++i ) {
          push_items[i].clear();
       }
-      if ( trick_MM->delete_var( static_cast< void * >( push_items ) ) ) {
-         message_publish( MSG_WARNING, "OwnershipHandler::free_converted_data_for_checkpoint():%d WARNING failed to delete Trick Memory for 'push_items'\n",
-                          __LINE__ );
+      if ( !MemoryServices::delete_var( push_items ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "Failed to delete Trick Memory for 'push_items'\n", MSG_WARNING );
       }
-      push_items     = NULL;
+      push_items     = nullptr;
       push_items_cnt = 0;
    }
 }
@@ -288,75 +277,78 @@ void OwnershipHandler::initialize_callback(
 
 string OwnershipHandler::get_object_name() const
 {
-   return ( ( this->object != NULL ) ? object->get_name() : "" );
+   return ( ( this->object != nullptr ) ? object->get_name() : "" );
 }
 
 string OwnershipHandler::get_object_FOM_name() const
 {
-   return ( ( this->object != NULL ) ? object->get_FOM_name() : "" );
+   return ( ( this->object != nullptr ) ? object->get_FOM_name() : "" );
 }
 
 int OwnershipHandler::get_attribute_count() const
 {
-   return ( ( this->object != NULL ) ? object->get_attribute_count() : 0 );
+   return ( ( this->object != nullptr ) ? object->get_attribute_count() : 0 );
 }
 
 VectorOfStrings const OwnershipHandler::get_attribute_FOM_names() const
 {
-   return ( ( this->object != NULL ) ? object->get_attribute_FOM_names() : VectorOfStrings() );
+   return ( ( this->object != nullptr ) ? object->get_attribute_FOM_names() : VectorOfStrings() );
 }
 
 Attribute *OwnershipHandler::get_attribute(
    string const &attribute_FOM_name )
 {
-   return ( ( object != NULL ) ? object->get_attribute( attribute_FOM_name ) : NULL );
+   return ( ( object != nullptr ) ? object->get_attribute( attribute_FOM_name ) : nullptr );
 }
 
 bool OwnershipHandler::is_locally_owned(
    string const &attribute_FOM_name )
 {
    Attribute const *attribute = get_attribute( attribute_FOM_name );
-   return ( ( attribute != NULL ) ? attribute->is_locally_owned() : false );
+   return ( ( attribute != nullptr ) ? attribute->is_locally_owned() : false );
 }
 
 bool OwnershipHandler::is_remotely_owned(
    string const &attribute_FOM_name )
 {
    Attribute const *attribute = get_attribute( attribute_FOM_name );
-   return ( ( attribute != NULL ) ? attribute->is_remotely_owned() : false );
+   return ( ( attribute != nullptr ) ? attribute->is_remotely_owned() : false );
 }
 
 bool OwnershipHandler::is_published(
    string const &attribute_FOM_name )
 {
    Attribute const *attribute = get_attribute( attribute_FOM_name );
-   return ( ( attribute != NULL ) ? attribute->is_publish() : false );
+   return ( ( attribute != nullptr ) ? attribute->is_publish() : false );
 }
 
 bool OwnershipHandler::is_subscribed(
    string const &attribute_FOM_name )
 {
    Attribute const *attribute = get_attribute( attribute_FOM_name );
-   return ( ( attribute != NULL ) ? attribute->is_subscribe() : false );
+   return ( ( attribute != nullptr ) ? attribute->is_subscribe() : false );
 }
 
 void OwnershipHandler::pull_ownership()
 {
-   pull_ownership( -std::numeric_limits< double >::max() );
+   pull_ownership( std::numeric_limits< double >::lowest() );
 }
 
 void OwnershipHandler::pull_ownership(
    double time )
 {
-   if ( this->object == NULL ) {
+   if ( this->object == nullptr ) {
       return;
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OWNERSHIP ) ) {
-      message_publish( MSG_NORMAL, "OwnershipHandler::pull_ownership(time=%G):%d scenario-time=%G, granted_time=%G, lookahead=%G\n",
-                       time, __LINE__, get_scenario_time(),
-                       get_granted_time().get_time_in_seconds(),
-                       get_lookahead().get_time_in_seconds() );
+      ostringstream msg;
+      msg << "(Object:'" << object->get_name()
+          << "', Pull at time:" << setprecision( 18 ) << time
+          << ") scenario-time:" << setprecision( 18 ) << get_scenario_time()
+          << ", granted_time:" << setprecision( 18 ) << get_granted_time().get_time_in_seconds()
+          << ", lookahead:" << setprecision( 18 ) << get_lookahead().get_time_in_seconds() << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    THLAAttributeMap *attr_map;
@@ -395,7 +387,7 @@ void OwnershipHandler::pull_ownership(
 void OwnershipHandler::pull_ownership( // RETURN: -- None.
    string const &attribute_FOM_name )  // IN: -- Attribute FOM name.
 {
-   pull_ownership( attribute_FOM_name, -std::numeric_limits< double >::max() );
+   pull_ownership( attribute_FOM_name, std::numeric_limits< double >::lowest() );
 }
 
 void OwnershipHandler::pull_ownership(
@@ -406,15 +398,19 @@ void OwnershipHandler::pull_ownership(
    Attribute *attribute = get_attribute( attribute_FOM_name );
 
    // Just return if the attribute was not found.
-   if ( attribute == NULL ) {
+   if ( attribute == nullptr ) {
       return;
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OWNERSHIP ) ) {
-      message_publish( MSG_NORMAL, "OwnershipHandler::pull_ownership(%s, time=%G):%d scenario-time=%G, granted_time=%G, lookahead=%G\n",
-                       attribute_FOM_name.c_str(), time, __LINE__, get_scenario_time(),
-                       get_granted_time().get_time_in_seconds(),
-                       get_lookahead().get_time_in_seconds() );
+      ostringstream msg;
+      msg << "(Object:'" << ( ( object != nullptr ) ? object->get_name() : "NULL" )
+          << "', Attribute:'" << attribute_FOM_name
+          << "', Pull at time:" << setprecision( 18 ) << time
+          << ") scenario-time:" << setprecision( 18 ) << get_scenario_time()
+          << ", granted_time:" << setprecision( 18 ) << get_granted_time().get_time_in_seconds()
+          << ", lookahead:" << setprecision( 18 ) << get_lookahead().get_time_in_seconds() << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    THLAAttributeMap *attr_map;
@@ -445,21 +441,24 @@ void OwnershipHandler::pull_ownership(
 
 void OwnershipHandler::push_ownership()
 {
-   push_ownership( -std::numeric_limits< double >::max() );
+   push_ownership( std::numeric_limits< double >::lowest() );
 }
 
 void OwnershipHandler::push_ownership(
    double const time )
 {
-   if ( this->object == NULL ) {
+   if ( this->object == nullptr ) {
       return;
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OWNERSHIP ) ) {
-      message_publish( MSG_NORMAL, "OwnershipHandler::push_ownership(time=%G):%d sim-time=%G, granted_time=%G, lookahead=%G\n",
-                       time, __LINE__, get_scenario_time(),
-                       get_granted_time().get_time_in_seconds(),
-                       get_lookahead().get_time_in_seconds() );
+      ostringstream msg;
+      msg << "(Object:'" << object->get_name()
+          << "', Push at time:" << setprecision( 18 ) << time
+          << ") scenario-time:" << setprecision( 18 ) << get_scenario_time()
+          << ", granted_time:" << setprecision( 18 ) << get_granted_time().get_time_in_seconds()
+          << ", lookahead:" << setprecision( 18 ) << get_lookahead().get_time_in_seconds() << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    THLAAttributeMap *attr_map;
@@ -498,7 +497,7 @@ void OwnershipHandler::push_ownership(
 void OwnershipHandler::push_ownership(
    string const &attribute_FOM_name )
 {
-   push_ownership( attribute_FOM_name, -std::numeric_limits< double >::max() );
+   push_ownership( attribute_FOM_name, std::numeric_limits< double >::lowest() );
 }
 
 void OwnershipHandler::push_ownership(
@@ -509,15 +508,19 @@ void OwnershipHandler::push_ownership(
    Attribute *attribute = get_attribute( attribute_FOM_name );
 
    // Just return if the attribute was not found.
-   if ( attribute == NULL ) {
+   if ( attribute == nullptr ) {
       return;
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OWNERSHIP ) ) {
-      message_publish( MSG_NORMAL, "OwnershipHandler::push_ownership(%s, time=%G):%d sim-time=%G, granted_time=%G, lookahead=%G\n",
-                       attribute_FOM_name.c_str(), time, __LINE__, get_scenario_time(),
-                       get_granted_time().get_time_in_seconds(),
-                       get_lookahead().get_time_in_seconds() );
+      ostringstream msg;
+      msg << "(Object:'" << ( ( object != nullptr ) ? object->get_name() : "NULL" )
+          << "', Attribute:'" << attribute_FOM_name
+          << "', Push at time:" << setprecision( 18 ) << time
+          << ") scenario-time:" << setprecision( 18 ) << get_scenario_time()
+          << ", granted_time:" << setprecision( 18 ) << get_granted_time().get_time_in_seconds()
+          << ", lookahead:" << setprecision( 18 ) << get_lookahead().get_time_in_seconds() << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    THLAAttributeMap *attr_map;
@@ -558,28 +561,28 @@ Int64Time const &OwnershipHandler::get_granted_time() const
 
 double OwnershipHandler::get_scenario_time() const
 {
-   if ( object != NULL ) {
+   if ( object != nullptr ) {
       Federate *fed = object->get_federate();
-      if ( fed != NULL ) {
+      if ( fed != nullptr ) {
          ExecutionControlBase const *exec_control = fed->get_execution_control();
-         if ( exec_control != NULL ) {
+         if ( exec_control != nullptr ) {
             return exec_control->get_scenario_time();
          }
       }
    }
-   return -std::numeric_limits< double >::max();
+   return std::numeric_limits< double >::lowest();
 }
 
 double OwnershipHandler::get_cte_time() const
 {
-   if ( object != NULL ) {
+   if ( object != nullptr ) {
       Federate *fed = object->get_federate();
-      if ( fed != NULL ) {
+      if ( fed != nullptr ) {
          ExecutionControlBase const *exec_control = fed->get_execution_control();
-         if ( exec_control != NULL ) {
+         if ( exec_control != nullptr ) {
             return exec_control->get_cte_time();
          }
       }
    }
-   return -std::numeric_limits< double >::max();
+   return std::numeric_limits< double >::lowest();
 }

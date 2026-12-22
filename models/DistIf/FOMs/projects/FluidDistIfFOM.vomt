@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<java version="17.0.16" class="java.beans.XMLDecoder">
+ <int>10</int>
+ <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentProject">
+  <boolean>true</boolean>
+  <string>FluidDistributedIf</string>
+  <boolean>true</boolean>
+  <boolean>true</boolean>
+  <boolean>true</boolean>
+  <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentDefaults">
+   <object class="java.lang.Enum" id="Sharing0" method="valueOf">
+    <class>se.pitch.vomt2.model.Sharing</class>
+    <string>PUBLISH_SUBSCRIBE</string>
+   </object>
+   <object idref="Sharing0"/>
+   <object class="java.lang.Enum" method="valueOf">
+    <class>se.pitch.vomt2.model.Ownership</class>
+    <string>NO_TRANSFER</string>
+   </object>
+   <object class="java.lang.Enum" id="TransportationType0" method="valueOf">
+    <class>se.pitch.vomt2.model.TransportationType</class>
+    <string>HLA_RELIABLE</string>
+   </object>
+   <object class="java.lang.Enum" id="OrderType0" method="valueOf">
+    <class>se.pitch.vomt2.model.OrderType</class>
+    <string>RECEIVE</string>
+   </object>
+   <object idref="Sharing0"/>
+   <object idref="TransportationType0"/>
+   <object idref="OrderType0"/>
+   <object idref="Sharing0"/>
+  </object>
+  <object class="java.util.ArrayList">
+   <void method="add">
+    <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentModule" id="PersistentProjectHelper$PersistentModule0">
+     <string>MIM</string>
+     <string>HLAstandardMIM.xml</string>
+     <boolean>true</boolean>
+     <boolean>false</boolean>
+     <boolean>true</boolean>
+     <boolean>true</boolean>
+     <object class="java.util.ArrayList"/>
+     <boolean>true</boolean>
+     <boolean>true</boolean>
+     <object class="java.awt.Color">
+      <int>253</int>
+      <int>180</int>
+      <int>98</int>
+      <int>255</int>
+     </object>
+     <object class="java.util.UUID" method="fromString">
+      <string>a0155624-2a20-4cb8-aa65-529ddd405c02</string>
+     </object>
+    </object>
+   </void>
+   <void method="add">
+    <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentModule" id="PersistentProjectHelper$PersistentModule1">
+     <string>FluidDistIfFOM</string>
+     <string>../HLA4/FluidDistIfFOM.xml</string>
+     <boolean>false</boolean>
+     <boolean>false</boolean>
+     <boolean>true</boolean>
+     <boolean>true</boolean>
+     <object class="java.util.ArrayList">
+      <void method="add">
+       <int>0</int>
+      </void>
+     </object>
+     <boolean>false</boolean>
+     <boolean>false</boolean>
+     <object class="java.awt.Color">
+      <int>177</int>
+      <int>221</int>
+      <int>250</int>
+      <int>255</int>
+     </object>
+     <object class="java.util.UUID" method="fromString">
+      <string>39d39cc1-af05-49c4-a03a-4f4edbdf7cfb</string>
+     </object>
+    </object>
+   </void>
+   <void method="add">
+    <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentModule">
+     <string>SimpleSimConfigFOM</string>
+     <string>../HLA4/SimpleSimConfigFOM.xml</string>
+     <boolean>false</boolean>
+     <boolean>false</boolean>
+     <boolean>true</boolean>
+     <boolean>true</boolean>
+     <object class="java.util.ArrayList">
+      <void method="add">
+       <int>0</int>
+      </void>
+     </object>
+     <boolean>false</boolean>
+     <boolean>false</boolean>
+     <object class="java.awt.Color">
+      <int>255</int>
+      <int>255</int>
+      <int>179</int>
+      <int>255</int>
+     </object>
+     <object class="java.util.UUID" method="fromString">
+      <string>c0d6676d-5cd7-4148-ba38-92a7aa8d88a2</string>
+     </object>
+    </object>
+   </void>
+  </object>
+  <null/>
+  <null/>
+  <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentEvolvedExport">
+   <string>../HLA4/FluidDistIfFOM.xml</string>
+   <object class="java.util.ArrayList">
+    <void method="add">
+     <object idref="PersistentProjectHelper$PersistentModule1"/>
+    </void>
+   </object>
+   <object idref="PersistentProjectHelper$PersistentModule1"/>
+  </object>
+  <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentExport">
+   <string>../../../../../../../../../jharvey1/repos/fluiddistif/models/interop/FOM/FluidDistIfFOM.xml</string>
+   <object class="java.util.ArrayList">
+    <void method="add">
+     <object idref="PersistentProjectHelper$PersistentModule1"/>
+    </void>
+    <void method="add">
+     <object idref="PersistentProjectHelper$PersistentModule0"/>
+    </void>
+   </object>
+   <object idref="PersistentProjectHelper$PersistentModule1"/>
+  </object>
+  <null/>
+  <null/>
+  <boolean>false</boolean>
+  <object class="java.util.UUID" method="fromString">
+   <string>cdd35b04-cf7f-4d83-9fd2-54c3d07214ca</string>
+  </object>
+  <null/>
+ </object>
+</java>

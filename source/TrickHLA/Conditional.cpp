@@ -34,9 +34,13 @@ NASA, Johnson Space Center\n
 #include <string>
 
 // TrickHLA includes.
-#include "TrickHLA/Attribute.hh"
 #include "TrickHLA/Conditional.hh"
 #include "TrickHLA/ObjectCallbackBase.hh"
+
+namespace TrickHLA
+{
+class Attribute;
+}
 
 using namespace std;
 using namespace TrickHLA;
@@ -54,8 +58,8 @@ Conditional::Conditional() // RETURN: -- None.
  * @job_class{initialization}
  */
 Conditional::Conditional(
-   string name ) // cppcheck-suppress [passedByValue]
-   : TrickHLA::ObjectCallbackBase( name )
+   string name )                          // cppcheck-suppress [passedByValue]
+   : TrickHLA::ObjectCallbackBase( name ) // NOLINT(performance-unnecessary-value-param)
 {
    return;
 }
@@ -73,7 +77,7 @@ Conditional::~Conditional() // RETURN: -- None.
  */
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-parameter"
-bool Conditional::should_send( // RETURN: -- None.
+bool Conditional::should_send( // RETURN: -- True to send the attribute by default.
    Attribute *attr )           // IN: ** Attribute data to send
 {
    return true;

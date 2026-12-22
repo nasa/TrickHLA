@@ -20,7 +20,6 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{../../../source/TrickHLA/RecordElement.cpp}
 @trick_link_dependency{../../../source/TrickHLA/Types.cpp}
 @trick_link_dependency{../../../source/TrickHLA/encoding/EncoderBase.cpp}
-@trick_link_dependency{../../../source/TrickHLA/encoding/EncoderBase.cpp}
 @trick_link_dependency{../../../source/TrickHLA/encoding/EncoderFactory.cpp}
 @trick_link_dependency{../../../source/TrickHLA/encoding/FixedRecordEncoder.cpp}
 @trick_link_dependency{../../../source/SpaceFOM/SpaceTimeCoordinateConfig.cpp}
@@ -41,6 +40,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{encoding/src/UInt32Data.cpp}
 @trick_link_dependency{encoding/src/UInt64Data.cpp}
 @trick_link_dependency{encoding/src/LongData.cpp}
+@trick_link_dependency{encoding/src/ULongData.cpp}
 @trick_link_dependency{encoding/src/StringData.cpp}
 @trick_link_dependency{encoding/src/WCharData.cpp}
 @trick_link_dependency{encoding/src/WStringData.cpp}
@@ -55,13 +55,11 @@ NASA, Johnson Space Center\n
 
 // System include files.
 #include <cstddef>
-#include <ostream>
 #include <sstream>
 #include <string>
 
 // Trick include files.
 #include "trick/memorymanager_c_intf.h"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // TrickHLA include files.
@@ -76,6 +74,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/utils/StringUtilities.hh"
 
 // SpaceFOM includes.
+#include "SpaceFOM/QuaternionData.hh"
 #include "SpaceFOM/SpaceTimeCoordinateConfig.hh"
 #include "SpaceFOM/SpaceTimeCoordinateData.hh"
 
@@ -112,9 +111,7 @@ NASA, Johnson Space Center\n
 
 // HLA include files.
 #include "RTI/VariableLengthData.h"
-#include "RTI/encoding/BasicDataElements.h"
 #include "RTI/encoding/DataElement.h"
-#include "RTI/encoding/HLAfixedArray.h"
 #include "RTI/encoding/HLAfixedRecord.h"
 
 #if defined( IEEE_1516_2010 )
@@ -152,13 +149,12 @@ void EncodingTest::char_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::char_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    EncodingEnum char_rti_encoding;
@@ -202,9 +198,7 @@ void EncodingTest::char_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg2;
-      msg2 << "\n"
-           << "----------------------------------------\n"
-           << "EncodingTest::char_test():" << __LINE__ << "\n"
+      msg2 << "\n----------------------------------------\n"
            << "     data1_char_encoder: " << data1_char_encoder->to_string() << "\n"
            << "data1_vec3_char_encoder: " << data1_vec3_char_encoder->to_string() << "\n"
            << "data1_m3x3_char_encoder: " << data1_m3x3_char_encoder->to_string() << "\n"
@@ -213,11 +207,11 @@ void EncodingTest::char_test(
            << "data2_vec3_char_encoder: " << data2_vec3_char_encoder->to_string() << "\n"
            << "data2_m3x3_char_encoder: " << data2_m3x3_char_encoder->to_string() << "\n"
            << " data2_ptr_char_encoder: " << data2_ptr_char_encoder->to_string() << "\n";
-      DebugHandler::print_message( msg2.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    ostringstream encode_msg;
-   encode_msg << "EncodingTest::char_test():" << __LINE__ << "\n";
+   encode_msg << "\n";
 
    data1_char_encoder->update_before_encode();
    VariableLengthData const encoded_data1_char = data1_char_encoder->encode();
@@ -253,7 +247,7 @@ void EncodingTest::char_test(
               << "\n";
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
-      DebugHandler::print_message( encode_msg.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, encode_msg.str() );
    }
 
    ostringstream compare_msg;
@@ -282,12 +276,12 @@ void EncodingTest::char_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::char_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -300,13 +294,12 @@ void EncodingTest::string_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::string_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    EncoderBase *data1_string_encoder = EncoderFactory::create(
@@ -335,9 +328,7 @@ void EncodingTest::string_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg2;
-      msg2 << "\n"
-           << "----------------------------------------\n"
-           << "EncodingTest::string_test():" << __LINE__ << "\n"
+      msg2 << "\n----------------------------------------\n"
            << "     data1_string_encoder: " << data1_string_encoder->to_string() << "\n"
            << "data1_vec3_string_encoder: " << data1_vec3_string_encoder->to_string() << "\n"
            << "data1_m3x3_string_encoder: " << data1_m3x3_string_encoder->to_string() << "\n"
@@ -346,7 +337,7 @@ void EncodingTest::string_test(
            << "data2_vec3_string_encoder: " << data2_vec3_string_encoder->to_string() << "\n"
            << "data2_m3x3_string_encoder: " << data2_m3x3_string_encoder->to_string() << "\n"
            << " data2_ptr_string_encoder: " << data2_ptr_string_encoder->to_string() << "\n";
-      DebugHandler::print_message( msg2.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    data1_string_encoder->update_before_encode();
@@ -418,17 +409,17 @@ void EncodingTest::string_test(
            << data2_ptr_string_encoder->to_string() << "\n"
            << "   data2_ptr_string_encoder->get_data_size():" << data2_ptr_string_size << "\n";
 
-      message_publish( MSG_DEBUG, msg3.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str(), MSG_DEBUG );
    }
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg4;
-      msg4 << "EncodingTest::string_test():" << __LINE__ << "\n"
+      msg4 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      message_publish( MSG_NORMAL, msg4.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg4.str() );
    }
 }
 
@@ -441,13 +432,12 @@ void EncodingTest::wchar_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::wchar_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    EncoderBase *data1_wchar_encoder = EncoderFactory::create(
@@ -476,9 +466,7 @@ void EncodingTest::wchar_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg2;
-      msg2 << "\n"
-           << "----------------------------------------\n"
-           << "EncodingTest::wchar_test():" << __LINE__ << "\n"
+      msg2 << "\n----------------------------------------\n"
            << "     data1_wchar_encoder: " << data1_wchar_encoder->to_string() << "\n"
            << "data1_vec3_wchar_encoder: " << data1_vec3_wchar_encoder->to_string() << "\n"
            << "data1_m3x3_wchar_encoder: " << data1_m3x3_wchar_encoder->to_string() << "\n"
@@ -487,7 +475,7 @@ void EncodingTest::wchar_test(
            << "data2_vec3_wchar_encoder: " << data2_vec3_wchar_encoder->to_string() << "\n"
            << "data2_m3x3_wchar_encoder: " << data2_m3x3_wchar_encoder->to_string() << "\n"
            << " data2_ptr_wchar_encoder: " << data2_ptr_wchar_encoder->to_string() << "\n";
-      DebugHandler::print_message( msg2.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    data1_wchar_encoder->update_before_encode();
@@ -527,12 +515,12 @@ void EncodingTest::wchar_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::wchar_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -545,13 +533,12 @@ void EncodingTest::wstring_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::wstring_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    EncoderBase *data1_wstring_encoder = EncoderFactory::create(
@@ -580,9 +567,7 @@ void EncodingTest::wstring_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg2;
-      msg2 << "\n"
-           << "----------------------------------------\n"
-           << "EncodingTest::wstring_test():" << __LINE__ << "\n"
+      msg2 << "\n----------------------------------------\n"
            << "     data1_wstring_encoder: " << data1_wstring_encoder->to_string() << "\n"
            << "data1_vec3_wstring_encoder: " << data1_vec3_wstring_encoder->to_string() << "\n"
            << "data1_m3x3_wstring_encoder: " << data1_m3x3_wstring_encoder->to_string() << "\n"
@@ -591,7 +576,7 @@ void EncodingTest::wstring_test(
            << "data2_vec3_wstring_encoder: " << data2_vec3_wstring_encoder->to_string() << "\n"
            << "data2_m3x3_wstring_encoder: " << data2_m3x3_wstring_encoder->to_string() << "\n"
            << " data2_ptr_wstring_encoder: " << data2_ptr_wstring_encoder->to_string() << "\n";
-      DebugHandler::print_message( msg2.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    data1_wstring_encoder->update_before_encode();
@@ -631,12 +616,12 @@ void EncodingTest::wstring_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::wstring_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -649,13 +634,12 @@ void EncodingTest::int16_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::int16_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    EncoderBase *data1_i16_encoder = EncoderFactory::create(
@@ -684,9 +668,7 @@ void EncodingTest::int16_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg2;
-      msg2 << "\n"
-           << "----------------------------------------\n"
-           << "EncodingTest::int16_test():" << __LINE__ << "\n"
+      msg2 << "\n----------------------------------------\n"
            << "     data1_i16_encoder: " << data1_i16_encoder->to_string() << "\n"
            << "data1_vec3_i16_encoder: " << data1_vec3_i16_encoder->to_string() << "\n"
            << "data1_m3x3_i16_encoder: " << data1_m3x3_i16_encoder->to_string() << "\n"
@@ -695,7 +677,7 @@ void EncodingTest::int16_test(
            << "data2_vec3_i16_encoder: " << data2_vec3_i16_encoder->to_string() << "\n"
            << "data2_m3x3_i16_encoder: " << data2_m3x3_i16_encoder->to_string() << "\n"
            << " data2_ptr_i16_encoder: " << data2_ptr_i16_encoder->to_string() << "\n";
-      DebugHandler::print_message( msg2.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    data1_i16_encoder->update_before_encode();
@@ -735,12 +717,12 @@ void EncodingTest::int16_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::int16_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -753,13 +735,12 @@ void EncodingTest::uint16_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::uint16_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    EncoderBase *data1_ui16_encoder = EncoderFactory::create(
@@ -788,9 +769,7 @@ void EncodingTest::uint16_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg2;
-      msg2 << "\n"
-           << "----------------------------------------\n"
-           << "EncodingTest::uint16_test():" << __LINE__ << "\n"
+      msg2 << "\n----------------------------------------\n"
            << "     data1_ui16_encoder: " << data1_ui16_encoder->to_string() << "\n"
            << "data1_vec3_ui16_encoder: " << data1_vec3_ui16_encoder->to_string() << "\n"
            << "data1_m3x3_ui16_encoder: " << data1_m3x3_ui16_encoder->to_string() << "\n"
@@ -799,7 +778,7 @@ void EncodingTest::uint16_test(
            << "data2_vec3_ui16_encoder: " << data2_vec3_ui16_encoder->to_string() << "\n"
            << "data2_m3x3_ui16_encoder: " << data2_m3x3_ui16_encoder->to_string() << "\n"
            << " data2_ptr_ui16_encoder: " << data2_ptr_ui16_encoder->to_string() << "\n";
-      DebugHandler::print_message( msg2.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    data1_ui16_encoder->update_before_encode();
@@ -839,12 +818,12 @@ void EncodingTest::uint16_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::uint16_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -857,13 +836,12 @@ void EncodingTest::int32_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::int32_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    EncoderBase *data1_i32_encoder = EncoderFactory::create(
@@ -892,9 +870,7 @@ void EncodingTest::int32_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg2;
-      msg2 << "\n"
-           << "----------------------------------------\n"
-           << "EncodingTest::int32_test():" << __LINE__ << "\n"
+      msg2 << "\n----------------------------------------\n"
            << "     data1_i32_encoder: " << data1_i32_encoder->to_string() << "\n"
            << "data1_vec3_i32_encoder: " << data1_vec3_i32_encoder->to_string() << "\n"
            << "data1_m3x3_i32_encoder: " << data1_m3x3_i32_encoder->to_string() << "\n"
@@ -903,7 +879,7 @@ void EncodingTest::int32_test(
            << "data2_vec3_i32_encoder: " << data2_vec3_i32_encoder->to_string() << "\n"
            << "data2_m3x3_i32_encoder: " << data2_m3x3_i32_encoder->to_string() << "\n"
            << " data2_ptr_i32_encoder: " << data2_ptr_i32_encoder->to_string() << "\n";
-      DebugHandler::print_message( msg2.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    data1_i32_encoder->update_before_encode();
@@ -943,12 +919,12 @@ void EncodingTest::int32_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::int32_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -961,13 +937,12 @@ void EncodingTest::uint32_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::uint32_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    EncoderBase *data1_ui32_encoder = EncoderFactory::create(
@@ -996,9 +971,7 @@ void EncodingTest::uint32_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg2;
-      msg2 << "\n"
-           << "----------------------------------------\n"
-           << "EncodingTest::uint32_test():" << __LINE__ << "\n"
+      msg2 << "\n----------------------------------------\n"
            << "     data1_ui32_encoder: " << data1_ui32_encoder->to_string() << "\n"
            << "data1_vec3_ui32_encoder: " << data1_vec3_ui32_encoder->to_string() << "\n"
            << "data1_m3x3_ui32_encoder: " << data1_m3x3_ui32_encoder->to_string() << "\n"
@@ -1007,7 +980,7 @@ void EncodingTest::uint32_test(
            << "data2_vec3_ui32_encoder: " << data2_vec3_ui32_encoder->to_string() << "\n"
            << "data2_m3x3_ui32_encoder: " << data2_m3x3_ui32_encoder->to_string() << "\n"
            << " data2_ptr_ui32_encoder: " << data2_ptr_ui32_encoder->to_string() << "\n";
-      DebugHandler::print_message( msg2.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    data1_ui32_encoder->update_before_encode();
@@ -1047,12 +1020,12 @@ void EncodingTest::uint32_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::uint32_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -1065,13 +1038,12 @@ void EncodingTest::int64_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::int64_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    EncoderBase *data1_i64_encoder = EncoderFactory::create(
@@ -1100,9 +1072,7 @@ void EncodingTest::int64_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg2;
-      msg2 << "\n"
-           << "----------------------------------------\n"
-           << "EncodingTest::int64_test():" << __LINE__ << "\n"
+      msg2 << "\n----------------------------------------\n"
            << "     data1_i64_encoder: " << data1_i64_encoder->to_string() << "\n"
            << "data1_vec3_i64_encoder: " << data1_vec3_i64_encoder->to_string() << "\n"
            << "data1_m3x3_i64_encoder: " << data1_m3x3_i64_encoder->to_string() << "\n"
@@ -1111,7 +1081,7 @@ void EncodingTest::int64_test(
            << "data2_vec3_i64_encoder: " << data2_vec3_i64_encoder->to_string() << "\n"
            << "data2_m3x3_i64_encoder: " << data2_m3x3_i64_encoder->to_string() << "\n"
            << " data2_ptr_i64_encoder: " << data2_ptr_i64_encoder->to_string() << "\n";
-      DebugHandler::print_message( msg2.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    data1_i64_encoder->update_before_encode();
@@ -1151,12 +1121,12 @@ void EncodingTest::int64_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::int64_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -1169,13 +1139,12 @@ void EncodingTest::uint64_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::uint64_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    EncoderBase *data1_ui64_encoder = EncoderFactory::create(
@@ -1204,9 +1173,7 @@ void EncodingTest::uint64_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg2;
-      msg2 << "\n"
-           << "----------------------------------------\n"
-           << "EncodingTest::uint64_test():" << __LINE__ << "\n"
+      msg2 << "\n----------------------------------------\n"
            << "     data1_ui64_encoder: " << data1_ui64_encoder->to_string() << "\n"
            << "data1_vec3_ui64_encoder: " << data1_vec3_ui64_encoder->to_string() << "\n"
            << "data1_m3x3_ui64_encoder: " << data1_m3x3_ui64_encoder->to_string() << "\n"
@@ -1215,7 +1182,7 @@ void EncodingTest::uint64_test(
            << "data2_vec3_ui64_encoder: " << data2_vec3_ui64_encoder->to_string() << "\n"
            << "data2_m3x3_ui64_encoder: " << data2_m3x3_ui64_encoder->to_string() << "\n"
            << " data2_ptr_ui64_encoder: " << data2_ptr_ui64_encoder->to_string() << "\n";
-      DebugHandler::print_message( msg2.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    data1_ui64_encoder->update_before_encode();
@@ -1255,12 +1222,12 @@ void EncodingTest::uint64_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::uint64_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -1273,13 +1240,12 @@ void EncodingTest::long_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::long_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    EncoderBase *data1_long_encoder = EncoderFactory::create(
@@ -1308,9 +1274,7 @@ void EncodingTest::long_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg2;
-      msg2 << "\n"
-           << "----------------------------------------\n"
-           << "EncodingTest::long_test():" << __LINE__ << "\n"
+      msg2 << "\n----------------------------------------\n"
            << "     data1_long_encoder: " << data1_long_encoder->to_string() << "\n"
            << "data1_vec3_long_encoder: " << data1_vec3_long_encoder->to_string() << "\n"
            << "data1_m3x3_long_encoder: " << data1_m3x3_long_encoder->to_string() << "\n"
@@ -1319,7 +1283,7 @@ void EncodingTest::long_test(
            << "data2_vec3_long_encoder: " << data2_vec3_long_encoder->to_string() << "\n"
            << "data2_m3x3_long_encoder: " << data2_m3x3_long_encoder->to_string() << "\n"
            << " data2_ptr_long_encoder: " << data2_ptr_long_encoder->to_string() << "\n";
-      DebugHandler::print_message( msg2.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    data1_long_encoder->update_before_encode();
@@ -1359,12 +1323,12 @@ void EncodingTest::long_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::long_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -1377,13 +1341,12 @@ void EncodingTest::ulong_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::ulong_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    EncoderBase *data1_ulong_encoder = EncoderFactory::create(
@@ -1412,9 +1375,7 @@ void EncodingTest::ulong_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg2;
-      msg2 << "\n"
-           << "----------------------------------------\n"
-           << "EncodingTest::ulong_test():" << __LINE__ << "\n"
+      msg2 << "\n----------------------------------------\n"
            << "     data1_ulong_encoder: " << data1_ulong_encoder->to_string() << "\n"
            << "data1_vec3_ulong_encoder: " << data1_vec3_ulong_encoder->to_string() << "\n"
            << "data1_m3x3_ulong_encoder: " << data1_m3x3_ulong_encoder->to_string() << "\n"
@@ -1423,7 +1384,7 @@ void EncodingTest::ulong_test(
            << "data2_vec3_ulong_encoder: " << data2_vec3_ulong_encoder->to_string() << "\n"
            << "data2_m3x3_ulong_encoder: " << data2_m3x3_ulong_encoder->to_string() << "\n"
            << " data2_ptr_ulong_encoder: " << data2_ptr_ulong_encoder->to_string() << "\n";
-      DebugHandler::print_message( msg2.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    data1_ulong_encoder->update_before_encode();
@@ -1463,12 +1424,12 @@ void EncodingTest::ulong_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::ulong_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -1481,13 +1442,12 @@ void EncodingTest::float32_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::float32_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    EncoderBase *data1_f32_encoder = EncoderFactory::create(
@@ -1516,9 +1476,7 @@ void EncodingTest::float32_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg2;
-      msg2 << "\n"
-           << "----------------------------------------\n"
-           << "EncodingTest::float32_test():" << __LINE__ << "\n"
+      msg2 << "\n----------------------------------------\n"
            << "     data1_f32_encoder: " << data1_f32_encoder->to_string() << "\n"
            << "data1_vec3_f32_encoder: " << data1_vec3_f32_encoder->to_string() << "\n"
            << "data1_m3x3_f32_encoder: " << data1_m3x3_f32_encoder->to_string() << "\n"
@@ -1527,7 +1485,7 @@ void EncodingTest::float32_test(
            << "data2_vec3_f32_encoder: " << data2_vec3_f32_encoder->to_string() << "\n"
            << "data2_m3x3_f32_encoder: " << data2_m3x3_f32_encoder->to_string() << "\n"
            << " data2_ptr_f32_encoder: " << data2_ptr_f32_encoder->to_string() << "\n";
-      DebugHandler::print_message( msg2.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    data1_f32_encoder->update_before_encode();
@@ -1567,12 +1525,12 @@ void EncodingTest::float32_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::float32_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -1585,13 +1543,12 @@ void EncodingTest::float64_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::float64_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    EncoderBase *data1_f64_encoder = EncoderFactory::create(
@@ -1620,9 +1577,7 @@ void EncodingTest::float64_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg2;
-      msg2 << "\n"
-           << "----------------------------------------\n"
-           << "EncodingTest::float64_test():" << __LINE__ << "\n"
+      msg2 << "\n----------------------------------------\n"
            << "     data1_f64_encoder: " << data1_f64_encoder->to_string() << "\n"
            << "data1_vec3_f64_encoder: " << data1_vec3_f64_encoder->to_string() << "\n"
            << "data1_m3x3_f64_encoder: " << data1_m3x3_f64_encoder->to_string() << "\n"
@@ -1631,7 +1586,7 @@ void EncodingTest::float64_test(
            << "data2_vec3_f64_encoder: " << data2_vec3_f64_encoder->to_string() << "\n"
            << "data2_m3x3_f64_encoder: " << data2_m3x3_f64_encoder->to_string() << "\n"
            << " data2_ptr_f64_encoder: " << data2_ptr_f64_encoder->to_string() << "\n";
-      DebugHandler::print_message( msg2.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    data1_f64_encoder->update_before_encode();
@@ -1671,12 +1626,12 @@ void EncodingTest::float64_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::float64_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -1689,13 +1644,12 @@ void EncodingTest::bool_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::bool_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    EncoderBase *data1_bool_encoder = EncoderFactory::create(
@@ -1724,9 +1678,7 @@ void EncodingTest::bool_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg2;
-      msg2 << "\n"
-           << "----------------------------------------\n"
-           << "EncodingTest::bool_test():" << __LINE__ << "\n"
+      msg2 << "\n----------------------------------------\n"
            << "     data1_bool_encoder: " << data1_bool_encoder->to_string() << "\n"
            << "data1_vec3_bool_encoder: " << data1_vec3_bool_encoder->to_string() << "\n"
            << "data1_m3x3_bool_encoder: " << data1_m3x3_bool_encoder->to_string() << "\n"
@@ -1735,7 +1687,7 @@ void EncodingTest::bool_test(
            << "data2_vec3_bool_encoder: " << data2_vec3_bool_encoder->to_string() << "\n"
            << "data2_m3x3_bool_encoder: " << data2_m3x3_bool_encoder->to_string() << "\n"
            << " data2_ptr_bool_encoder: " << data2_ptr_bool_encoder->to_string() << "\n";
-      DebugHandler::print_message( msg2.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    data1_bool_encoder->update_before_encode();
@@ -1775,12 +1727,12 @@ void EncodingTest::bool_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::bool_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -1793,13 +1745,12 @@ void EncodingTest::enum8_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::enum8_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    EncoderBase *data1_enum8_encoder = EncoderFactory::create(
@@ -1828,9 +1779,7 @@ void EncodingTest::enum8_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg2;
-      msg2 << "\n"
-           << "----------------------------------------\n"
-           << "EncodingTest::enum8_test():" << __LINE__ << "\n"
+      msg2 << "\n----------------------------------------\n"
            << "     data1_enum8_encoder: " << data1_enum8_encoder->to_string() << "\n"
            << "data1_vec3_enum8_encoder: " << data1_vec3_enum8_encoder->to_string() << "\n"
            << "data1_m3x3_enum8_encoder: " << data1_m3x3_enum8_encoder->to_string() << "\n"
@@ -1839,7 +1788,7 @@ void EncodingTest::enum8_test(
            << "data2_vec3_enum8_encoder: " << data2_vec3_enum8_encoder->to_string() << "\n"
            << "data2_m3x3_enum8_encoder: " << data2_m3x3_enum8_encoder->to_string() << "\n"
            << " data2_ptr_enum8_encoder: " << data2_ptr_enum8_encoder->to_string() << "\n";
-      DebugHandler::print_message( msg2.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    data1_enum8_encoder->update_before_encode();
@@ -1879,12 +1828,12 @@ void EncodingTest::enum8_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::enum8_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -1897,13 +1846,12 @@ void EncodingTest::enum16_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::enum16_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    EncoderBase *data1_enum16_encoder = EncoderFactory::create(
@@ -1932,9 +1880,7 @@ void EncodingTest::enum16_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg2;
-      msg2 << "\n"
-           << "----------------------------------------\n"
-           << "EncodingTest::enum16_test():" << __LINE__ << "\n"
+      msg2 << "\n----------------------------------------\n"
            << "     data1_enum16_encoder: " << data1_enum16_encoder->to_string() << "\n"
            << "data1_vec3_enum16_encoder: " << data1_vec3_enum16_encoder->to_string() << "\n"
            << "data1_m3x3_enum16_encoder: " << data1_m3x3_enum16_encoder->to_string() << "\n"
@@ -1943,7 +1889,7 @@ void EncodingTest::enum16_test(
            << "data2_vec3_enum16_encoder: " << data2_vec3_enum16_encoder->to_string() << "\n"
            << "data2_m3x3_enum16_encoder: " << data2_m3x3_enum16_encoder->to_string() << "\n"
            << " data2_ptr_enum16_encoder: " << data2_ptr_enum16_encoder->to_string() << "\n";
-      DebugHandler::print_message( msg2.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    data1_enum16_encoder->update_before_encode();
@@ -1983,12 +1929,12 @@ void EncodingTest::enum16_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::enum16_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -2001,13 +1947,12 @@ void EncodingTest::enum32_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::enum32_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    EncoderBase *data1_enum32_encoder = EncoderFactory::create(
@@ -2036,9 +1981,7 @@ void EncodingTest::enum32_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg2;
-      msg2 << "\n"
-           << "----------------------------------------\n"
-           << "EncodingTest::enum32_test():" << __LINE__ << "\n"
+      msg2 << "\n----------------------------------------\n"
            << "     data1_enum32_encoder: " << data1_enum32_encoder->to_string() << "\n"
            << "data1_vec3_enum32_encoder: " << data1_vec3_enum32_encoder->to_string() << "\n"
            << "data1_m3x3_enum32_encoder: " << data1_m3x3_enum32_encoder->to_string() << "\n"
@@ -2047,7 +1990,7 @@ void EncodingTest::enum32_test(
            << "data2_vec3_enum32_encoder: " << data2_vec3_enum32_encoder->to_string() << "\n"
            << "data2_m3x3_enum32_encoder: " << data2_m3x3_enum32_encoder->to_string() << "\n"
            << " data2_ptr_enum32_encoder: " << data2_ptr_enum32_encoder->to_string() << "\n";
-      DebugHandler::print_message( msg2.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    data1_enum32_encoder->update_before_encode();
@@ -2087,12 +2030,12 @@ void EncodingTest::enum32_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::enum32_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -2105,13 +2048,12 @@ void EncodingTest::enum64_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::enum64_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    EncoderBase *data1_enum64_encoder = EncoderFactory::create(
@@ -2140,9 +2082,7 @@ void EncodingTest::enum64_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg2;
-      msg2 << "\n"
-           << "----------------------------------------\n"
-           << "EncodingTest::enum64_test():" << __LINE__ << "\n"
+      msg2 << "\n----------------------------------------\n"
            << "     data1_enum64_encoder: " << data1_enum64_encoder->to_string() << "\n"
            << "data1_vec3_enum64_encoder: " << data1_vec3_enum64_encoder->to_string() << "\n"
            << "data1_m3x3_enum64_encoder: " << data1_m3x3_enum64_encoder->to_string() << "\n"
@@ -2151,7 +2091,7 @@ void EncodingTest::enum64_test(
            << "data2_vec3_enum64_encoder: " << data2_vec3_enum64_encoder->to_string() << "\n"
            << "data2_m3x3_enum64_encoder: " << data2_m3x3_enum64_encoder->to_string() << "\n"
            << " data2_ptr_enum64_encoder: " << data2_ptr_enum64_encoder->to_string() << "\n";
-      DebugHandler::print_message( msg2.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    data1_enum64_encoder->update_before_encode();
@@ -2191,12 +2131,12 @@ void EncodingTest::enum64_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::enum64_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -2208,13 +2148,12 @@ void EncodingTest::fixed_record_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::fixed_record_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    // FixedRecordTest.xml:
@@ -2358,12 +2297,14 @@ void EncodingTest::fixed_record_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::fixed_record_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
+           << "Data1 bytes: " << top1_fixed_rec_encoder->get_data_size() << "\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
+           << "Data2 bytes: " << top2_fixed_rec_encoder->get_data_size() << "\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -2495,12 +2436,12 @@ void EncodingTest::fixed_record_attribute_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::fixed_record_attribute_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -2570,14 +2511,14 @@ void EncodingTest::stc_fixed_record_attribute_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::stc_fixed_record_attribute_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "SpaceTimeCoordinate (STC) Data1:\n";
       data1.print_data( msg3 );
       msg3 << "-----------------------------\n"
            << "SpaceTimeCoordinate (STC) Data2:\n";
       data2.print_data( msg3 );
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }
 
@@ -2589,13 +2530,12 @@ void EncodingTest::float64_logical_time_test(
 {
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg1;
-      msg1 << "========================================\n"
-           << "EncodingTest::float64_logical_time_test():" << __LINE__ << "\n"
+      msg1 << "\n========================================\n"
            << "BEFORE encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg1.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str() );
    }
 
    EncodingEnum const rti_encoding = ENCODING_LOGICAL_TIME;
@@ -2608,12 +2548,10 @@ void EncodingTest::float64_logical_time_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg2;
-      msg2 << "\n"
-           << "----------------------------------------\n"
-           << "EncodingTest::float64_logical_time_test():" << __LINE__ << "\n"
+      msg2 << "\n----------------------------------------\n"
            << "     data1_f64_logical_time_encoder: " << data1_f64_logical_time_encoder->to_string() << "\n"
            << "     data2_f64_logical_time_encoder: " << data2_f64_logical_time_encoder->to_string() << "\n";
-      DebugHandler::print_message( msg2.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    data1_f64_logical_time_encoder->update_before_encode();
@@ -2633,11 +2571,11 @@ void EncodingTest::float64_logical_time_test(
 
    if ( DebugHandler::show( TrickHLA::DEBUG_LEVEL_2_TRACE, TrickHLA::DEBUG_SOURCE_HLA_ENCODERS ) ) {
       ostringstream msg3;
-      msg3 << "EncodingTest::float64_logical_time_test():" << __LINE__ << "\n"
+      msg3 << "\n"
            << "AFTER encode/decode:\n"
            << "Data1: " << data1.to_string()
            << "-----------------------------\n"
            << "Data2: " << data2.to_string();
-      DebugHandler::print_message( msg3.str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg3.str() );
    }
 }

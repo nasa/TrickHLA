@@ -26,8 +26,6 @@ NASA, Johnson Space Center\n
 */
 
 // System include files.
-#include <cstdlib>
-#include <ostream>
 #include <sstream>
 #include <string>
 
@@ -36,11 +34,13 @@ NASA, Johnson Space Center\n
 
 // TrickHLA include files.
 #include "TrickHLA/DebugHandler.hh"
+#include "TrickHLA/utils/StringUtilities.hh"
 
 // Model include files.
 #include "encoding/include/Enum16Data.hh"
 
 using namespace std;
+using namespace TrickHLA;
 using namespace TrickHLAModel;
 
 /*!
@@ -73,11 +73,8 @@ Enum16Data::Enum16Data(
 
    ptr_enum16 = static_cast< TrickHLAModel::Int16Enum * >(
       TMM_declare_var_1d( "TrickHLAModel::Int16Enum", ptr_enum16_size ) );
-   if ( ptr_enum16 == NULL ) {
-      ostringstream errmsg;
-      errmsg << "Enum16Data::Enum16Data():" << __LINE__
-             << " ERROR: Failed to allocate memory for ptr_enum16!\n";
-      TrickHLA::DebugHandler::terminate( errmsg.str() );
+   if ( ptr_enum16 == nullptr ) {
+      TrickHLA::DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Failed to allocate memory for ptr_enum16!\n" );
       return;
    }
    for ( int i = 0; i < ptr_enum16_size; ++i ) {
@@ -100,7 +97,7 @@ bool Enum16Data::compare(
    bool equal_values = true;
 
    ostringstream msg;
-   msg << "Enum16Data::compare():" << __LINE__ << "\n";
+   msg << StringUtilities::format( __PRETTY_FUNCTION__, __LINE__ ) << "\n";
 
    if ( this->enum16 == data.enum16 ) {
       msg << "this->enum16 (" << (long long)this->enum16 << ") == (" << (long long)data.enum16 << ") data.enum16\n";
@@ -163,7 +160,7 @@ bool Enum16Data::compare(
 string Enum16Data::to_string()
 {
    ostringstream msg;
-   msg << "Enum16Data::to_string():" << __LINE__ << "\n"
+   msg << StringUtilities::format( __PRETTY_FUNCTION__, __LINE__ ) << "\n"
        << "enum16:" << (long long)enum16 << "\n";
 
    for ( int i = 0; i < 3; ++i ) {

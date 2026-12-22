@@ -30,8 +30,6 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cmath>
-#include <cstddef>
-#include <math.h>
 #include <ostream>
 
 // Trick includes.
@@ -45,7 +43,6 @@ NASA, Johnson Space Center\n
 
 using namespace std;
 using namespace SpaceFOM;
-using namespace TrickHLA;
 
 /*!
  * @job_class{initialization}
@@ -120,7 +117,8 @@ bool QuaternionData::operator!=(
 /*!
  * @job_class{scheduled}
  */
-void QuaternionData::print_data( std::ostream &stream ) const
+void QuaternionData::print_data(
+   std::ostream &stream ) const
 {
    double euler_angles[3];
 
@@ -134,11 +132,11 @@ void QuaternionData::print_data( std::ostream &stream ) const
           << "\t" << scalar << "; "
           << "\t\t" << vector[0] << ", "
           << "\t\t" << vector[1] << ", "
-          << "\t\t" << vector[2] << endl
+          << "\t\t" << vector[2] << "\n"
           << " attitude (RPY){deg}: "
           << "\t" << euler_angles[0] << ", "
           << "\t\t" << euler_angles[1] << ", "
-          << "\t\t" << euler_angles[2] << endl;
+          << "\t\t" << euler_angles[2] << "\n";
 
    return;
 }
@@ -259,7 +257,7 @@ void QuaternionData::set_from_transfrom(
     * elements of 'T' (method = 0, 1, or 2). */
    method = -1;
    tr_max = tr;
-   for ( ii = 0; ii < 3; ii++ ) {
+   for ( ii = 0; ii < 3; ++ii ) {
       if ( T[ii][ii] > tr_max ) {
          method = ii;
          tr_max = T[ii][ii];
@@ -319,7 +317,8 @@ void QuaternionData::get_transfrom(
 /*!
  * @job_class{scheduled}
  */
-void QuaternionData::scale( double factor )
+void QuaternionData::scale(
+   double factor )
 {
    this->scalar *= factor;
    this->vector[0] *= factor;
@@ -331,7 +330,8 @@ void QuaternionData::scale( double factor )
 /*!
  * @job_class{scheduled}
  */
-void QuaternionData::copy( QuaternionData const &source )
+void QuaternionData::copy(
+   QuaternionData const &source )
 {
    this->scalar    = source.scalar;
    this->vector[0] = source.vector[0];

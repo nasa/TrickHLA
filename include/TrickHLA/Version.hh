@@ -27,19 +27,16 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_VERSION_HH
 #define TRICKHLA_VERSION_HH
 
-// System includes.
-#include <string>
-
 namespace TrickHLA
 {
 
 // Version of the form: "Major.Minor.Patch"
 static unsigned int const TRICKHLA_MAJOR_VERSION = 3;
-static unsigned int const TRICKHLA_MINOR_VERSION = 2;
-static unsigned int const TRICKHLA_PATCH_VERSION = 3;
+static unsigned int const TRICKHLA_MINOR_VERSION = 4;
+static unsigned int const TRICKHLA_PATCH_VERSION = 0;
 
 // Release date of the form: "YYYY-MM-DD"
-static std::string const TRICKHLA_RELEASE_DATE = "2026-05-21";
+static std::string const TRICKHLA_RELEASE_DATE = "2026-12-21";
 
 } // namespace TrickHLA
 

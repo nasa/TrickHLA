@@ -40,16 +40,12 @@ execution.
 */
 
 // System includes.
-#include <cstddef>
 #include <cstdint>
-#include <ostream>
 #include <sstream>
 #include <string>
 
 // Trick includes.
 #include "trick/attributes.h"
-#include "trick/message_proto.h"
-#include "trick/message_type.h"
 
 // TrickHLA includes.
 #include "TrickHLA/Attribute.hh"
@@ -73,7 +69,7 @@ extern "C" {
 // Include the Trick generated ATTRIBUTES for the ExecutionConfiguration class.
 // This is used to set up Trick based simulation variable mapping into the
 // TrickHLA::Object associated with this class.
-extern ATTRIBUTES attrTrickHLA__ExecutionConfigurationBase[];
+extern ATTRIBUTES attrTrickHLA__ExecutionConfigurationBase[]; // NOLINT(bugprone-reserved-identifier)
 #ifdef __cplusplus
 }
 #endif
@@ -85,7 +81,7 @@ ExecutionConfigurationBase::ExecutionConfigurationBase()
    : TrickHLA::Packing( "ExecutionConfigurationBase" ),
      S_define_name(),
      pending_update( false ),
-     execution_control( NULL )
+     execution_control( nullptr )
 {
    // This is both a TrickHLA::Object and Packing.
    // So, it can safely reference itself.
@@ -99,7 +95,7 @@ ExecutionConfigurationBase::ExecutionConfigurationBase(
    string const &s_define_name )
    : TrickHLA::Packing( "ExecutionConfigurationBase" ),
      pending_update( false ),
-     execution_control( NULL )
+     execution_control( nullptr )
 {
    // Set the full path S_define name and make a copy.
    this->S_define_name = string( s_define_name );
@@ -149,7 +145,7 @@ void ExecutionConfigurationBase::reset_preferred_order()
 {
    this->any_attribute_timestamp_order = false;
 
-   if ( ( attr_count > 0 ) && ( attributes != NULL ) ) {
+   if ( ( attr_count > 0 ) && ( attributes != nullptr ) ) {
       for ( int i = 0; i < attr_count; ++i ) {
          attributes[i].set_preferred_order( TRANSPORT_RECEIVE_ORDER );
       }
@@ -162,7 +158,7 @@ void ExecutionConfigurationBase::reset_ownership_states()
    // means we will reserve the instance name as well.
    set_create_HLA_instance( true );
 
-   if ( ( attr_count > 0 ) && ( attributes != NULL ) ) {
+   if ( ( attr_count > 0 ) && ( attributes != nullptr ) ) {
       for ( int i = 0; i < attr_count; ++i ) {
 
          // All the simulation configuration attributes must be configured
@@ -220,8 +216,7 @@ void ExecutionConfigurationBase::set_master(
 void ExecutionConfigurationBase::wait_for_registration()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONFIG ) ) {
-      message_publish( MSG_NORMAL, "ExecutionConfigurationBase::wait_for_registration():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
    Federate *federate = get_federate();
@@ -231,7 +226,7 @@ void ExecutionConfigurationBase::wait_for_registration()
    bool      any_unregistered_obj;
    int const total_obj_cnt = 1;
 
-   SleepTimeout print_timer( federate->wait_status_time );
+   SleepTimeout print_timer;
    SleepTimeout sleep_timer;
 
    do {
@@ -264,12 +259,10 @@ void ExecutionConfigurationBase::wait_for_registration()
 
          // Build the summary as an output string stream.
          ostringstream summary;
-         summary << "ExecutionConfigurationBase::wait_for_registration()"
-                 << __LINE__ << endl
-                 << "OBJECTS: " << total_obj_cnt;
+         summary << "\nOBJECTS: " << total_obj_cnt;
 
          // Execution-Configuration object
-         summary << endl
+         summary << "\n"
                  << "  1:Object instance '" << get_name() << "' ";
 
          if ( is_instance_handle_valid() ) {
@@ -281,9 +274,8 @@ void ExecutionConfigurationBase::wait_for_registration()
                  << ( is_required() ? "REQUIRED" : "not required" )
                  << " and is "
                  << ( is_instance_handle_valid() ? "REGISTERED" : "Not Registered" )
-                 << endl;
-         // Display the summary.
-         message_publish( MSG_NORMAL, summary.str().c_str() );
+                 << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
       }
 
       // Determine if we have any unregistered objects.
@@ -294,7 +286,7 @@ void ExecutionConfigurationBase::wait_for_registration()
          sleep_timer.sleep();
 
          // Check again to determine if we have any unregistered objects.
-         any_unregistered_obj = ( obj_reg_cnt < total_obj_cnt ); // cppcheck-suppress [redundantAssignment,knownConditionTrueFalse]
+         any_unregistered_obj = ( obj_reg_cnt < total_obj_cnt ); // cppcheck-suppress [redundantAssignment]
 
          if ( any_unregistered_obj ) { // cppcheck-suppress [knownConditionTrueFalse]
 
@@ -305,13 +297,12 @@ void ExecutionConfigurationBase::wait_for_registration()
                sleep_timer.reset();
                if ( !federate->is_execution_member() ) {
                   ostringstream errmsg;
-                  errmsg << "ExecutionConfigurationBase::wait_for_registration():" << __LINE__
-                         << " ERROR: Unexpectedly the Federate is no longer an execution member."
+                  errmsg << "Unexpectedly the Federate is no longer an execution member."
                          << " This means we are either not connected to the"
                          << " RTI or we are no longer joined to the federation"
                          << " execution because someone forced our resignation at"
-                         << " the Central RTI Component (CRC) level!" << endl;
-                  DebugHandler::terminate( errmsg.str() );
+                         << " the Central RTI Component (CRC) level!\n";
+                  DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                }
             }
 
@@ -334,14 +325,13 @@ bool ExecutionConfigurationBase::wait_for_update() // RETURN: -- None.
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONFIG ) ) {
-      message_publish( MSG_NORMAL, "ExecutionConfigurationBase::wait_for_update():%d Waiting...\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Waiting...\n" );
    }
 
    // Make sure we have at least one piece of Execution Configuration data we can receive.
    if ( any_remotely_owned_subscribed_init_attribute() ) {
 
-      SleepTimeout print_timer( federate->wait_status_time );
+      SleepTimeout print_timer;
       SleepTimeout sleep_timer;
 
       // Wait for the data to arrive.
@@ -361,27 +351,24 @@ bool ExecutionConfigurationBase::wait_for_update() // RETURN: -- None.
                sleep_timer.reset();
                if ( !federate->is_execution_member() ) {
                   ostringstream errmsg;
-                  errmsg << "ExecutionConfigurationBase::wait_for_update():" << __LINE__
-                         << " ERROR: Unexpectedly the Federate is no longer an execution member."
+                  errmsg << "Unexpectedly the Federate is no longer an execution member."
                          << " This means we are either not connected to the"
                          << " RTI or we are no longer joined to the federation"
                          << " execution because someone forced our resignation at"
-                         << " the Central RTI Component (CRC) level!" << endl;
-                  DebugHandler::terminate( errmsg.str() );
+                         << " the Central RTI Component (CRC) level!\n";
+                  DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                }
             }
 
             if ( print_timer.timeout( wallclock_time ) ) {
                print_timer.reset();
-               message_publish( MSG_NORMAL, "ExecutionConfigurationBase::wait_for_update():%d Waiting...\n",
-                                __LINE__ );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Waiting...\n" );
             }
          }
       }
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONFIG ) ) {
-         message_publish( MSG_NORMAL, "ExecutionConfigurationBase::wait_for_update():%d Received data.\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Received data.\n" );
       }
 
       // Receive the Execution Configuration data from the master federate.
@@ -389,15 +376,28 @@ bool ExecutionConfigurationBase::wait_for_update() // RETURN: -- None.
 
    } else {
       ostringstream errmsg;
-      errmsg << "ExecutionConfigurationBase::wait_for_update():" << __LINE__
-             << " ERROR: Execution-Configuration"
-             << " is not configured to receive at least one object attribute."
-             << " Make sure at least one 'exec_config' attribute has"
-             << " 'subscribe = true' set. Please check your input or modified-data"
-             << " files to make sure the 'subscribe' value is correctly specified."
-             << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Execution Configuration is not configured to receive at least"
+             << " one object attribute. Make sure at least one 'exec_config'"
+             << " attribute has 'subscribe = true' set. Please check your input"
+             << " or modified-data files to make sure the 'subscribe' value is"
+             << " correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    return true;
+}
+
+/*! @brief Set the reference to the associated TrickHLA::ExecutionControlBase object.
+ *  @param exec_control Pointer to the associated TrickHLA::ExecutionControlBase object. */
+void ExecutionConfigurationBase::set_execution_control(
+   ExecutionControlBase *exec_control )
+{
+   this->execution_control = exec_control;
+}
+
+/*! @brief Get the reference to the associated TrickHLA::ExecutionControlBase object.
+ *  @return Pointer to the associated TrickHLA::ExecutionControlBase object. */
+ExecutionControlBase *ExecutionConfigurationBase::get_execution_control()
+{
+   return this->execution_control;
 }

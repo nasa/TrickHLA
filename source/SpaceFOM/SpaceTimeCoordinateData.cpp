@@ -30,18 +30,17 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
 #include <ostream>
 
 // Trick includes.
 #include "trick/vector_macros.h"
 
 // SpaceFOM includes.
+#include "SpaceFOM/QuaternionData.hh"
 #include "SpaceFOM/SpaceTimeCoordinateData.hh"
 
 using namespace std;
 using namespace SpaceFOM;
-using namespace TrickHLA;
 
 /*!
  * @job_class{initialization}
@@ -82,7 +81,8 @@ void SpaceTimeCoordinateData::initialize()
 /*!
  * @job_class{scheduled}
  */
-void SpaceTimeCoordinateData::copy( SpaceTimeCoordinateData const &stc_data )
+void SpaceTimeCoordinateData::copy(
+   SpaceTimeCoordinateData const &stc_data )
 {
    V_COPY( this->pos, stc_data.pos );
    V_COPY( this->vel, stc_data.vel );
@@ -163,25 +163,26 @@ bool SpaceTimeCoordinateData::is_equal(
 /*!
  * @job_class{scheduled}
  */
-void SpaceTimeCoordinateData::print_data( std::ostream &stream ) const
+void SpaceTimeCoordinateData::print_data(
+   std::ostream &stream ) const
 {
    // Set the print precision.
    stream.precision( 15 );
 
-   stream << "               time: " << time << endl;
+   stream << "               time: " << time << "\n";
    stream << "           position: "
           << "\t" << pos[0] << ", "
           << "\t\t" << pos[1] << ", "
-          << "\t\t" << pos[2] << endl;
+          << "\t\t" << pos[2] << "\n";
    stream << "           velocity: "
           << "\t" << vel[0] << ", "
           << "\t\t" << vel[1] << ", "
-          << "\t\t" << vel[2] << endl;
+          << "\t\t" << vel[2] << "\n";
    att.print_data( stream );
    stream << "   angular velocity: "
           << "\t" << ang_vel[0] << ", "
           << "\t\t" << ang_vel[1] << ", "
-          << "\t\t" << ang_vel[2] << endl;
+          << "\t\t" << ang_vel[2] << "\n";
 
    return;
 }

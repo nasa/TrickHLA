@@ -30,25 +30,27 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
-#include <ostream>
-#include <sstream>
+#include <string>
 
 // Trick includes.
 #include "trick/Integrator.hh"
-#include "trick/MemoryManager.hh"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // SpaceFOM includes.
-#include "SpaceFOM/PhysicalEntityBase.hh"
 #include "SpaceFOM/PhysicalEntityLagComp.hh"
 #include "SpaceFOM/PhysicalEntityLagCompInteg.hh"
 #include "SpaceFOM/QuaternionData.hh"
 #include "SpaceFOM/SpaceTimeCoordinateData.hh"
 
+namespace SpaceFOM
+{
+class PhysicalEntityBase;
+}
+
 // TrickHLA includes.
 #include "TrickHLA/DebugHandler.hh"
+#include "TrickHLA/MemoryServices.hh"
+#include "TrickHLA/MemoryServices_impl.hh" // NOLINT(misc-include-cleaner)
 
 using namespace std;
 using namespace TrickHLA;
@@ -57,7 +59,8 @@ using namespace SpaceFOM;
 /*!
  * @job_class{initialization}
  */
-PhysicalEntityLagComp::PhysicalEntityLagComp( PhysicalEntityBase &entity_ref ) // RETURN: -- None.
+PhysicalEntityLagComp::PhysicalEntityLagComp( // RETURN: -- None.
+   PhysicalEntityBase &entity_ref )
    : PhysicalEntityLagCompInteg( entity_ref )
 {
    // Assign the integrator state references.
@@ -86,12 +89,12 @@ PhysicalEntityLagComp::PhysicalEntityLagComp( PhysicalEntityBase &entity_ref ) /
 PhysicalEntityLagComp::~PhysicalEntityLagComp() // RETURN: -- None.
 {
    // Free up any allocated intergrator.
-   if ( this->integrator != NULL ) {
-      if ( trick_MM->delete_var( static_cast< void * >( this->integrator ) ) ) {
-         message_publish( MSG_WARNING, "SpaceFOM::PhysicalEntityBase::~PhysicalEntityBase():%d WARNING failed to delete Trick Memory for 'this->integrator'\n",
-                          __LINE__ );
+   if ( this->integrator != nullptr ) {
+      if ( !MemoryServices::delete_var( this->integrator ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "Failed to delete memory for 'this->integrator'\n", MSG_WARNING );
       }
-      this->integrator = NULL;
+      this->integrator = nullptr;
    }
 }
 
@@ -103,13 +106,8 @@ void PhysicalEntityLagComp::initialize()
    // Create and get a reference to the Trick Euler integrator.
    this->integrator = Trick::getIntegrator( Euler, 26, this->integ_dt );
 
-   if ( this->integrator == NULL ) {
-      ostringstream errmsg;
-
-      errmsg << "SpaceFOM::PhysicalEntityLagComp::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL Trick integrator!" << endl;
-      // Print message and terminate.
-      DebugHandler::terminate( errmsg.str() );
+   if ( this->integrator == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr Trick integrator!\n" );
    }
 
    // Call the base class initialize function.l

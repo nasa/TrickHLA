@@ -37,12 +37,11 @@ NASA, Johnson Space Center\n
 #endif
 
 // System include files.
-#include <cstddef>
 #include <cstring>
-#include <ostream>
 #include <sstream>
 #include <string>
-#include <vector>
+#include <vector> // IWYU pragma: keep
+// IWYU pragma: no_include <_string.h>
 
 // Trick include files.
 #include "trick/attributes.h"
@@ -55,11 +54,12 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/encoding/VariableArrayEncoderBase.hh"
 
 // HLA include files.
-#include "RTI/encoding/BasicDataElements.h"
-#include "RTI/encoding/DataElement.h"
+#include "RTI/VariableLengthData.h"
+#include "RTI/encoding/DataElement.h" // IWYU pragma: keep
 #include "RTI/encoding/EncodingConfig.h"
-#if defined( IEEE_1516_2025 )
-#   include "RTI/encoding/HLAfixedArray.h"
+
+#if defined( IEEE_1516_2010 )
+#   include "RTI/encoding/EncodingExceptions.h" // NOLINT(misc-include-cleaner)
 #endif
 
 using namespace RTI1516_NAMESPACE;
@@ -75,22 +75,20 @@ CharRawDataEncoder::CharRawDataEncoder(
    if ( ( this->type != TRICK_CHARACTER )
         && ( this->type != TRICK_UNSIGNED_CHARACTER ) ) {
       ostringstream errmsg;
-      errmsg << "CharRawDataEncoder::CharRawDataEncoder():" << __LINE__
-             << " ERROR: Trick type for the '" << data_name
+      errmsg << "Trick type for the '" << data_name
              << "' simulation variable (type:" << attr->type_name
              << ") is not the expected type '"
              << trickTypeCharString( TRICK_CHARACTER, "UNSUPPORTED_TYPE" )
              << "'.\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 
    if ( !is_dynamic_array() ) {
       ostringstream errmsg;
-      errmsg << "CharRawDataEncoder::CharRawDataEncoder():" << __LINE__
-             << " ERROR: Trick ref-attributes for '" << data_name
+      errmsg << "Trick ref-attributes for '" << data_name
              << "' the variable must be a dynamic variable array!\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 }
@@ -119,7 +117,7 @@ DataElement &CharRawDataEncoder::decode( VariableLengthData const &inData )
 {
    // Resize Trick array variable to match the decoded data size.
    resize_trick_var( inData.size() );
-   memcpy( *static_cast< void ** >( address ), inData.data(), inData.size() ); // flawfinder: ignore
+   std::memcpy( *static_cast< void ** >( address ), inData.data(), inData.size() ); // flawfinder: ignore
 
    return *this;
 }
@@ -128,7 +126,7 @@ void CharRawDataEncoder::decode( VariableLengthData const &inData ) throw( Encod
 {
    // Resize Trick array variable to match the decoded data size.
    resize_trick_var( inData.size() );
-   memcpy( *static_cast< void ** >( address ), inData.data(), inData.size() ); // flawfinder: ignore
+   std::memcpy( *static_cast< void ** >( address ), inData.data(), inData.size() ); // flawfinder: ignore
 }
 #endif // IEEE_1516_2025
 
@@ -141,10 +139,8 @@ size_t CharRawDataEncoder::decodeFrom(
    throw( EncoderException )
 #endif
 {
-   ostringstream errmsg;
-   errmsg << "CharRawDataEncoder::decodeFrom():" << __LINE__
-          << " ERROR: Encoding not supported for a field of an HLA Record!\n";
-   DebugHandler::terminate( errmsg.str() );
+   DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                            "Encoding not supported for a field of an HLA Record!\n" );
    return index;
 }
 #pragma GCC diagnostic pop

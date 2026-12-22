@@ -31,12 +31,11 @@ NASA, Johnson Space Center\n
 */
 
 // System include files.
-#include <cstddef>
 #include <iomanip>
-#include <math.h>
-#include <ostream>
+#include <math.h> // IWYU pragma: keep
 #include <sstream>
 #include <string>
+// IWYU pragma: no_include <cmath>
 
 // Sine model includes.
 #include "sine/include/SineData.hh"
@@ -44,10 +43,10 @@ NASA, Johnson Space Center\n
 
 // Trick includes.
 #include "trick/MemoryManager.hh"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // TrickHLA includes.
+#include "TrickHLA/Attribute.hh"
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/Object.hh"
 #include "TrickHLA/Types.hh"
@@ -62,19 +61,19 @@ using namespace TrickHLAModel;
 SinePacking::SinePacking()
    : SineData(),
      TrickHLA::Packing( "SinePacking" ),
-     sim_data( NULL ),
+     sim_data( nullptr ),
      phase_deg( 0.0 ),
      pack_count( 0 ),
      buff_size( 0 ),
-     buff( NULL ),
-     time_attr( NULL ),
-     value_attr( NULL ),
-     dvdt_attr( NULL ),
-     phase_attr( NULL ),
-     freq_attr( NULL ),
-     amp_attr( NULL ),
-     tol_attr( NULL ),
-     name_attr( NULL )
+     buff( nullptr ),
+     time_attr( nullptr ),
+     value_attr( nullptr ),
+     dvdt_attr( nullptr ),
+     phase_attr( nullptr ),
+     freq_attr( nullptr ),
+     amp_attr( nullptr ),
+     tol_attr( nullptr ),
+     name_attr( nullptr )
 {
    return;
 }
@@ -84,12 +83,11 @@ SinePacking::SinePacking()
  */
 SinePacking::~SinePacking()
 {
-   if ( buff != NULL ) {
+   if ( buff != nullptr ) {
       if ( trick_MM->delete_var( static_cast< void * >( buff ) ) ) {
-         message_publish( MSG_WARNING, "TrickHLAModel::SinePacking::~SinePacking():%d WARNING failed to delete Trick Memory for 'buff'\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to delete Trick Memory for 'buff'\n", MSG_WARNING );
       }
-      buff      = NULL;
+      buff      = nullptr;
       buff_size = 0;
    }
 }
@@ -135,10 +133,7 @@ void SinePacking::initialize_callback(
 void SinePacking::pack()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "SinePacking::pack():" << __LINE__
-             << " ERROR: The initialize() function has not been called!\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
    }
 
    // Just count the number of times the pack() function gets called.
@@ -167,10 +162,9 @@ void SinePacking::pack()
    // Use the inherited debug-handler to allow debug comments to be turned
    // on and off from a setting in the input file.
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_PACKING ) ) {
-      string const  obj_name = ( this->object != NULL ) ? object->get_name() : "";
+      string const  obj_name = ( this->object != nullptr ) ? object->get_name() : "";
       ostringstream msg;
-      msg << "SinePacking::pack():" << __LINE__ << "\n"
-          << "\t Object-Name:'" << obj_name << "'\n";
+      msg << "\n\t Object-Name:'" << obj_name << "'\n";
 
       if ( name_attr->is_publish() && name_attr->is_locally_owned() ) {
          msg << "\t sim_data->name:'" << sim_data->get_name()
@@ -228,7 +222,7 @@ void SinePacking::pack()
       } else {
          msg << "\t sim_data->tol, Send-HLA-Data:No\n";
       }
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Output more debug information for a higher debug-level.
@@ -236,22 +230,21 @@ void SinePacking::pack()
 
       ostringstream msg;
 
-      if ( buff != NULL ) {
+      if ( buff != nullptr ) {
 
-         msg << " SinePacking::pack():" << __LINE__ << " ADDITIONAL DEBUG:\n"
+         msg << "ADDITIONAL DEBUG:\n"
              << " buff_size: " << buff_size << "\n";
 
          unsigned char const c = pack_count % 10;
          for ( int i = 0; i < buff_size; ++i ) {
             buff[i] = c;
-            msg << " SinePacking::pack():" << __LINE__
-                << " buffer[" << i << "] = " << (int)buff[i] << "\n";
+            msg << "buffer[" << i << "] = " << (int)buff[i] << "\n";
          }
       }
 
-      string const obj_name = ( this->object != NULL ) ? object->get_name() : "";
+      string const obj_name = ( this->object != nullptr ) ? object->get_name() : "";
 
-      msg << "SinePacking::pack():" << __LINE__ << " ADDITIONAL DEBUG:\n"
+      msg << "ADDITIONAL DEBUG:\n"
           << "\t Object-Name:'" << obj_name << "'\n";
 
       // This part of the example goes a little deeper into the details of
@@ -260,17 +253,14 @@ void SinePacking::pack()
 
       msg << "\t FOM-Attribute '" << name_attr_str << "'\n";
 
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 
 void SinePacking::unpack()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "SinePacking::unpack():" << __LINE__
-             << " ERROR: The initialize() function has not been called!\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
    }
 
    // If the HLA phase attribute has changed and is remotely owned (i.e. is
@@ -317,11 +307,10 @@ void SinePacking::unpack()
    // on and off from a setting in the input file.
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_PACKING ) ) {
 
-      string const obj_name = ( this->object != NULL ) ? object->get_name() : "";
+      string const obj_name = ( this->object != nullptr ) ? object->get_name() : "";
 
       ostringstream msg;
-      msg << "SinePacking::unpack():" << __LINE__ << "\n"
-          << "\t Object-Name:'" << obj_name << "'\n";
+      msg << "\n\t Object-Name:'" << obj_name << "'\n";
 
       if ( name_attr->is_received() ) {
          msg << "\t sim_data->name:'" << sim_data->get_name()
@@ -378,7 +367,7 @@ void SinePacking::unpack()
       } else {
          msg << "\t sim_data->tol, Received-HLA-Data:No\n";
       }
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Output more debug information for a higher debug-level.
@@ -386,18 +375,17 @@ void SinePacking::unpack()
 
       ostringstream msg;
 
-      if ( buff != NULL ) {
-         msg << " SinePacking::unpack():" << __LINE__ << " ADDITIONAL DEBUG:\n"
+      if ( buff != nullptr ) {
+         msg << "ADDITIONAL DEBUG:\n"
              << " buff_size: " << buff_size << "\n";
          for ( int i = 0; i < buff_size; ++i ) {
-            msg << " SinePacking::unpack():" << __LINE__
-                << " buffer[" << i << "] = " << (int)buff[i] << "\n";
+            msg << "buffer[" << i << "] = " << (int)buff[i] << "\n";
          }
       }
 
-      string const obj_name = ( this->object != NULL ) ? object->get_name() : "";
+      string const obj_name = ( this->object != nullptr ) ? object->get_name() : "";
 
-      msg << "SinePacking::unpack():" << __LINE__ << " ADDITIONAL DEBUG:\n"
+      msg << "ADDITIONAL DEBUG:\n"
           << "\t Object-Name:'" << obj_name << "'\n";
 
       // This part of the example goes a little deeper into the details of
@@ -406,6 +394,6 @@ void SinePacking::unpack()
 
       msg << "\t FOM-Attribute '" << name_attr_str << "'\n";
 
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }

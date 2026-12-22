@@ -30,21 +30,14 @@ NASA, Johnson Space Center\n
 */
 
 // System include files.
-#include <cstddef>
-#include <cstdlib>
-#include <ostream>
 #include <sstream>
 #include <string>
-
-// Trick include files.
-#include "trick/message_proto.h"
-#include "trick/message_type.h"
 
 // TrickHLA include files.
 #include "TrickHLA/Attribute.hh"
 #include "TrickHLA/Conditional.hh"
 #include "TrickHLA/DebugHandler.hh"
-#include "TrickHLA/Object.hh"
+#include "TrickHLA/Object.hh" // IWYU pragma: keep
 #include "TrickHLA/Types.hh"
 
 // Model include files.
@@ -61,15 +54,15 @@ using namespace TrickHLAModel;
 SineConditional::SineConditional()
    : SineData(),
      TrickHLA::Conditional( "SineConditional" ),
-     sim_data( NULL ),
-     time_attr( NULL ),
-     value_attr( NULL ),
-     dvdt_attr( NULL ),
-     phase_attr( NULL ),
-     freq_attr( NULL ),
-     amp_attr( NULL ),
-     tol_attr( NULL ),
-     name_attr( NULL )
+     sim_data( nullptr ),
+     time_attr( nullptr ),
+     value_attr( nullptr ),
+     dvdt_attr( nullptr ),
+     phase_attr( nullptr ),
+     freq_attr( nullptr ),
+     amp_attr( nullptr ),
+     tol_attr( nullptr ),
+     name_attr( nullptr )
 {
    return;
 }
@@ -96,11 +89,8 @@ void SineConditional::set_data(
  */
 void SineConditional::initialize()
 {
-   if ( this->sim_data == NULL ) {
-      ostringstream errmsg;
-      errmsg << "SineConditional::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL sim_data!\n";
-      DebugHandler::terminate( errmsg.str() );
+   if ( this->sim_data == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr sim_data!\n" );
    }
 
    // Make a copy of the incoming data so that we have a previous state
@@ -151,20 +141,14 @@ bool SineConditional::should_send(
    TrickHLA::Attribute *attr )
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "SineConditional::should_send():" << __LINE__
-             << " ERROR: The initialize() function has not been called!\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
    }
 
-   if ( attr == NULL ) {
+   if ( attr == nullptr ) {
       return false;
    }
-   if ( this->sim_data == NULL ) {
-      ostringstream errmsg;
-      errmsg << "SineConditional::should_send('" << attr->get_FOM_name() << "):" << __LINE__
-             << " ERROR: Unexpected NULL sim_data!\n";
-      DebugHandler::terminate( errmsg.str() );
+   if ( this->sim_data == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr sim_data!\n" );
    }
 
    bool send_attr = false;
@@ -210,15 +194,16 @@ bool SineConditional::should_send(
       }
    } else {
       ostringstream errmsg;
-      errmsg << "SineConditional::should_send('" << attr->get_FOM_name() << "):" << __LINE__
-             << " ERROR: Could not find the data for the specified FOM attribute!\n";
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Could not find the data for the FOM attribute '"
+             << attr->get_FOM_name() << "'!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_7_TRACE, DEBUG_SOURCE_CONDITIONAL ) ) {
-      message_publish( MSG_NORMAL, "SineConditional::should_send('%s'):%d %s\n",
-                       attr->get_FOM_name().c_str(), __LINE__,
-                       ( send_attr ? "Yes" : "No" ) );
+      ostringstream msg;
+      msg << "FOM-name:'" << attr->get_FOM_name()
+          << "': " << ( send_attr ? "Yes" : "No" ) << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    return send_attr;

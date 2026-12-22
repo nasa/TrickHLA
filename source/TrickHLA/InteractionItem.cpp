@@ -35,18 +35,13 @@ NASA, Johnson Space Center\n
 */
 
 // System include files.
-#include <cstddef>
-#include <cstdlib>
 #include <cstring>
 #include <map>
-#include <ostream>
 #include <sstream>
-#include <time.h>
+#include <string>
+// IWYU pragma: no_include <_string.h>
 
 // Trick includes.
-#include "trick/MemoryManager.hh"
-#include "trick/memorymanager_c_intf.h"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // TrickHLA includes.
@@ -54,9 +49,13 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/InteractionItem.hh"
 #include "TrickHLA/Item.hh"
+#include "TrickHLA/ItemQueue.hh"
+#include "TrickHLA/MemoryServices.hh"
+#include "TrickHLA/MemoryServices_impl.hh" // NOLINT(misc-include-cleaner)
 #include "TrickHLA/Parameter.hh"
 #include "TrickHLA/ParameterItem.hh"
 #include "TrickHLA/Types.hh"
+#include "TrickHLA/time/Int64Time.hh"
 #include "TrickHLA/utils/MutexProtection.hh"
 
 // C++11 deprecated dynamic exception specifications for a function so we need
@@ -68,15 +67,15 @@ NASA, Johnson Space Center\n
 #endif
 
 // HLA include files.
-#if defined( IEEE_1516_2025 )
-#   include "RTI/time/LogicalTime.h"
-#else
-#   include "RTI/LogicalTime.h"
-#endif // IEEE_1516_2025
+#include "RTI/Handle.h" // NOLINT(misc-include-cleaner)
 #include "RTI/Typedefs.h"
 #include "RTI/VariableLengthData.h"
 
-#if defined( IEEE_1516_2010 )
+#if defined( IEEE_1516_2025 )
+#   include "RTI/time/LogicalTime.h" // IWYU pragma: keep
+#else
+#   include "RTI/LogicalTime.h" // IWYU pragma: keep
+
 #   pragma GCC diagnostic pop
 #endif
 
@@ -88,18 +87,18 @@ using namespace TrickHLA;
  * @job_class{initialization}
  */
 InteractionItem::InteractionItem(
-   size_t const                   inter_index,
-   InteractionTypeEnum const      inter_type,
-   size_t const                   param_count,
-   Parameter                     *parameters,
-   ParameterHandleValueMap const &theParameterValues,
-   VariableLengthData const      &theUserSuppliedTag )
+   std::size_t const                                 inter_index,
+   InteractionTypeEnum const                         inter_type,
+   std::size_t const                                 param_count,
+   Parameter                                        *parameters,
+   RTI1516_NAMESPACE::ParameterHandleValueMap const &theParameterValues,
+   RTI1516_NAMESPACE::VariableLengthData const      &theUserSuppliedTag )
    : Item(),
      index( inter_index ),
      parameter_queue(),
      interaction_type( inter_type ),
      parm_items_count( 0 ),
-     parm_items( NULL ),
+     parm_items( nullptr ),
      order_is_TSO( false ),
      time()
 {
@@ -111,19 +110,19 @@ InteractionItem::InteractionItem(
  * @job_class{initialization}
  */
 InteractionItem::InteractionItem(
-   size_t const                   inter_index,
-   InteractionTypeEnum const      inter_type,
-   size_t const                   param_count,
-   Parameter                     *parameters,
-   ParameterHandleValueMap const &theParameterValues,
-   VariableLengthData const      &theUserSuppliedTag,
-   LogicalTime const             &theTime )
+   std::size_t const                                 inter_index,
+   InteractionTypeEnum const                         inter_type,
+   std::size_t const                                 param_count,
+   Parameter                                        *parameters,
+   RTI1516_NAMESPACE::ParameterHandleValueMap const &theParameterValues,
+   RTI1516_NAMESPACE::VariableLengthData const      &theUserSuppliedTag,
+   RTI1516_NAMESPACE::LogicalTime const             &theTime )
    : Item(),
      index( inter_index ),
      parameter_queue(),
      interaction_type( inter_type ),
      parm_items_count( 0 ),
-     parm_items( NULL ),
+     parm_items( nullptr ),
      order_is_TSO( true ),
      time()
 {
@@ -139,24 +138,23 @@ InteractionItem::InteractionItem(
      index( rhs.index ),
      parameter_queue(),
      interaction_type( rhs.interaction_type ),
-     parm_items_count( ( rhs.parm_items != NULL ) ? rhs.parm_items_count : 0 ),
+     parm_items_count( ( rhs.parm_items != nullptr ) ? rhs.parm_items_count : 0 ),
      parm_items( rhs.parm_items ),
-     user_supplied_tag_size( ( rhs.user_supplied_tag != NULL ) ? rhs.user_supplied_tag_size : 0 ),
-     user_supplied_tag( NULL ),
+     user_supplied_tag_size( ( rhs.user_supplied_tag != nullptr ) ? rhs.user_supplied_tag_size : 0 ),
+     user_supplied_tag( nullptr ),
      order_is_TSO( rhs.order_is_TSO ),
      time( rhs.time )
 {
-   if ( ( user_supplied_tag_size > 0 ) && ( rhs.user_supplied_tag != NULL ) ) {
-      user_supplied_tag = static_cast< unsigned char * >(
-         TMM_declare_var_1d( "unsigned char", (int)user_supplied_tag_size ) );
-      memcpy( user_supplied_tag, rhs.user_supplied_tag, user_supplied_tag_size ); // flawfinder: ignore
+   if ( ( user_supplied_tag_size > 0 ) && ( rhs.user_supplied_tag != nullptr ) ) {
+      user_supplied_tag = MemoryServices::declare_var( user_supplied_tag, user_supplied_tag_size );
+      std::memcpy( user_supplied_tag, rhs.user_supplied_tag, user_supplied_tag_size ); // flawfinder: ignore
    }
 
    // When auto_unlock_mutex goes out of scope it automatically unlocks the
    // mutex even if there is an exception.
    MutexProtection const auto_unlock_mutex( &parameter_queue.mutex );
 
-   if ( parm_items != NULL ) {
+   if ( parm_items != nullptr ) {
       for ( size_t i = 0; i < parm_items_count; ++i ) {
          parameter_queue.push( new ParameterItem( parm_items[i] ) );
       }
@@ -168,13 +166,12 @@ InteractionItem::InteractionItem(
  */
 InteractionItem::~InteractionItem()
 {
-   if ( user_supplied_tag != NULL ) {
-      if ( trick_MM->is_alloced( static_cast< void * >( user_supplied_tag ) )
-           && trick_MM->delete_var( static_cast< void * >( user_supplied_tag ) ) ) {
-         message_publish( MSG_WARNING, "InteractionItem::~InteractionItem():%d WARNING failed to delete Trick Memory for 'user_supplied_tag'\n",
-                          __LINE__ );
+   if ( user_supplied_tag != nullptr ) {
+      if ( MemoryServices::is_alloced( user_supplied_tag )
+           && !MemoryServices::delete_var( user_supplied_tag ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to delete Trick Memory for 'user_supplied_tag'\n", MSG_WARNING );
       }
-      user_supplied_tag      = NULL;
+      user_supplied_tag      = nullptr;
       user_supplied_tag_size = 0;
    }
    clear_parm_items();
@@ -197,7 +194,7 @@ void InteractionItem::initialize(
       // mutex even if there is an exception.
       MutexProtection const auto_unlock_mutex( &parameter_queue.mutex );
 
-      if ( parameters != NULL ) {
+      if ( parameters != nullptr ) {
          // Decode all the parameters from the map.
          for ( size_t i = 0; i < param_count; ++i ) {
             // Note that we are using a const_iterator since this map does not support
@@ -214,21 +211,19 @@ void InteractionItem::initialize(
       }
    }
    // Free the Trick allocated memory for the user supplied tag.
-   if ( user_supplied_tag != NULL ) {
-      if ( trick_MM->is_alloced( static_cast< void * >( user_supplied_tag ) )
-           && trick_MM->delete_var( static_cast< void * >( user_supplied_tag ) ) ) {
-         message_publish( MSG_WARNING, "InteractionItem::initialize():%d WARNING failed to delete Trick Memory for 'user_supplied_tag'\n",
-                          __LINE__ );
+   if ( user_supplied_tag != nullptr ) {
+      if ( MemoryServices::is_alloced( user_supplied_tag )
+           && !MemoryServices::delete_var( user_supplied_tag ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to delete Trick Memory for 'user_supplied_tag'\n", MSG_WARNING );
       }
-      user_supplied_tag = NULL;
+      user_supplied_tag = nullptr;
    }
 
    // Put the user supplied tag into a buffer.
    user_supplied_tag_size = theUserSuppliedTag.size();
    if ( user_supplied_tag_size > 0 ) {
-      user_supplied_tag = static_cast< unsigned char * >(
-         TMM_declare_var_1d( "unsigned char", (int)user_supplied_tag_size ) );
-      memcpy( user_supplied_tag, theUserSuppliedTag.data(), user_supplied_tag_size ); // flawfinder: ignore
+      user_supplied_tag = MemoryServices::declare_var( user_supplied_tag, user_supplied_tag_size );
+      std::memcpy( user_supplied_tag, theUserSuppliedTag.data(), user_supplied_tag_size ); // flawfinder: ignore
    }
 }
 
@@ -242,14 +237,12 @@ void InteractionItem::checkpoint_queue()
 
       parm_items_count = parameter_queue.size();
 
-      parm_items = reinterpret_cast< ParameterItem * >(
-         alloc_type( (int)parm_items_count, "TrickHLA::ParameterItem" ) );
-      if ( parm_items == NULL ) {
+      parm_items = MemoryServices::declare_var( parm_items, parm_items_count );
+      if ( parm_items == nullptr ) {
          ostringstream errmsg;
-         errmsg << "InteractionItem::checkpoint_queue():" << __LINE__
-                << " ERROR: Failed to allocate enough memory for a parm_items linear"
-                << " array of " << parm_items_count << " elements" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         errmsg << "Failed to allocate enough memory for a parm_items linear"
+                << " array of " << parm_items_count << " elements\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
 
       size_t         i;
@@ -257,18 +250,17 @@ void InteractionItem::checkpoint_queue()
 
       // Iterate through the parameter-queue.
       for ( i = 0, item = static_cast< ParameterItem * >( parameter_queue.front() );
-            ( i < parm_items_count ) && ( item != NULL );
+            ( i < parm_items_count ) && ( item != nullptr );
             ++i, item = static_cast< ParameterItem * >( item->next ) ) {
 
          parm_items[i].index = item->index;
          parm_items[i].size  = item->size;
          if ( item->size > 0 ) {
-            parm_items[i].data = static_cast< unsigned char * >(
-               TMM_declare_var_1d( "unsigned char", (int)item->size ) );
+            parm_items[i].data = MemoryServices::declare_var( parm_items[i].data, item->size );
 
-            memcpy( parm_items[i].data, item->data, item->size ); // flawfinder: ignore
+            std::memcpy( parm_items[i].data, item->data, item->size ); // flawfinder: ignore
          } else {
-            parm_items[i].data = NULL;
+            parm_items[i].data = nullptr;
          }
       }
    }
@@ -276,16 +268,15 @@ void InteractionItem::checkpoint_queue()
 
 void InteractionItem::clear_parm_items()
 {
-   if ( parm_items != NULL ) {
+   if ( parm_items != nullptr ) {
       for ( size_t i = 0; i < parm_items_count; ++i ) {
          parm_items[i].clear();
       }
-      if ( trick_MM->is_alloced( static_cast< void * >( parm_items ) )
-           && trick_MM->delete_var( static_cast< void * >( parm_items ) ) ) {
-         message_publish( MSG_WARNING, "InteractionItem::clear_parm_items():%d WARNING failed to delete Trick Memory for 'parm_items'\n",
-                          __LINE__ );
+      if ( MemoryServices::is_alloced( parm_items )
+           && !MemoryServices::delete_var( parm_items ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to delete Trick Memory for 'parm_items'\n", MSG_WARNING );
       }
-      parm_items       = NULL;
+      parm_items       = nullptr;
       parm_items_count = 0;
    }
 }

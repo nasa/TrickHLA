@@ -25,6 +25,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{../../../source/TrickHLA/time/TrickThreadCoordinator.cpp}
 @trick_link_dependency{../../../source/TrickHLA/DebugHandler.cpp}
 @trick_link_dependency{../../../source/TrickHLA/Types.cpp}
+@trick_link_dependency{../../../source/TrickHLA/utils/ElapsedTimeStats.cpp}
 @trick_link_dependency{../../../source/TrickHLA/utils/MutexLock.cpp}
 @trick_link_dependency{../../../source/TrickHLA/utils/MutexProtection.cpp}
 
@@ -38,19 +39,19 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_TIME_MANAGEMENT_SERVICES_HH
 #define TRICKHLA_TIME_MANAGEMENT_SERVICES_HH
 
-// Trick includes.
-#include "trick/Flag.h"
+// System includes.
+#include <cstdint>
 
 // TrickHLA includes.
-#include "TrickHLA/CompileConfig.hh"
+#include "TrickHLA/CheckpointConversionBase.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/time/Int64Interval.hh"
 #include "TrickHLA/time/Int64Time.hh"
 #include "TrickHLA/time/TrickThreadCoordinator.hh"
+#include "TrickHLA/utils/ElapsedTimeStats.hh"
 #include "TrickHLA/utils/MutexLock.hh"
 #include "TrickHLA/utils/MutexProtection.hh"
-#include "TrickHLA/utils/Utilities.hh"
 
 // C++11 deprecated dynamic exception specifications for a function so we need
 // to silence the warnings coming from the IEEE 1516 declared functions.
@@ -79,7 +80,7 @@ namespace TrickHLA
 // helps to limit issues with recursive includes.
 class Federate;
 
-class TimeManagementServices : public TrickThreadCoordinator
+class TimeManagementServices : public TrickThreadCoordinator, public CheckpointConversionBase
 {
    // Let the Trick input processor access protected and private data.
    // InputProcessor is really just a marker class (does not really
@@ -90,6 +91,10 @@ class TimeManagementServices : public TrickThreadCoordinator
    // IMPORTANT Note: you must have the following line too.
    // Syntax: friend void init_attr<namespace>__<class name>();
    friend void init_attrTrickHLA__TimeManagementServices();
+
+   // Allow the Federate core classes to have access to protected
+   // and private data.
+   friend class Federate;
 
    //----------------------------- USER VARIABLES -----------------------------
    // The variables below are configured by the user in the input files.
@@ -112,11 +117,37 @@ class TimeManagementServices : public TrickThreadCoordinator
    //
    // Public constructors and destructor.
    //
-   /*! @brief Default constructor for the TrickHLA TimeManagementServices class. */
-   explicit TimeManagementServices( Federate *fed );
-   /*! @brief Destructor for the TrickHLA TimeManagementServices class. */
-   virtual ~TimeManagementServices();
+   /*! @brief Default constructor for the TrickHLA TimeManagementServices class.
+    *  @param fed Associated Federate instance. */
+   explicit TimeManagementServices( Federate &fed );
 
+   /*! @brief Destructor for the TrickHLA TimeManagementServices class. */
+   virtual ~TimeManagementServices() override;
+
+   //
+   // CheckpointConversionBase Interface.
+   //
+   /*! @brief Convert data to a form Trick can checkpoint. */
+   virtual void convert_data_before_checkpoint() override
+   {
+      return;
+   }
+
+   /*! @brief Restore data structures after loading a Trick checkpoint. */
+   virtual void restore_data_after_checkpoint() override
+   {
+      return;
+   }
+
+   /*! @brief Clear/release the memory used for the conversion data for the checkpoint. */
+   virtual void free_converted_data_for_checkpoint() override
+   {
+      return;
+   }
+
+   //
+   // Time management functions.
+   //
    /*! @brief Get the HLA time advance cycle time.
     *  @return HLA cycle time in seconds. */
    double get_HLA_cycle_time()
@@ -131,9 +162,6 @@ class TimeManagementServices : public TrickThreadCoordinator
       return this->HLA_cycle_time_in_base_time;
    }
 
-   //
-   // Time management initialization functions.
-   //
    /*! @brief Enable time constrained.
     *  @param time the granted HLA Logical time */
    void set_time_constrained_enabled( RTI1516_NAMESPACE::LogicalTime const &time );
@@ -174,27 +202,20 @@ class TimeManagementServices : public TrickThreadCoordinator
    void initialize_thread_state( double const main_thread_data_cycle_time );
 
    /*! @brief Verify the time constraints (i.e. Lookahead, LCTS, RT and dt). */
-   virtual bool verify_time_constraints();
+   virtual bool verify_time_constraints() override;
 
-   /*! @brief Shutdown this federate's time management. */
-   void shutdown_time_management();
+   /*! @brief Disable this federate's time management. */
+   void disable_time_management();
 
-   // TODO: Consider renaming these "shutdown" routines to disable.
-   /*! @brief Shutdown this federate's time constrained time management. */
-   void shutdown_time_constrained();
+   /*! @brief Disable this federate's time constrained time management. */
+   void disable_time_constrained();
 
-   /*! @brief Shutdown this federate's time regulating time management. */
-   void shutdown_time_regulating();
+   /*! @brief Disable this federate's time regulating time management. */
+   void disable_time_regulating();
 
    //
    // Routines to return federation state values.
    //
-   /*! @brief Get the pointer to the associated HLA RTI Ambassador instance.
-    *  @return Pointer to associated RTI Ambassador. */
-   RTI1516_NAMESPACE::RTIambassador *get_RTI_ambassador() const // cppcheck-suppress [functionStatic, unmatchedSuppression]
-   {
-      return RTI_ambassador.get();
-   }
 
    /*! @brief Get the current granted HLA federation execution time.
     *  @return Reference to current granted HLA federation execution time. */
@@ -345,25 +366,15 @@ class TimeManagementServices : public TrickThreadCoordinator
    bool time_regulating_state;  ///< @trick_units{--} Internal flag, federates HLA Time Regulation state (default: false).
    bool time_constrained_state; ///< @trick_units{--} Internal flag, federates HLA Time Constrained state (default: false).
 
-   uint64_t tag_wait_sum;   ///< @trick_units{--} Sum of all the TAG wait wallclock times.
-   uint64_t tag_wait_count; ///< @trick_units{--} Number of times we waited for TAG.
-
-   // Federation required associations.
-   //
-#if defined( IEEE_1516_2025 )
-#   if !defined( SWIG )
-   std::unique_ptr< RTI1516_NAMESPACE::RTIambassador > RTI_ambassador; ///< @trick_units{--} RTI ambassador.
-#   endif
-#else
-#   pragma GCC diagnostic push
-#   pragma GCC diagnostic ignored "-Wdeprecated"
-   std::auto_ptr< RTI1516_NAMESPACE::RTIambassador > RTI_ambassador; ///< @trick_units{--} RTI ambassador.
-#   pragma GCC diagnostic pop
-#endif // IEEE_1516_2025
+   ElapsedTimeStats tag_wait_stats; ///< @trick_units{--} Time Advance Grant (TAG) elapsed time statistics.
+   ElapsedTimeStats tar_tag_stats;  ///< @trick_units{--} Time Advance Request (TAR) to TAG elapsed time statistics.
+   ElapsedTimeStats tara_tag_stats; ///< @trick_units{--} TAR Available (TARA) to TAG elapsed time statistics.
 
   private:
    // Do not allow the copy constructor or assignment operator.
+   /*! @brief Do not allow the default constructor. */
    TimeManagementServices();
+
    /*! @brief Copy constructor for TimeManagementServices class.
     *  @details This constructor is private to prevent inadvertent copies. */
    TimeManagementServices( TimeManagementServices const &rhs );

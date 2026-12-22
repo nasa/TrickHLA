@@ -29,21 +29,24 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
 #include <ostream>
-#include <sstream>
+#include <string>
 
 // Trick includes.
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 #include "trick/vector_macros.h"
+
+// TrickhLA incluides.
+#include "TrickHLA/DebugHandler.hh"
 
 // SpaceFOM includes.
 #include "SpaceFOM/QuaternionData.hh"
 #include "SpaceFOM/RefFrameDataState.hh"
+#include "SpaceFOM/SpaceTimeCoordinateData.hh"
 
 using namespace std;
 using namespace SpaceFOM;
+using namespace TrickHLA;
 
 /*!
  * @job_class{initialization}
@@ -57,7 +60,8 @@ RefFrameDataState::RefFrameDataState()
 /*!
  * @job_class{initialization}
  */
-RefFrameDataState::RefFrameDataState( RefFrameDataState const &source )
+RefFrameDataState::RefFrameDataState(
+   RefFrameDataState const &source )
 {
    this->copy( source ); // NOLINT
 }
@@ -88,13 +92,14 @@ RefFrameDataState &RefFrameDataState::operator=(
 /*!
  * @job_class{scheduled}
  */
-void RefFrameDataState::copy( RefFrameDataState const &source )
+void RefFrameDataState::copy(
+   RefFrameDataState const &source )
 {
    // Copy the state.
    this->state = source.state;
 
    // Copy the accelerations.
-   for ( int iinc = 0; iinc < 3; iinc++ ) {
+   for ( int iinc = 0; iinc < 3; ++iinc ) {
       this->accel[iinc]     = source.accel[iinc];
       this->ang_accel[iinc] = source.ang_accel[iinc];
    }
@@ -144,24 +149,18 @@ bool RefFrameDataState::transform_to_parent(
    double wdot_e_t[3];
 
    // Check for null reference to transformed frame data.
-   if ( frame_out == NULL ) {
-      std::ostringstream errmsg;
-      errmsg << "SpaceFOM::RefFrameDataState::transform_to_parent() ERROR:%d NULL transformed frame reference!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str(), __LINE__ );
+   if ( frame_out == nullptr ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr transformed frame reference!\n", MSG_WARNING );
       return ( false );
    }
    // You cannot call this function on itself.
    if ( frame_out == this ) {
-      std::ostringstream errmsg;
-      errmsg << "SpaceFOM::RefFrameDataState::transform_to_parent() ERROR:%d Computation on itself is not allowed!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str(), __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Computation on itself is not allowed!\n", MSG_WARNING );
       return ( false );
    }
    // You cannot write into the 'to' frame.
    if ( frame_out == &frame_to ) {
-      std::ostringstream errmsg;
-      errmsg << "SpaceFOM::RefFrameDataState::transform_to_parent() ERROR:%d Not safe to compute into the 'to' frame!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str(), __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Not safe to compute into the 'to' frame!\n", MSG_WARNING );
       return ( false );
    }
 
@@ -278,24 +277,18 @@ bool RefFrameDataState::transform_to_child(
    double wdot_e_bdy[3];
 
    // Check for null reference to transformed frame data.
-   if ( frame_out == NULL ) {
-      std::ostringstream errmsg;
-      errmsg << "SpaceFOM::RefFrameDataState::transform_to_child() ERROR:%d NULL transformed frame reference!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str(), __LINE__ );
+   if ( frame_out == nullptr ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr transformed frame reference!\n", MSG_WARNING );
       return ( false );
    }
    // You cannot call this function on itself.
    if ( frame_out == this ) {
-      std::ostringstream errmsg;
-      errmsg << "SpaceFOM::RefFrameDataState::transform_to_parent() ERROR:%d Computation on itself is not allowed!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str(), __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Computation on itself is not allowed!\n", MSG_WARNING );
       return ( false );
    }
    // You cannot write into the 'to' frame.
    if ( frame_out == &frame_to ) {
-      std::ostringstream errmsg;
-      errmsg << "SpaceFOM::RefFrameDataState::transform_to_parent() ERROR:%d Not safe to compute into the 'to' frame!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str(), __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Not safe to compute into the 'to' frame!\n", MSG_WARNING );
       return ( false );
    }
 
@@ -411,7 +404,8 @@ bool RefFrameDataState::transform_to_child(
 /*!
  * @job_class{scheduled}
  */
-void RefFrameDataState::print_data( std::ostream &stream ) const
+void RefFrameDataState::print_data(
+   std::ostream &stream ) const
 {
    // Set the print precision.
    stream.precision( 15 );
@@ -419,24 +413,24 @@ void RefFrameDataState::print_data( std::ostream &stream ) const
    stream << "            position: "
           << "\t" << state.pos[0] << ", "
           << "\t\t" << state.pos[1] << ", "
-          << "\t\t" << state.pos[2] << endl;
+          << "\t\t" << state.pos[2] << "\n";
    stream << "            velocity: "
           << "\t" << state.vel[0] << ", "
           << "\t\t" << state.vel[1] << ", "
-          << "\t\t" << state.vel[2] << endl;
+          << "\t\t" << state.vel[2] << "\n";
    stream << "        acceleration: "
           << "\t" << accel[0] << ", "
           << "\t\t" << accel[1] << ", "
-          << "\t\t" << accel[2] << endl;
+          << "\t\t" << accel[2] << "\n";
    state.att.print_data( stream );
    stream << "    angular velocity: "
           << "\t" << state.ang_vel[0] << ", "
           << "\t\t" << state.ang_vel[1] << ", "
-          << "\t\t" << state.ang_vel[2] << endl;
+          << "\t\t" << state.ang_vel[2] << "\n";
    stream << "angular acceleration: "
           << "\t" << ang_accel[0] << ", "
           << "\t\t" << ang_accel[1] << ", "
-          << "\t\t" << ang_accel[2] << endl;
+          << "\t\t" << ang_accel[2] << "\n";
 
    return;
 }

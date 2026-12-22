@@ -33,16 +33,9 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstdlib>
-#include <cstring>
 #include <limits>
-#include <ostream>
 #include <sstream>
 #include <string>
-
-// Trick includes.
-#include "trick/message_proto.h"
-#include "trick/message_type.h"
 
 // TrickHLA includes.
 #include "TrickHLA/DebugHandler.hh"
@@ -51,13 +44,20 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/Interaction.hh"
 #include "TrickHLA/InteractionHandler.hh"
-#include "TrickHLA/Parameter.hh"
 #include "TrickHLA/Types.hh"
-#include "TrickHLA/time/Int64Interval.hh"
-#include "TrickHLA/time/Int64Time.hh"
+
+namespace TrickHLA
+{
+class Int64Interval;
+class Int64Time;
+class Parameter;
+} // namespace TrickHLA
 
 // HLA includes.
-#include "RTI/VariableLengthData.h"
+namespace RTI1516_NAMESPACE
+{
+class VariableLengthData;
+}
 
 using namespace std;
 using namespace TrickHLA;
@@ -68,7 +68,7 @@ using namespace RTI1516_NAMESPACE;
  */
 InteractionHandler::InteractionHandler() // RETURN: -- None.
    : initialized( false ),
-     interaction( NULL )
+     interaction( nullptr )
 {
    return;
 }
@@ -93,15 +93,13 @@ void InteractionHandler::initialize_callback(
 /*!
  * @job_class{default_data}
  */
-void InteractionHandler::set_interaction( TrickHLA::Interaction *inter )
+void InteractionHandler::set_interaction(
+   TrickHLA::Interaction *inter )
 {
    // Check for initialization.
    if ( initialized ) {
-      ostringstream errmsg;
-      errmsg << "TrickHLA::InteractionHandler::set_interaction():" << __LINE__
-             << " ERROR: The initialize() function has already been called" << endl;
-      // Print message and terminate.
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                               "The initialize() function has already been called\n" );
    }
 
    // Assign the object.
@@ -112,15 +110,15 @@ void InteractionHandler::set_interaction( TrickHLA::Interaction *inter )
 
 bool InteractionHandler::send_interaction()
 {
-   return ( ( interaction != NULL )
+   return ( ( interaction != nullptr )
                ? interaction->send( TrickHLA::EMPTY_USER_SUPPLIED_TAG )
                : false );
 }
 
 bool InteractionHandler::send_interaction(
-   VariableLengthData const &the_user_supplied_tag )
+   RTI1516_NAMESPACE::VariableLengthData const &the_user_supplied_tag )
 {
-   return ( ( interaction != NULL )
+   return ( ( interaction != nullptr )
                ? interaction->send( the_user_supplied_tag )
                : false );
 }
@@ -128,16 +126,16 @@ bool InteractionHandler::send_interaction(
 bool InteractionHandler::send_interaction(
    double send_HLA_time )
 {
-   return ( ( interaction != NULL )
+   return ( ( interaction != nullptr )
                ? interaction->send( send_HLA_time, TrickHLA::EMPTY_USER_SUPPLIED_TAG )
                : false );
 }
 
 bool InteractionHandler::send_interaction(
-   double                    send_HLA_time,
-   VariableLengthData const &the_user_supplied_tag )
+   double                                       send_HLA_time,
+   RTI1516_NAMESPACE::VariableLengthData const &the_user_supplied_tag )
 {
-   return ( ( interaction != NULL )
+   return ( ( interaction != nullptr )
                ? interaction->send( send_HLA_time, the_user_supplied_tag )
                : false );
 }
@@ -147,8 +145,7 @@ bool InteractionHandler::send_interaction(
 void InteractionHandler::receive_interaction(
    VariableLengthData const &the_user_supplied_tag )
 {
-   message_publish( MSG_NORMAL, "InteractionHandler::receive_interaction():%d\n",
-                    __LINE__ );
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
 }
 #pragma GCC diagnostic pop
 
@@ -164,44 +161,44 @@ Int64Time const &InteractionHandler::get_granted_time() const
 
 double InteractionHandler::get_sim_time() const
 {
-   if ( interaction != NULL ) {
+   if ( interaction != nullptr ) {
       Federate *fed = interaction->get_federate();
-      if ( fed != NULL ) {
+      if ( fed != nullptr ) {
          ExecutionControlBase const *exec_control = fed->get_execution_control();
-         if ( exec_control != NULL ) {
+         if ( exec_control != nullptr ) {
             return exec_control->get_sim_time();
          }
       }
    }
-   return -std::numeric_limits< double >::max();
+   return std::numeric_limits< double >::lowest();
 }
 
 double InteractionHandler::get_scenario_time() const
 {
-   if ( interaction != NULL ) {
+   if ( interaction != nullptr ) {
       Federate *fed = interaction->get_federate();
-      if ( fed != NULL ) {
+      if ( fed != nullptr ) {
          ExecutionControlBase const *exec_control = fed->get_execution_control();
-         if ( exec_control != NULL ) {
+         if ( exec_control != nullptr ) {
             return exec_control->get_scenario_time();
          }
       }
    }
-   return -std::numeric_limits< double >::max();
+   return std::numeric_limits< double >::lowest();
 }
 
 double InteractionHandler::get_cte_time() const
 {
-   if ( interaction != NULL ) {
+   if ( interaction != nullptr ) {
       Federate *fed = interaction->get_federate();
-      if ( fed != NULL ) {
+      if ( fed != nullptr ) {
          ExecutionControlBase const *exec_control = fed->get_execution_control();
-         if ( exec_control != NULL ) {
+         if ( exec_control != nullptr ) {
             return exec_control->get_cte_time();
          }
       }
    }
-   return -std::numeric_limits< double >::max();
+   return std::numeric_limits< double >::lowest();
 }
 
 /*!
@@ -223,28 +220,25 @@ Parameter *InteractionHandler::get_parameter(
 Parameter *InteractionHandler::get_parameter_and_validate(
    string const &param_FOM_name )
 {
-   // Make sure the FOM name is not NULL.
+   // Make sure the FOM name is not nullptr.
    if ( param_FOM_name.empty() ) {
-      ostringstream errmsg;
-      errmsg << "InteractionHandler::get_parameter_and_validate():" << __LINE__
-             << " ERROR: Unexpected NULL parameter FOM name specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                               "Unexpected nullptr parameter FOM name specified.\n" );
    }
 
    // Get the parameter by FOM name.
    Parameter *param = get_parameter( param_FOM_name );
 
    // Make sure we have found the parameter.
-   if ( param == NULL ) {
+   if ( param == nullptr ) {
       ostringstream errmsg;
-      errmsg << "InteractionHandler::get_parameter_and_validate():" << __LINE__
-             << " ERROR: For FOM interaction '" << interaction->get_FOM_name()
+      errmsg << "For FOM interaction '" << interaction->get_FOM_name()
              << "', failed to find the TrickHLA Parameter for an parameter named"
              << " '" << param_FOM_name << "'. Make sure the FOM parameter name is"
              << " correct, the FOM contains an parameter named '"
              << param_FOM_name << "' and that your input.py file is properly"
-             << " configured for this parameter." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " configured for this parameter.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
    return param;
 }

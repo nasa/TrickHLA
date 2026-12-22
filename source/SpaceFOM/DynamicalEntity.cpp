@@ -32,9 +32,8 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstdlib>
-#include <ostream>
 #include <sstream>
+#include <string>
 
 // Trick includes.
 #include "SpaceFOM/DynamicalEntity.hh"
@@ -55,7 +54,7 @@ using namespace SpaceFOM;
  * @job_class{initialization}
  */
 DynamicalEntity::DynamicalEntity() // RETURN: -- None.
-   : dynamical_data( NULL )
+   : dynamical_data( nullptr )
 {
    return;
 }
@@ -77,7 +76,7 @@ DynamicalEntity::DynamicalEntity(
  */
 DynamicalEntity::~DynamicalEntity() // RETURN: -- None.
 {
-   physical_data = NULL;
+   physical_data = nullptr;
 }
 
 /*!
@@ -86,13 +85,12 @@ DynamicalEntity::~DynamicalEntity() // RETURN: -- None.
 void DynamicalEntity::initialize()
 {
    // Check to make sure the DynamicalEntity data is set.
-   if ( dynamical_data == NULL ) {
+   if ( dynamical_data == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::DynamicalEntity::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL DynamicalEntityData: "
-             << pe_packing_data.name << endl;
+      errmsg << "Unexpected nullptr DynamicalEntityData: "
+             << pe_packing_data.name << "\n";
       // Print message and terminate.
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Mark this as initialized.
@@ -108,18 +106,16 @@ void DynamicalEntity::initialize()
  */
 void DynamicalEntity::set_data(
    PhysicalEntityData  *physical_data_ptr,
-   DynamicalEntityData *dynamics_data_ptr )
+   DynamicalEntityData *dynamical_data_ptr )
 {
    // Set the reference to the reference frame.
-   if ( dynamics_data_ptr == NULL ) {
+   if ( dynamical_data_ptr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::DynamicalEntity::set_data():" << __LINE__
-             << " ERROR: Unexpected NULL DynamicalEntityData: "
-             << pe_packing_data.name << endl;
-      // Print message and terminate.
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Unexpected nullptr DynamicalEntityData: "
+             << pe_packing_data.name << "\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
-   this->dynamical_data = dynamics_data_ptr;
+   this->dynamical_data = dynamical_data_ptr;
 
    // Set the Physical Entity data.
    PhysicalEntity::set_data( physical_data_ptr );

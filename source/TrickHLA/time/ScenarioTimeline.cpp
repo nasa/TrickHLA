@@ -1,7 +1,7 @@
 /*!
 @file TrickHLA/time/ScenarioTimeline.cpp
 @ingroup TrickHLA
-@brief This class represents the simulation timeline.
+@brief This class represents the scenario timeline.
 
 @copyright Copyright 2019 United States Government as represented by the
 Administrator of the National Aeronautics and Space Administration.
@@ -34,6 +34,7 @@ NASA, Johnson Space Center\n
 
 // TrickHLA includes.
 #include "TrickHLA/time/Int64BaseTime.hh"
+#include "TrickHLA/time/Int64Time.hh"
 #include "TrickHLA/time/ScenarioTimeline.hh"
 #include "TrickHLA/time/SimTimeline.hh"
 #include "TrickHLA/time/Timeline.hh"
@@ -69,14 +70,13 @@ ScenarioTimeline::~ScenarioTimeline()
 double ScenarioTimeline::compute_simulation_time(
    double const scenario_time )
 {
-   // Make sure to convert to a time on the sim-timeline for the minimum resolution.
-   return ( sim_timeline.convert( scenario_time - ( epoch + sim_offset ) ) );
+   return ( scenario_time - ( epoch + sim_offset ) );
 }
 
 double ScenarioTimeline::time_from_simulation_time(
    double const sim_time )
 {
-   return ( sim_time + ( epoch + sim_offset ) );
+   return ( sim_time + epoch + sim_offset );
 }
 
 Int64Time const ScenarioTimeline::compute_HLT(
@@ -89,7 +89,7 @@ Int64Time const ScenarioTimeline::compute_HLT(
 double ScenarioTimeline::time_from_HLT(
    Int64Time const &hlt )
 {
-   return ( hlt.get_time_in_seconds() + hlt_offset.get_time_in_seconds() + epoch );
+   return ( hlt.get_time_in_seconds() + epoch + hlt_offset.get_time_in_seconds() );
 }
 
 /*!
@@ -97,7 +97,7 @@ double ScenarioTimeline::time_from_HLT(
  */
 double ScenarioTimeline::get_time() const
 {
-   return ( epoch + sim_offset + sim_timeline.get_time() );
+   return ( sim_timeline.get_time() + epoch + sim_offset );
 }
 
 /*!

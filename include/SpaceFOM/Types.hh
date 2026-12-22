@@ -34,7 +34,6 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstdint>
-#include <string>
 
 // TrickHLA includes.
 #include "TrickHLA/Types.hh"
@@ -118,9 +117,9 @@ ExecutionModeEnum execution_mode_int16_to_enum( int16_t int_mode );
  *  @return SpaceFOM::ExecutionModeEnum as an equivalent TrickHLA::ExecutionModeEnum value.
  *  @param mode SpaceFOM::ExecutionModeEnum value to convert. */
 TrickHLA::ExecutionControlEnum to_execution_control_enum( ExecutionModeEnum mode );
-/*! @brief Convert a TrickHLA::ExecutionModeEnum value to an SpaceFOM::ExecutionModeEnum value.
- *  @return TrickHLA::ExecutionModeEnum as an equivalent SpaceFOM::ExecutionModeEnum value.
- *  @param mode TrickHLA::ExecutionModeEnum value to convert. */
+/*! @brief Convert a TrickHLA::ExecutionControlEnum value to an SpaceFOM::ExecutionModeEnum value.
+ *  @return TrickHLA::ExecutionControlEnum as an equivalent SpaceFOM::ExecutionModeEnum value.
+ *  @param mode TrickHLA::ExecutionControlEnum value to convert. */
 ExecutionModeEnum from_execution_control_enum( TrickHLA::ExecutionControlEnum mode );
 
 // Helper methods for these enumerations.

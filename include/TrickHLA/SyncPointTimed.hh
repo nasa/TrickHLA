@@ -36,9 +36,6 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_SYNC_POINT_TIMED_HH
 #define TRICKHLA_SYNC_POINT_TIMED_HH
 
-// System includes
-#include <string>
-
 // TrickHLA includes.
 #include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/SyncPoint.hh"
@@ -63,7 +60,7 @@ NASA, Johnson Space Center\n
 namespace TrickHLA
 {
 
-class SyncPointTimed : public TrickHLA::SyncPoint
+class SyncPointTimed : public SyncPoint
 {
    // Let the Trick input processor access protected and private data.
    // InputProcessor is really just a marker class (does not really
@@ -92,7 +89,7 @@ class SyncPointTimed : public TrickHLA::SyncPoint
    SyncPointTimed( std::wstring const &label, TrickHLA::Int64Time const &t );
 
    /*! @brief Destructor for the TrickHLA SyncPointTimed class. */
-   virtual ~SyncPointTimed();
+   virtual ~SyncPointTimed() override;
 
    // Accessor functions.
    /*! @brief Get the synchronization point action time.
@@ -111,16 +108,16 @@ class SyncPointTimed : public TrickHLA::SyncPoint
 
    /*! @brief Encode the user supplied tag data.
     *  @return The encoded user supplied tag. */
-   virtual RTI1516_NAMESPACE::VariableLengthData const encode_user_supplied_tag();
+   virtual RTI1516_NAMESPACE::VariableLengthData const encode_user_supplied_tag() override;
 
    /*! @brief Decode the user supplied data.
     *  @param supplied_tag The supplied tag to decode as the user supplied tag. */
-   virtual void decode_user_supplied_tag( RTI1516_NAMESPACE::VariableLengthData const &supplied_tag );
+   virtual void decode_user_supplied_tag( RTI1516_NAMESPACE::VariableLengthData const &supplied_tag ) override;
 
    // Utility functions.
    /*! @brief Create a string with the synchronization point label and current state.
     *  @return A string with the synchronization point label and current state. */
-   virtual std::string to_string();
+   virtual std::string to_string() override;
 
   protected:
    Int64Time time; ///< @trick_units{--} Synchronization point action time.

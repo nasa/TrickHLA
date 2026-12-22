@@ -1,5 +1,5 @@
 /*!
-@file Ball/WallsPacking.cpp
+@file Ball/src/WallsPacking.cpp
 @ingroup Ball
 @brief This class provides data packing for the BallWalls.
 
@@ -31,23 +31,15 @@ NASA, Johnson Space Center\n
 */
 
 // System include files.
-#include <cstdlib>
 #include <iostream>
-#include <limits>
-#include <math.h>
 #include <sstream>
 #include <string>
 
 // Trick include files.
 #include "trick/MemoryManager.hh"
-#include "trick/exec_proto.hh"
-#include "trick/matrix_macros.h"
-#include "trick/message_proto.h"
-#include "trick/vector_macros.h"
 
 // TrickHLA include files.
 #include "TrickHLA/Attribute.hh"
-#include "TrickHLA/CompileConfig.hh"
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/Object.hh"
 #include "TrickHLA/Packing.hh"
@@ -55,6 +47,7 @@ NASA, Johnson Space Center\n
 
 // Wall include files.
 #include "Ball/include/WallsPacking.hh"
+#include "Ball/include/ball_walls.h"
 
 using namespace std;
 using namespace TrickHLA;
@@ -65,15 +58,15 @@ using namespace TrickHLAModel;
  */
 WallsPacking::WallsPacking()
    : debug( false ),
-     floor_y_pos_attr( NULL ),
-     right_wall_x_pos_attr( NULL ),
-     ceiling_y_pos_attr( NULL ),
-     left_wall_x_pos_attr( NULL ),
+     floor_y_pos_attr( nullptr ),
+     right_wall_x_pos_attr( nullptr ),
+     ceiling_y_pos_attr( nullptr ),
+     left_wall_x_pos_attr( nullptr ),
      floor_y_pos( 0.0 ),
      right_wall_x_pos( 0.0 ),
      ceiling_y_pos( 0.0 ),
      left_wall_x_pos( 0.0 ),
-     walls( NULL )
+     walls( nullptr )
 {
    return;
 }
@@ -83,10 +76,10 @@ WallsPacking::WallsPacking()
  */
 WallsPacking::WallsPacking( BallWalls &walls_ref )
    : debug( false ),
-     floor_y_pos_attr( NULL ),
-     right_wall_x_pos_attr( NULL ),
-     ceiling_y_pos_attr( NULL ),
-     left_wall_x_pos_attr( NULL ),
+     floor_y_pos_attr( nullptr ),
+     right_wall_x_pos_attr( nullptr ),
+     ceiling_y_pos_attr( nullptr ),
+     left_wall_x_pos_attr( nullptr ),
      floor_y_pos( 0.0 ),
      right_wall_x_pos( 0.0 ),
      ceiling_y_pos( 0.0 ),
@@ -102,10 +95,10 @@ WallsPacking::WallsPacking( BallWalls &walls_ref )
 WallsPacking::~WallsPacking()
 {
    initialized           = false;
-   floor_y_pos_attr      = NULL;
-   right_wall_x_pos_attr = NULL;
-   ceiling_y_pos_attr    = NULL;
-   left_wall_x_pos_attr  = NULL;
+   floor_y_pos_attr      = nullptr;
+   right_wall_x_pos_attr = nullptr;
+   ceiling_y_pos_attr    = nullptr;
+   left_wall_x_pos_attr  = nullptr;
 }
 
 /*!
@@ -119,8 +112,8 @@ void WallsPacking::base_config(
    bool              publishes,
    TrickHLA::Object *mngr_object )
 {
-   string entity_name_str = string( sim_obj_name ) + "." + string( walls_obj_name );
-   string trick_name_str;
+   string const entity_name_str = string( sim_obj_name ) + "." + string( walls_obj_name );
+   string       trick_name_str;
 
    // Associate the instantiated Manager object with this packing object.
    this->object = mngr_object;
@@ -229,23 +222,20 @@ void WallsPacking::initialize_callback(
 void WallsPacking::pack()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "WallsPacking::pack():" << __LINE__
-             << " ERROR: The initialize() function has not been called!\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
    }
 
    // Check for latency/lag compensation.
-   if ( this->object->lag_comp == NULL ) {
+   if ( this->object->lag_comp == nullptr ) {
       pack_from_working_data();
    }
 
    // Print out debug information if desired.
    if ( debug ) {
       ostringstream msg;
-      msg << "WallsPacking::pack():" << __LINE__ << "\n";
+      msg << "\n";
       debug_print( msg );
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    return;
@@ -257,10 +247,7 @@ void WallsPacking::pack()
 void WallsPacking::unpack()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "WallsPacking::unpack():" << __LINE__
-             << " ERROR: The initialize() function has not been called!\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
    }
 
    // Transfer the packing data into the working data.
@@ -269,9 +256,9 @@ void WallsPacking::unpack()
    // Print out debug information if desired.
    if ( debug ) {
       ostringstream msg;
-      msg << "WallsPacking::unpack():" << __LINE__ << "\n";
+      msg << "\n";
       debug_print( msg );
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    return;

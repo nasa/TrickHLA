@@ -31,9 +31,11 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_BASIC_CLOCK_HH
 #define TRICKHLA_BASIC_CLOCK_HH
 
+// System includes.
+#include <cstdint>
+
 // Trick includes
 #include "trick/clock_proto.h"
-#include "trick/exec_proto.h"
 
 namespace TrickHLA
 {
@@ -53,10 +55,11 @@ class BasicClock
   public:
    // Public constructors and destructors.
    /*! @brief Default constructor for the TrickHLA BasicClock class. */
-   BasicClock() : first_pass( true )
+   BasicClock()
    {
       return;
    }
+
    /*! @brief Destructor for the TrickHLA BasicClock class. */
    virtual ~BasicClock()
    {
@@ -65,17 +68,21 @@ class BasicClock
 
    // Use implicit copy constructor and assignment operator.
 
-   // Get the GMT time in seconds.
    /*! @brief Get the computer system time in seconds.
     *  @return Computer system time in seconds. */
    static double get_time()
    {
-      // Convert from an integer time to a floating-point time in seconds.
-      return ( (double)clock_wall_time() / (double)exec_get_time_tic_value() );
+      return ( (double)get_time_in_microseconds() / 1000000.0 );
    }
 
-  private:
-   bool first_pass; ///< @trick_io{**} Flag indicates first pass to determine external clock.
+   /*! @brief Get the computer system time in microseconds.
+    *  @return Computer system time in microseconds. */
+   static int64_t get_time_in_microseconds()
+   {
+      // The Trick wall clock is an integer in microseconds regardless
+      // of the Trick time tic resolution.
+      return clock_wall_time();
+   }
 };
 
 } // namespace TrickHLA

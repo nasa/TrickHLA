@@ -31,11 +31,8 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
-#include <cstdlib>
-#include <cstring>
-#include <ostream>
 #include <sstream>
+#include <string>
 
 // SpaceFOM includes.
 #include "SpaceFOM/PhysicalInterface.hh"
@@ -55,7 +52,7 @@ using namespace SpaceFOM;
  * @job_class{initialization}
  */
 PhysicalInterface::PhysicalInterface()
-   : interface_data( NULL )
+   : interface_data( nullptr )
 {
    return;
 }
@@ -75,7 +72,7 @@ PhysicalInterface::PhysicalInterface(
  */
 PhysicalInterface::~PhysicalInterface()
 {
-   interface_data = NULL;
+   interface_data = nullptr;
 }
 
 /*!
@@ -84,13 +81,11 @@ PhysicalInterface::~PhysicalInterface()
 void PhysicalInterface::initialize()
 {
    // Check to make sure the PhysicalInterface data is set.
-   if ( interface_data == NULL ) {
+   if ( interface_data == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::PhysicalInterface::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL PhysicalInterfaceData: "
-             << packing_data.name << endl;
-      // Print message and terminate.
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Unexpected nullptr PhysicalInterfaceData: "
+             << packing_data.name << "\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 
@@ -183,7 +178,8 @@ void PhysicalInterface::unpack_into_working_data()
 /*!
  * @job_class{initialization}
  */
-void PhysicalInterface::set_name( std::string const &new_name )
+void PhysicalInterface::set_name(
+   std::string const &new_name )
 {
    // Call the base class method.
    PhysicalInterfaceBase::set_name( new_name );
@@ -197,7 +193,8 @@ void PhysicalInterface::set_name( std::string const &new_name )
 /*!
  * @job_class{initialization}
  */
-void PhysicalInterface::set_parent( std::string const &new_parent_name )
+void PhysicalInterface::set_parent(
+   std::string const &new_parent_name )
 {
    // Call the base class method.
    PhysicalInterfaceBase::set_parent( new_parent_name );
@@ -211,16 +208,15 @@ void PhysicalInterface::set_parent( std::string const &new_parent_name )
 /*!
  * @job_class{initialization}
  */
-void PhysicalInterface::set_data( PhysicalInterfaceData *interface_data_ptr )
+void PhysicalInterface::set_data(
+   PhysicalInterfaceData *interface_data_ptr )
 {
    // Set the reference to the PhysicalInterface data.
-   if ( interface_data_ptr == NULL ) {
+   if ( interface_data_ptr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::PhysicalInterface::set_data():" << __LINE__
-             << " ERROR: Unexpected NULL PhysicalInterfaceData: "
-             << packing_data.name << endl;
-      // Print message and terminate.
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Unexpected nullptr PhysicalInterfaceData: "
+             << packing_data.name << "\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
    this->interface_data = interface_data_ptr;

@@ -34,28 +34,29 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
-#include <ostream>
+#include <ostream> // IWYU pragma: keep
 #include <sstream>
 #include <string>
 
 // Trick includes.
-#include "trick/MemoryManager.hh"
 #include "trick/matrix_macros.h"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 #include "trick/vector_macros.h"
 
 // TrickHLA includes.
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
+#include "TrickHLA/Attribute.hh"
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
 #include "TrickHLA/DebugHandler.hh"
+#include "TrickHLA/MemoryServices.hh"
+#include "TrickHLA/MemoryServices_impl.hh" // NOLINT(misc-include-cleaner)
 #include "TrickHLA/Object.hh"
 #include "TrickHLA/Types.hh"
 
 // SpaceFOM includes.
 #include "SpaceFOM/DynamicalEntityBase.hh"
+#include "SpaceFOM/DynamicalEntityData.hh"
 #include "SpaceFOM/PhysicalEntityBase.hh"
-#if !defined( USE_SPACEFOM_ENCODERS )
+#if !defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
 #   include "SpaceFOM/SpaceTimeCoordinateConfig.hh"
 #endif
 
@@ -68,12 +69,12 @@ using namespace SpaceFOM;
  * @job_class{initialization}
  */
 DynamicalEntityBase::DynamicalEntityBase() // RETURN: -- None.
-   : force_attr( NULL ),
-     torque_attr( NULL ),
-     mass_attr( NULL ),
-     mass_rate_attr( NULL ),
-     inertia_attr( NULL ),
-     inertia_rate_attr( NULL )
+   : force_attr( nullptr ),
+     torque_attr( nullptr ),
+     mass_attr( nullptr ),
+     mass_rate_attr( nullptr ),
+     inertia_attr( nullptr ),
+     inertia_rate_attr( nullptr )
 {
    //
    // Initialize the additional DynamicalEntity packing data structure.
@@ -109,22 +110,22 @@ void DynamicalEntityBase::base_config(
 {
    string const entity_full_name_str = sim_obj_name + "." + entity_pkg_name;
 
-   // Make sure that the TrickHLA::Object pointer is not NULL.
-   // If NULL, this it means this object has not been allocated yet.
+   // Make sure that the TrickHLA::Object pointer is not nullptr.
+   // If nullptr, this it means this object has not been allocated yet.
    // If not allocated, there are two options:
    // 1). We are configuring in the input file, which is okay.
    // 2). We are configuring in default_data but forgot to allocate and
    //     assign the associated object in the 'create_connections()' routine.
-   if ( mngr_object == NULL ) {
+   if ( mngr_object == nullptr ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
          ostringstream errmsg;
-         errmsg << "DynamicalEntityBase::base_config() WARNING: " << endl
-                << "\tThe TrickHLA::Object associated with object \'" << entity_fed_name << "\' is NULL." << endl
-                << "\tEither of the two things are possible:" << endl
-                << "\t1). We are configuring in the input file, which is okay." << endl
-                << "\t2). We are configuring in default_data but forgot to allocate and" << endl
+         errmsg << "\n"
+                << "\tThe TrickHLA::Object associated with object \'" << entity_fed_name << "\' is nullptr.\n"
+                << "\tEither of the two things are possible:\n"
+                << "\t1). We are configuring in the input file, which is okay.\n"
+                << "\t2). We are configuring in default_data but forgot to allocate and\n"
                 << "\t    assign the associated object in the 'create_connections()' routine.";
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
       return;
    } else {
@@ -134,10 +135,7 @@ void DynamicalEntityBase::base_config(
 
    // Set the entity name from the entity federation name.
    if ( entity_fed_name.empty() ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::DynamicalEntityBase::default_data():" << __LINE__
-             << " ERROR: Unexpected empty federation instance DynamicalEntity name!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected empty federation instance DynamicalEntity name!\n" );
    } else {
       set_name( entity_fed_name );
    }
@@ -152,7 +150,7 @@ void DynamicalEntityBase::base_config(
    object->packing             = this;
    // Allocate the attributes for the DynamicalEntity HLA object.
    object->attr_count = 15;
-   object->attributes = static_cast< TrickHLA::Attribute * >( trick_MM->declare_var( "TrickHLA::Attribute", object->attr_count ) );
+   object->attributes = MemoryServices::declare_var( object->attributes, object->attr_count );
 
    bool const publish_attr   = create || publish;
    bool const subscribe_attr = !create || subscribe;
@@ -192,7 +190,7 @@ void DynamicalEntityBase::base_config(
    object->attributes[3].locally_owned = create;
    object->attributes[3].rti_encoding  = TrickHLA::ENCODING_UNICODE_STRING;
 
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
    object->attributes[4].FOM_name      = "state";
    object->attributes[4].trick_name    = entity_full_name_str + string( ".stc_encoder.buffer" );
    object->attributes[4].config        = TrickHLA::CONFIG_INITIALIZE_AND_CYCLIC;
@@ -213,7 +211,7 @@ void DynamicalEntityBase::base_config(
       subscribe_attr,
       create );
 
-#endif // USE_SPACEFOM_ENCODERS
+#endif // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
 
    object->attributes[5].FOM_name      = "acceleration";
    object->attributes[5].trick_name    = entity_full_name_str + string( ".pe_packing_data.accel" );
@@ -347,22 +345,17 @@ void DynamicalEntityBase::pack()
 {
    // Check for initialization.
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "DynamicalEntityBase::pack():" << __LINE__
+
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
-             << " ERROR: The initialize() function has not been called!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
 #else
-             << " WARNING: The initialize() function has not been called!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n", MSG_WARNING );
 #endif
    }
 
    // Print out debug information if desired.
    if ( debug ) {
-      ostringstream msg;
-      msg << "DynamicalEntityBase::pack():" << __LINE__ << endl;
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
    // Call the PhysicalEntityBase pack routine.
@@ -377,23 +370,19 @@ void DynamicalEntityBase::pack()
 void DynamicalEntityBase::unpack()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "DynamicalEntityBase::unpack():" << __LINE__
+
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
-             << " ERROR: The initialize() function has not been called!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
 #else
-             << " WARNING: The initialize() function has not been called!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n", MSG_WARNING );
 #endif
    }
 
    // Print out debug information if desired.
    if ( debug ) {
       ostringstream msg;
-      msg << "DynamicalEntityBase::unpack():" << __LINE__ << endl
-          << "DynamicalEntity: lag comp type: " << this->object->lag_comp_type << endl;
-      message_publish( MSG_WARNING, msg.str().c_str() );
+      msg << "\nDynamicalEntity: lag comp type: " << this->object->lag_comp_type << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
    }
 
    // Call the PhysicalEntityBase unpack routine.

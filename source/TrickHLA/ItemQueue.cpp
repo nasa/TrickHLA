@@ -32,17 +32,14 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstddef>
-#include <ostream>
 #include <sstream>
 #include <string>
 
-// Trick includes.
-#include "trick/message_proto.h"
-#include "trick/message_type.h"
-
 // TrickHLA includes.
+#include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/Item.hh"
 #include "TrickHLA/ItemQueue.hh"
+#include "TrickHLA/utils/MutexLock.hh"
 #include "TrickHLA/utils/MutexProtection.hh"
 
 using namespace std;
@@ -54,8 +51,8 @@ using namespace TrickHLA;
 ItemQueue::ItemQueue()
    : mutex(),
      count( 0 ),
-     head( NULL ),
-     tail( NULL )
+     head( nullptr ),
+     tail( nullptr )
 {
    return;
 }
@@ -81,7 +78,7 @@ ItemQueue::~ItemQueue()
 bool ItemQueue::empty()
 {
    MutexProtection const auto_unlock_mutex( &mutex );
-   return ( head == NULL );
+   return ( head == nullptr );
 }
 
 /*!
@@ -125,13 +122,13 @@ void ItemQueue::pop()
    // mutex even if there is an exception.
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   if ( head != NULL ) {
+   if ( head != nullptr ) {
       Item const *item = head;
 
       // Adjust the "head" to point to the next item in the linked-list.
       if ( head == tail ) {
-         head  = NULL;
-         tail  = NULL;
+         head  = nullptr;
+         tail  = nullptr;
          count = 0;
       } else {
          head = item->next;
@@ -157,7 +154,7 @@ void ItemQueue::push( // RETURN: -- None.
    MutexProtection const auto_unlock_mutex( &mutex );
 
    // Add the item to the tail-end of the linked list.
-   if ( tail == NULL ) {
+   if ( tail == nullptr ) {
       head = item;
    } else {
       tail->next = item;
@@ -170,7 +167,7 @@ void ItemQueue::push( // RETURN: -- None.
  * @brief Prints the 'head' pointers for all elements in the queue.
  * @param name Name of the caller.
  * */
-void ItemQueue::dump_linked_list(
+void ItemQueue::print_linked_list(
    string const &name )
 {
    // When auto_unlock_mutex goes out of scope it automatically unlocks the
@@ -178,11 +175,11 @@ void ItemQueue::dump_linked_list(
    MutexProtection const auto_unlock_mutex( &mutex );
 
    ostringstream msg;
-   msg << "ItemQueue::dump_linked_list(" << name << "):" << __LINE__ << " ";
-   for ( Item const *item = head; item != NULL; item = item->next ) {
+   msg << "List:'" << name << "' ";
+   for ( Item const *item = head; item != nullptr; item = item->next ) {
       msg << item << "->";
    }
-   msg << "NULL" << endl;
+   msg << "nullptr\n";
 
-   message_publish( MSG_NORMAL, msg.str().c_str() );
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
 }

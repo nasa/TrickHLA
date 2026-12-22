@@ -33,14 +33,8 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_VARIABLE_ARRAY_ENCODER_BASE_HH
 #define TRICKHLA_VARIABLE_ARRAY_ENCODER_BASE_HH
 
-// System includes.
-#include <cstddef>
-#include <string>
-#include <vector>
-
 // Trick includes.
 #include "trick/attributes.h"
-#include "trick/memorymanager_c_intf.h"
 #include "trick/parameter_types.h"
 
 // TrickHLA includes.
@@ -92,17 +86,20 @@ class VariableArrayEncoderBase : public EncoderBase
                              std::string const &name );
 
    /*! @brief Destructor for the TrickHLA VariableArrayEncoderBase class. */
-   virtual ~VariableArrayEncoderBase();
+   virtual ~VariableArrayEncoderBase() override;
 
-   virtual void update_before_encode();
+   virtual void update_before_encode() override;
 
-   virtual void update_after_decode();
+   virtual void update_after_decode() override;
 
-   virtual std::size_t get_data_size();
+   virtual std::size_t get_data_size() override;
 
-   virtual std::string to_string()
+   virtual std::string to_string() override
    {
-      return "VariableArrayEncoderBase[" + data_name + "]";
+      update_before_encode();
+      return "VariableArrayEncoderBase[size:" + std::to_string( var_element_count )
+             + ", bytes:" + std::to_string( get_data_size() )
+             + ", " + data_name + "]";
    }
 
    void calculate_var_element_count();
@@ -140,6 +137,8 @@ class VariableArrayEncoderBase : public EncoderBase
    TRICK_TYPE type; ///< @trick_units{--} The trick variable type.
 
    std::string type_name; ///< @trick_units{--} String representation of the data type or user defined type.
+
+   std::size_t type_size; ///< @trick_units{--} The primitive variable size in bytes.
 
    void *var_address; ///< @trick_units{--} Address of the actual trick variable.
 

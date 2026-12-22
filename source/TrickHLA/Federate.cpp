@@ -3,7 +3,7 @@
 @ingroup TrickHLA
 @brief This class provides basic services for an HLA federate.
 
-@copyright Copyright 2019 United States Government as represented by the
+@copyright Copyright 2026 United States Government as represented by the
 Administrator of the National Aeronautics and Space Administration.
 No copyright is claimed in the United States under Title 17, U.S. Code.
 All Other Rights Reserved.
@@ -19,8 +19,11 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{ExecutionControlBase.cpp}
 @trick_link_dependency{FedAmb.cpp}
 @trick_link_dependency{Federate.cpp}
-@trick_link_dependency{Manager.cpp}
+@trick_link_dependency{InteractionServices.cpp}
+@trick_link_dependency{MemoryServices.cpp}
+@trick_link_dependency{ObjectServices.cpp}
 @trick_link_dependency{SaveRestoreServices.cpp}
+@trick_link_dependency{ReportingServices.cpp}
 @trick_link_dependency{Types.cpp}
 @trick_link_dependency{time/TimeManagementServices.cpp}
 @trick_link_dependency{time/TrickThreadCoordinator.cpp}
@@ -31,10 +34,11 @@ NASA, Johnson Space Center\n
 
 @revs_title
 @revs_begin
-@rev_entry{Edwin Z. Crues, Titan Systems Corp., DIS, Titan Systems Corp., --, Initial investigation.}
+@rev_entry{Edwin Z. Crues, Titan Systems Corp., DIS, Jan 2004, --, Initial investigation.}
 @rev_entry{Dan Dexter, NASA ER7, TrickHLA, March 2019, --, Version 2 origin.}
 @rev_entry{Edwin Z. Crues, NASA ER7, TrickHLA, Jan 2019, --, SRFOM support & test.}
 @rev_entry{Edwin Z. Crues, NASA ER7, TrickHLA, March 2019, --, Version 3 rewrite.}
+@rev_entry{Edwin Z. Crues, NASA ER7, TrickHLA, May 2026, --, Adjustments for SaveRestore support.}
 @revs_end
 
 */
@@ -43,35 +47,36 @@ NASA, Johnson Space Center\n
 #include <climits>
 #include <cstdint>
 #include <cstdlib>
-#include <cstring>
-#include <ostream>
+#include <ios> // IWYU pragma: keep
+#include <map>
+#include <memory>
 #include <set>
 #include <sstream>
 #include <string>
-#if defined( IEEE_1516_2025 )
-#   include <memory>
-#endif // IEEE_1516_2025
+// IWYU pragma: no_include <_stdlib.h>
 
 // Trick includes.
-#include "trick/MemoryManager.hh"
 #include "trick/exec_proto.h"
-#include "trick/memorymanager_c_intf.h"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 #include "trick/sim_mode.h"
 
 // TrickHLA includes.
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/ExecutionControlBase.hh"
 #include "TrickHLA/Federate.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
+#include "TrickHLA/InteractionServices.hh"
 #include "TrickHLA/KnownFederate.hh"
-#include "TrickHLA/Manager.hh"
+#include "TrickHLA/MemoryServices.hh"
 #include "TrickHLA/Object.hh"
+#include "TrickHLA/ObjectServices.hh"
+#include "TrickHLA/ReportingServices.hh"
 #include "TrickHLA/SaveRestoreServices.hh"
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/time/TimeManagementServices.hh"
+#include "TrickHLA/utils/ElapsedTimeStats.hh"
+#include "TrickHLA/utils/MutexLock.hh"
 #include "TrickHLA/utils/MutexProtection.hh"
 #include "TrickHLA/utils/SleepTimeout.hh"
 #include "TrickHLA/utils/StringUtilities.hh"
@@ -82,6 +87,13 @@ NASA, Johnson Space Center\n
 #else
 #   include "TrickHLA/FedAmbHLA3.hh"
 #endif // IEEE_1516_2025
+
+namespace TrickHLA
+{
+class ExecutionConfigurationBase;
+
+enum class THLAReportFormatEnum : uint16_t;
+} // namespace TrickHLA
 
 // C++11 deprecated dynamic exception specifications for a function so we need
 // to silence the warnings coming from the IEEE 1516 declared functions.
@@ -100,12 +112,16 @@ NASA, Johnson Space Center\n
 #include "RTI/Typedefs.h"
 #include "RTI/VariableLengthData.h"
 #include "RTI/encoding/BasicDataElements.h"
+#include "RTI/encoding/DataElement.h"
 #include "RTI/encoding/EncodingExceptions.h"
+#include "RTI/encoding/HLAopaqueData.h"
 #include "RTI/encoding/HLAvariableArray.h"
 
 #if defined( IEEE_1516_2025 )
 #   include "RTI/RtiConfiguration.h"
+#   include "RTI/time/LogicalTime.h"
 #else
+#   include "RTI/LogicalTime.h"
 #   pragma GCC diagnostic pop
 #endif // IEEE_1516_2025
 
@@ -113,20 +129,52 @@ using namespace RTI1516_NAMESPACE;
 using namespace std;
 using namespace TrickHLA;
 
+//--------------------------------------------------------------------
+// Joined federate update process state enumeration support functions.
+//--------------------------------------------------------------------
+std::string TrickHLA::to_string(
+   THLAFederateUpdateProcessEnum update_state )
+{
+   switch ( update_state ) {
+      case THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_NONE:
+         return ( "FEDERATE_UPDATE_NONE" );
+         break;
+      case THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_ACTIVATE:
+         return ( "FEDERATE_UPDATE_ACTIVATE" );
+         break;
+      case THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_INITIATED:
+         return ( "FEDERATE_UPDATE_INITIATED" );
+         break;
+      case THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_RECEIVED:
+         return ( "FEDERATE_UPDATE_RECEIVED" );
+         break;
+      case THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_IN_PROGRESS:
+         return ( "FEDERATE_UPDATE_IN_PROGRESS" );
+         break;
+      case THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_COMPLETE:
+         return ( "FEDERATE_UPDATE_COMPLETE" );
+         break;
+      case THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_FAILED:
+         return ( "FEDERATE_UPDATE_FAILED" );
+         break;
+      default:
+         return ( "FEDERATE_UPDATE_UNKNOWN" );
+   }
+   return ( "FEDERATE_UPDATE_UNKNOWN" );
+}
+
 /*!
  * @details NOTE: In most cases, we would allocate and set default names in
  * the constructor. However, since we want this class to be Input Processor
  * friendly, we cannot do that here since the Input Processor may not have
- * been initialized yet. So, we have to set the name information to NULL and
+ * been initialized yet. So, we have to set the name information to nullptr and
  * then allocate and set the defaults in the initialization job if not
  * already set in the input stream.
  *
  * @job_class{initialization}
  */
 Federate::Federate()
-   : TimeManagementServices( this ),
-     SaveRestoreServices( this ),
-     name(),
+   : name(),
      type(),
      federation_name(),
      rti_address(),
@@ -135,22 +183,16 @@ Federate::Federate()
      MIM_module(),
      join_constraint( TrickHLA::FEDERATE_JOIN_EARLY_OR_LATE ),
      enable_known_feds( true ),
-     known_feds_count( 0 ),
-     known_feds( NULL ),
      debug_level( TrickHLA::DEBUG_LEVEL_NO_TRACE ),
      code_section( TrickHLA::DEBUG_SOURCE_ALL_MODULES ),
-     wait_status_time( 30.0 ),
      can_rejoin_federation( false ),
-     freeze_delay_frames( 2 ),
-     unfreeze_after_save( false ),
      federation_created_by_federate( false ),
      federation_exists( false ),
      federation_joined( false ),
      all_federates_joined( false ),
      connected( false ),
      shutdown_called( false ),
-     got_startup_sync_point( false ),
-     make_copy_of_run_directory( false ),
+     publish_data( true ),
      MOM_HLAfederation_class_handle(),
      MOM_HLAfederatesInFederation_handle(),
      MOM_HLAautoProvide_handle(),
@@ -161,19 +203,33 @@ Federate::Federate()
      MOM_HLAfederateType_handle(),
      MOM_HLAfederateName_handle(),
      MOM_HLAfederate_handle(),
-     MOM_HLAfederate_instance_name_map(),
      joined_federate_mutex(),
-     joined_federate_name_map(),
-     joined_federate_handles(),
-     joined_federate_names(),
-     federate_ambassador( NULL ),
-     manager( NULL ),
-     execution_control( NULL )
+     joined_federates_map(),
+     federate_update_state( THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_NONE ),
+     federate_ambassador( *this ),
+     time_management_service( *this ),
+     object_service( *this ),
+     interaction_service( *this ),
+     save_restore_service( *this ),
+     reporting_service( *this ),
+     execution_control( nullptr ),
+     execution_config( nullptr ),
+     hla_logical_time( 0 ),
+     hlt_seconds( 0.0 ),
+     elapsed_time( 0.0 ),
+     scenario_time( 0.0 )
+#if defined( IEEE_1516_2010 )
+     ,
+     RTI_ambassador( nullptr )
+#endif
 {
    TRICKHLA_INIT_FPU_CONTROL_WORD;
 
    // As a sanity check validate the FPU code word.
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+
+   // Set the global memory services pointer.
+   TrickHLA::memory_services = &( this->memory_services );
 }
 
 /*!
@@ -183,30 +239,17 @@ Federate::Federate()
  */
 Federate::~Federate()
 {
-   // Free the memory used by the array of known Federates for the Federation.
-   clear_known_feds();
-   known_feds_count = 0;
+   // Clear the list of known federates.
+   known_federates.clear();
 
-   // Clear the joined federate name map.
-   joined_federate_name_map.clear();
-
-   // Clear the set of federate handles for the joined federates.
-   joined_federate_handles.clear();
-
-   // Clear the list of joined federate names.
-   joined_federate_names.clear();
+   // Clear the list of joined federates.
+   joined_federates_map.clear();
 
    // Clear the MOM HLAfederation instance name map.
    MOM_HLAfederation_instance_name_map.clear();
 
-   // Clear the list of discovered object federate names.
-   MOM_HLAfederate_instance_name_map.clear();
-
-   // Set the references to the ambassadors.
-   federate_ambassador = NULL;
-
    // Make sure we destroy the mutex.
-   time_adv_state_mutex.destroy();
+   time_management_service.time_adv_state_mutex.destroy();
    joined_federate_mutex.destroy();
 }
 
@@ -217,12 +260,12 @@ void Federate::print_version()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
       ostringstream msg;
-      msg << "Federate::print_version():" << __LINE__ << endl
-          << "     TrickHLA-version:'" << Utilities::get_version() << "'" << endl
-          << "TrickHLA-release-date:'" << Utilities::get_release_date() << "'" << endl
-          << "             RTI-name:'" << Utilities::get_rti_name() << "'" << endl
-          << "          RTI-version:'" << Utilities::get_rti_version() << "'" << endl;
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      msg << "\n"
+          << "     TrickHLA-version:'" << Utilities::get_version() << "'\n"
+          << "TrickHLA-release-date:'" << Utilities::get_release_date() << "'\n"
+          << "             RTI-name:'" << Utilities::get_rti_name() << "'\n"
+          << "          RTI-version:'" << Utilities::get_rti_version() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 
@@ -263,27 +306,23 @@ void Federate::fix_FPU_control_word()
  * @job_class{default_data}
  */
 void Federate::setup(
-   FedAmb               &federate_amb,
-   Manager              &federate_manager,
-   ExecutionControlBase &federate_execution_control )
+   ExecutionControlBase       &federate_execution_control,
+   ExecutionConfigurationBase &federate_execution_config )
 {
-   // Set the Federate ambassador.
-   this->federate_ambassador = &federate_amb;
-
-   // Set the Federate manager.
-   this->manager = &federate_manager;
-
    // Set the Federate execution control.
    this->execution_control = &federate_execution_control;
 
-   // Setup the TrickHLA::FedAmb instance.
-   federate_ambassador->setup( *this, *( this->manager ) );
+   // Set the association in the Federate Ambassador.
+   federate_ambassador.execution_control = this->execution_control;
 
-   // Setup the TrickHLA::Manager instance.
-   manager->setup( *this, *( this->execution_control ) );
+   // Set the Federate execution configuration.
+   this->execution_config = &federate_execution_config;
+
+   // Register the ExecutionControl instance with the TrickHLA::SaveRestoreServices instance.
+   this->save_restore_service.execution_control = &federate_execution_control;
 
    // Set up the TrickHLA::ExecutionControl instance.
-   execution_control->setup( *this, *( this->manager ) );
+   this->execution_control->setup( *this );
 }
 
 /*! @brief Initialization the debug settings, show the version and apply
@@ -297,19 +336,21 @@ void Federate::initialize_debug()
    // Verify the debug level is correct just in case the user specifies it in
    // the input.py file as an integer instead of using the ENUM values...
    if ( ( this->debug_level < DEBUG_LEVEL_NO_TRACE ) || ( this->debug_level > DEBUG_LEVEL_FULL_TRACE ) ) {
-      message_publish( MSG_WARNING, "Federate::initialize_debug():%d You specified an \
-invalid debug level '%d' in the input.py file using an integer value instead of \
-an ENUM. Please double check the value you specified in the input.py file against \
-the documented ENUM values.\n",
-                       __LINE__, (int)this->debug_level );
+      ostringstream errmsg;
+      errmsg << "You specified an invalid debug level '" << (int)this->debug_level
+             << "' in the input.py file using an integer value instead of an ENUM."
+             << " Please double check the value you specified in the input.py file"
+             << " against the documented ENUM values.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+
       if ( this->debug_level < DEBUG_LEVEL_NO_TRACE ) {
          this->debug_level = DEBUG_LEVEL_NO_TRACE;
-         message_publish( MSG_WARNING, "Federate::initialize_debug():%d No TrickHLA debug messages will be emitted.\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "No TrickHLA debug messages will be emitted.\n", MSG_WARNING );
       } else {
          this->debug_level = DEBUG_LEVEL_FULL_TRACE;
-         message_publish( MSG_WARNING, "Federate::initialize_debug():%d All TrickHLA debug messages will be emitted.\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "All TrickHLA debug messages will be emitted.\n", MSG_WARNING );
       }
    }
 
@@ -321,7 +362,7 @@ the documented ENUM values.\n",
 
    // Refresh the HLA time constants since the base time units may have changed
    // from a setting in the input file.
-   refresh_HLA_time_constants();
+   time_management_service.refresh_HLA_time_constants();
 }
 
 /*!
@@ -335,39 +376,17 @@ void Federate::initialize()
 {
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-   // Check to make sure we have a reference to the TrickHLA::FedAmb.
-   if ( federate_ambassador == NULL ) {
-      ostringstream errmsg;
-      errmsg << "Federate::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL TrickHLA::FedAmb." << endl;
-      DebugHandler::terminate( errmsg.str() );
-      return;
-   }
-
-   // Check to make sure we have a reference to the TrickHLA::Manager.
-   if ( manager == NULL ) {
-      ostringstream errmsg;
-      errmsg << "Federate::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL TrickHLA::Manager." << endl;
-      DebugHandler::terminate( errmsg.str() );
-      return;
-   }
-
    // Check to make sure we have a reference to the TrickHLA::ExecutionControlBase.
-   if ( execution_control == NULL ) {
-      ostringstream errmsg;
-      errmsg << "Federate::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL TrickHLA::ExecutionControlBase." << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( execution_control == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                               "Unexpected nullptr TrickHLA::ExecutionControlBase.\n" );
       return;
    }
 
    // Make sure the federate name has been specified.
    if ( name.empty() ) {
-      ostringstream errmsg;
-      errmsg << "Federate::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL federate name." << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                               "Unexpected empty federate name.\n" );
       return;
    }
 
@@ -377,13 +396,34 @@ void Federate::initialize()
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::initialize():%d Federate:\"%s\" Type:\"%s\"\n",
-                       __LINE__, name.c_str(), type.c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Federate:'" )
+                                      .append( name )
+                                      .append( "' Type:'" )
+                                      .append( type )
+                                      .append( "'\n" ) );
    }
 
-   federate_ambassador->initialize();
+   object_service.verify_object_arrays();
+   interaction_service.verify_interaction_arrays();
 
-   manager->verify_object_and_interaction_arrays();
+   /*
+    * Set the HLA Save directory for HLA Save and Restore.
+    * This may look like an odd way to set that directory.  However, if the
+    * directory is set in the input file, it will only test for the
+    * existence of the directory.  If it is not set in the input file, it
+    * will pull the defaults from the Trick simulation execution.
+    */
+   save_restore_service.set_HLA_save_directory( save_restore_service.get_HLA_save_directory() );
+
+   /*
+    * Set the directory in which to generate the reports.
+    * This may look like an odd way to set that directory.  However, if the
+    * directory is set in the input file, it will only test for the
+    * existence of the directory.  If it is not set in the input file, it
+    * will pull the defaults from the Trick simulation execution.
+    */
+   reporting_service.set_reports_directory( reporting_service.get_reports_directory() );
 
    execution_control->initialize();
 
@@ -399,88 +439,74 @@ void Federate::initialize()
 void Federate::restart_initialization()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::restart_initialization():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
-   TimeManagementServices::restart_initialization();
+   time_management_service.restart_initialization();
 
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-   if ( federate_ambassador == NULL ) {
-      ostringstream errmsg;
-      errmsg << "Federate::restart_initialization():" << __LINE__
-             << " ERROR: NULL pointer to FederateAmbassador!" << endl;
-      DebugHandler::terminate( errmsg.str() );
-      return;
-   }
-
    // Verify the federate name.
    if ( name.empty() ) {
-      ostringstream errmsg;
-      errmsg << "Federate::restart_initialization():" << __LINE__
-             << " ERROR: NULL or zero length Federate Name." << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Empty length Federate Name.\n" );
       return;
    }
 
    // Verify the FOM-modules value.
    if ( FOM_modules.empty() ) {
       ostringstream errmsg;
-      errmsg << "Federate::restart_initialization():" << __LINE__
-             << " ERROR: Invalid FOM-modules."
+      errmsg << "Invalid FOM-modules."
              << " Please check your input.py or modified-data files to make sure"
              << " 'FOM_modules' is correctly specified, where 'FOM_modules' is"
-             << " a comma separated list of FOM-module filenames." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " a comma separated list of FOM-module filenames.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Verify the Federation execution name.
    if ( federation_name.empty() ) {
       ostringstream errmsg;
-      errmsg << "Federate::restart_initialization():" << __LINE__
-             << " ERROR: Invalid Federate Execution Name."
+      errmsg << "Invalid Federate Execution Name."
              << " Please check your input.py or modified-data files to make sure"
-             << " the 'federation_name' is correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " the 'federation_name' is correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Check if there are known Federate in the Federation.
    if ( enable_known_feds ) {
 
       // Only need to do anything if there are known federates.
-      if ( ( known_feds_count <= 0 ) || ( known_feds == NULL ) ) {
-
-         // Make sure the count reflects the state of the array.
-         known_feds_count = 0;
-
+      if ( known_federates.empty() ) {
          // If we are enabling known federates, then there probably should be some.
-         ostringstream errmsg;
-         errmsg << "Federate::restart_initialization():" << __LINE__
-                << " ERROR: No Known Federates Specified for the Federation." << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                                  "No Known Federates Specified for the Federation.\n" );
       }
 
-      if ( known_feds_count >= INT_MAX ) {
+      if ( known_federates.size() >= INT_MAX ) {
          ostringstream errmsg;
-         errmsg << "Federate::restart_initialization():" << __LINE__
-                << " ERROR: Known Federates count (" << known_feds_count
-                << ") is >= " << INT_MAX << "!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         errmsg << "Known Federates count (" << known_federates.size()
+                << ") is >= " << INT_MAX << "!\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
 
       // Validate the name of each Federate known to be in the Federation.
-      for ( int i = 0; i < known_feds_count; ++i ) {
+      for ( size_t i = 0; i < known_federates.size(); ++i ) {
 
          // A zero length Federate name is not allowed.
-         if ( known_feds[i].name.empty() ) {
+         if ( known_federates[i].name.empty() ) {
             ostringstream errmsg;
-            errmsg << "Federate::restart_initialization():" << __LINE__
-                   << " ERROR: Invalid name of known Federate at array index: "
-                   << i << endl;
-            DebugHandler::terminate( errmsg.str() );
+            errmsg << "Invalid name of known Federate at array index: "
+                   << i << "\n";
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          }
       }
+   }
+
+   // Setup the Execution Control and Execution Configuration objects now that
+   // we know if we are the "Master" federate or not.
+   if ( this->execution_control == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                               "Unexpected nullptr 'execution_control' pointer!\n" );
+      return;
    }
 
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
@@ -500,11 +526,9 @@ void Federate::pre_multiphase_initialization()
    // job should be called before this one, but verify the HLA cycle time
    // again to catch the case where a user did not pick up the changes to
    // the THLABase.sm file.
-   if ( !verify_time_constraints() ) {
-      ostringstream errmsg;
-      errmsg << "Federate::pre_multiphase_initialization():" << __LINE__
-             << " ERROR: Time Constraints verification failed!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( !time_management_service.verify_time_constraints() ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                               "Time Constraints verification failed!\n" );
    }
 
    // Perform the Execution Control specific pre-multi-phase initialization.
@@ -512,21 +536,9 @@ void Federate::pre_multiphase_initialization()
 
    // Debug printout.
    if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::pre_multiphase_initialization():%d\n     Completed pre-multiphase initialization...\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "\n     Completed pre-multiphase initialization...\n" );
    }
-
-   // Check to make sure we have a reference to the TrickHLA::Manager.
-   if ( manager == NULL ) {
-      ostringstream errmsg;
-      errmsg << "Federate::pre_multiphase_initialization():" << __LINE__
-             << " ERROR: Unexpected NULL TrickHLA::Manager." << endl;
-      DebugHandler::terminate( errmsg.str() );
-      return;
-   }
-
-   // Initialize the TrickHLA::Manager object instance.
-   manager->initialize();
 }
 
 /*!
@@ -540,14 +552,14 @@ void Federate::post_multiphase_initialization()
    // Perform the Execution Control specific post-multi-phase initialization.
    execution_control->post_multi_phase_init_processes();
 
+   // Generate any reports if requested.
+   reporting_service.generate_reports();
+
    // Debug printout.
    if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::post_multiphase_initialization():%d\n     Simulation has started and is now running...\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "\n     Simulation has started and is now running...\n" );
    }
-
-   // Mark the federate as having begun execution.
-   set_federate_has_begun_execution();
 }
 
 /*!
@@ -559,7 +571,7 @@ void Federate::create_RTI_ambassador_and_connect()
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
    // Just return if we have already created the RTI ambassador.
-   if ( RTI_ambassador.get() != NULL ) {
+   if ( RTI_ambassador.get() != nullptr ) {
       // Macro to restore the saved FPU Control Word register value.
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
@@ -592,9 +604,8 @@ void Federate::create_RTI_ambassador_and_connect()
 
    if ( DebugHandler::show( DEBUG_LEVEL_5_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
       ostringstream msg;
-      msg << "Federate::create_RTI_ambassador_and_connect():" << __LINE__
-          << StringUtilities::to_string( rti_config ) << endl;
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      msg << StringUtilities::to_string( rti_config ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 #else
    // For HLA-Evolved, the user can set a vendor specific local settings for
@@ -602,25 +613,20 @@ void Federate::create_RTI_ambassador_and_connect()
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
       if ( local_settings.empty() ) {
          ostringstream msg;
-         msg << "Federate::create_RTI_ambassador_and_connect():" << __LINE__
-             << " WARNING: Local settings designator 'THLA.federate.local_settings'"
+         msg << "Local settings designator 'THLA.federate.local_settings'"
              << " for the RTI was not specified in the input.py file. Using"
-             << " vendor defaults." << endl;
-         message_publish( MSG_WARNING, msg.str().c_str() );
+             << " vendor defaults.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
       } else {
          ostringstream msg;
-         msg << "Federate::create_RTI_ambassador_and_connect():" << __LINE__
-             << " Local settings designator for RTI connection:"
-             << "'" << local_settings << "'" << endl;
-         message_publish( MSG_NORMAL, msg.str().c_str() );
+         msg << "Local settings designator for RTI connection:'" << local_settings << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       if ( !rti_address.empty() ) {
-         ostringstream msg;
-         msg << "Federate::create_RTI_ambassador_and_connect():" << __LINE__
-             << " WARNING: The 'THLA.federate.rti_address' setting is ignored"
-             << " when using IEEE 1516-2010." << endl;
-         message_publish( MSG_WARNING, msg.str().c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "The 'THLA.federate.rti_address' setting is ignored when using IEEE 1516-2010.\n",
+                                      MSG_WARNING );
       }
    }
 #endif // IEEE_1516_2025
@@ -632,16 +638,15 @@ void Federate::create_RTI_ambassador_and_connect()
       this->RTI_ambassador = rti_amb_factory->createRTIambassador();
 
       ConfigurationResult config_result;
-      config_result   = RTI_ambassador->connect( *federate_ambassador,
+      config_result   = RTI_ambassador->connect( federate_ambassador,
                                                  RTI1516_NAMESPACE::HLA_IMMEDIATE,
                                                  rti_config );
       this->connected = true;
 
       if ( DebugHandler::show( DEBUG_LEVEL_5_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
          ostringstream msg;
-         msg << "Federate::create_RTI_ambassador_and_connect():" << __LINE__
-             << StringUtilities::to_string( config_result ) << endl;
-         message_publish( MSG_NORMAL, msg.str().c_str() );
+         msg << StringUtilities::to_string( config_result ) << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 #else
       RTIambassadorFactory *rti_amb_factory = new RTIambassadorFactory();
@@ -649,13 +654,13 @@ void Federate::create_RTI_ambassador_and_connect()
 
       if ( local_settings.empty() ) {
          // Use default vendor local settings.
-         RTI_ambassador->connect( *federate_ambassador,
+         RTI_ambassador->connect( federate_ambassador,
                                   RTI1516_NAMESPACE::HLA_IMMEDIATE );
       } else {
          wstring local_settings_ws;
          StringUtilities::to_wstring( local_settings_ws, local_settings );
 
-         RTI_ambassador->connect( *federate_ambassador,
+         RTI_ambassador->connect( federate_ambassador,
                                   RTI1516_NAMESPACE::HLA_IMMEDIATE,
                                   local_settings_ws );
       }
@@ -678,12 +683,12 @@ void Federate::create_RTI_ambassador_and_connect()
       StringUtilities::to_string( rti_err_msg, e.what() );
 
       ostringstream errmsg;
-      errmsg << "Federate::create_RTI_ambassador_and_connect():" << __LINE__
-             << " ERROR: For Federate: '" << name
-             << "' of Federation: '" << federation_name
-             << "' with local_settings: '" << local_settings
-             << "' with EXCEPTION: ConnectionFailed: '" << rti_err_msg << "'." << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Federate '" << name
+             << "' for Federation '" << federation_name
+             << "' with local_settings '" << local_settings
+             << "' encountered Exception ConnectionFailed: '"
+             << rti_err_msg << "'\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
 #if defined( IEEE_1516_2010 )
    } catch ( InvalidLocalSettingsDesignator const &e ) {
       // Macro to restore the saved FPU Control Word register value.
@@ -694,13 +699,12 @@ void Federate::create_RTI_ambassador_and_connect()
       StringUtilities::to_string( rti_err_msg, e.what() );
 
       ostringstream errmsg;
-      errmsg << "Federate::create_RTI_ambassador_and_connect():" << __LINE__
-             << " ERROR: For Federate: '" << name
-             << "' of Federation: '" << federation_name
-             << "' with local_settings: '" << local_settings
-             << "' with EXCEPTION: InvalidLocalSettingsDesignator: '"
-             << rti_err_msg << "'." << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Federate '" << name
+             << "' for Federation '" << federation_name
+             << "' with local_settings '" << local_settings
+             << "' encountered Exception InvalidLocalSettingsDesignator: '"
+             << rti_err_msg << "'\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
 #endif // IEEE_1516_2010
    } catch ( UnsupportedCallbackModel const &e ) {
       // Macro to restore the saved FPU Control Word register value.
@@ -711,13 +715,12 @@ void Federate::create_RTI_ambassador_and_connect()
       StringUtilities::to_string( rti_err_msg, e.what() );
 
       ostringstream errmsg;
-      errmsg << "Federate::create_RTI_ambassador_and_connect():" << __LINE__
-             << " For Federate: '" << name
-             << "' of Federation: '" << federation_name
-             << "' with local_settings: '" << local_settings
-             << "' with EXCEPTION: UnsupportedCallbackModel: '"
-             << rti_err_msg << "'." << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Federate '" << name
+             << "' for Federation '" << federation_name
+             << "' with local_settings '" << local_settings
+             << "' encountered Exception UnsupportedCallbackModel: '"
+             << rti_err_msg << "'\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    } catch ( AlreadyConnected const &e ) {
       // Macro to restore the saved FPU Control Word register value.
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -727,13 +730,12 @@ void Federate::create_RTI_ambassador_and_connect()
       StringUtilities::to_string( rti_err_msg, e.what() );
 
       ostringstream errmsg;
-      errmsg << "Federate::create_RTI_ambassador_and_connect()"
-             << " ERROR: For Federate: '" << name
-             << "' of Federation: '" << federation_name
-             << "' with local_settings: '" << local_settings
-             << "' with EXCEPTION: AlreadyConnected: '"
-             << rti_err_msg << "'." << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Federate '" << name
+             << "' for Federation '" << federation_name
+             << "' with local_settings '" << local_settings
+             << "' encountered Exception AlreadyConnected: '"
+             << rti_err_msg << "'\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    } catch ( CallNotAllowedFromWithinCallback const &e ) {
       // Macro to restore the saved FPU Control Word register value.
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -743,13 +745,12 @@ void Federate::create_RTI_ambassador_and_connect()
       StringUtilities::to_string( rti_err_msg, e.what() );
 
       ostringstream errmsg;
-      errmsg << "Federate::create_RTI_ambassador_and_connect():" << __LINE__
-             << " ERROR: For Federate: '" << name
-             << "' of Federation: '" << federation_name
-             << "' with local_settings: '" << local_settings
-             << "' with EXCEPTION: CallNotAllowedFromWithinCallback: '"
-             << rti_err_msg << "'." << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Federate '" << name
+             << "' for Federation '" << federation_name
+             << "' with local_settings '" << local_settings
+             << "' encountered Exception CallNotAllowedFromWithinCallback: '"
+             << rti_err_msg << "'\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    } catch ( RTIinternalError const &e ) {
       // Macro to restore the saved FPU Control Word register value.
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -759,17 +760,15 @@ void Federate::create_RTI_ambassador_and_connect()
       StringUtilities::to_string( rti_err_msg, e.what() );
 
       ostringstream errmsg;
-      errmsg << "Federate::create_RTI_ambassador_and_connect():" << __LINE__
-             << " ERROR: For Federate: '" << name
-             << "' of Federation: '" << federation_name
-             << "' with local_settings: '" << local_settings
-             << "' with RTIinternalError: '" << rti_err_msg
-             << "'. One possible"
-             << " cause could be that the Central RTI Component is not running,"
-             << " or is not running on the computer you think it is on. Please"
-             << " check your CRC host and port settings and make sure the RTI"
-             << " is running." << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Federate '" << name
+             << "' for Federation '" << federation_name
+             << "' with local_settings '" << local_settings
+             << "' encountered RTIinternal'" << rti_err_msg
+             << "'. One possible cause could be that the Central RTI Component"
+             << " is not running, or is not running on the computer you think"
+             << " it is on. Please check your CRC host and port settings and"
+             << " make sure the RTI is running.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -781,36 +780,92 @@ void Federate::create_RTI_ambassador_and_connect()
    }
 }
 
-void Federate::add_federate_instance_id(
-   ObjectInstanceHandle const &instance_hndl )
+bool Federate::is_RTI_ready(
+   string const &method_name )
 {
-   joined_federate_name_map[instance_hndl] = L"";
+   // Macro to save the FPU Control Word register value.
+   TRICKHLA_SAVE_FPU_CONTROL_WORD;
+
+   bool rti_valid = true;
+   if ( get_RTI_ambassador() == nullptr ) {
+      ostringstream msg;
+      msg << "From calling function '" << method_name << "', unexpected nullptr RTIambassador!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
+
+      rti_valid = false;
+   }
+
+   // Macro to restore the saved FPU Control Word register value.
+   TRICKHLA_RESTORE_FPU_CONTROL_WORD;
+   TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+
+   return rti_valid;
 }
 
-void Federate::remove_federate_instance_id(
-   ObjectInstanceHandle const &instance_hndl )
+void Federate::add_joined_federate(
+   RTI1516_NAMESPACE::ObjectInstanceHandle const &instance_hndl,
+   std::wstring const                            &instance_name )
 {
-   TrickHLAObjInstanceNameMap::iterator iter;
-   iter = joined_federate_name_map.find( instance_hndl );
-   if ( iter != joined_federate_name_map.end() ) {
-      joined_federate_name_map.erase( iter );
+   // Only add the federate instance if not already present.
+   if ( !is_joined_federate_by_object_handle( instance_hndl ) ) {
+
+      // Add a new entry into the joined federates list.
+      // NOTE: This entry isn't completely filled out yet.
+      KnownFederate known_federate;
+      known_federate.object_instance_handle = instance_hndl;
+      known_federate.MOM_instance_name      = instance_name;
+      joined_federates_map[instance_hndl]   = known_federate;
 
       if ( DebugHandler::show( DEBUG_LEVEL_9_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         string handle_str;
-         StringUtilities::to_string( handle_str, instance_hndl );
+         string instance_str;
+         StringUtilities::to_string( instance_str, instance_hndl );
+         string name_str;
+         StringUtilities::to_string( name_str, instance_name );
 
          ostringstream summary;
-         summary << "Federate::remove_federate_instance_id():" << __LINE__
-                 << " Object Instance:" << handle_str << endl;
-         message_publish( MSG_NORMAL, summary.str().c_str() );
+         summary << "Federate: '" << name_str
+                 << "', with Object-Instance-Handle:" << instance_str << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
       }
    }
+
+   return;
 }
 
-bool Federate::is_federate_instance_id(
-   ObjectInstanceHandle const &id )
+void Federate::remove_joined_federate(
+   ObjectInstanceHandle const &instance_hndl )
 {
-   return ( joined_federate_name_map.find( id ) != joined_federate_name_map.end() );
+   // If this isn't a joined federate, then just return.
+   if ( !is_joined_federate_by_object_handle( instance_hndl ) ) {
+      return;
+   }
+   // Concurrency critical code section because joined-federate state is changed
+   // by FedAmb callback to the Federate::set_MOM_HLAfederate_instance_attributes()
+   // function.
+   {
+      // When auto_unlock_mutex goes out of scope it automatically unlocks the
+      // mutex even if there is an exception.
+      MutexProtection const auto_unlock_mutex( &joined_federate_mutex );
+
+      // Find the federate in the joined federate map and remove it.
+      KnownFederateMap::iterator iter;
+      iter = joined_federates_map.find( instance_hndl );
+      if ( iter != joined_federates_map.end() ) {
+
+         joined_federates_map.erase( iter );
+
+         if ( DebugHandler::show( DEBUG_LEVEL_9_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+            string instance_str;
+            StringUtilities::to_string( instance_str, instance_hndl );
+
+            ostringstream summary;
+            summary << "Federate Object-Instance-Handle:" << instance_str << "\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
+         }
+      }
+   }
+
+   return;
 }
 
 /*! @brief Decode the specified encoded Federate Handle.
@@ -865,12 +920,11 @@ FederateHandle Federate::decode_federate_handle(
       encoded_fed_handle = enc_handle;
    } else {
       ostringstream errmsg;
-      errmsg << "Federate::decode_federate_handle():"
-             << __LINE__ << " ERROR: Unexpected number of bytes in the"
+      errmsg << "Unexpected number of bytes in the"
              << " Encoded FederateHandle because the byte count is "
-             << enc_handle.size() << ", but expected 4 or more bytes!" << endl;
-      DebugHandler::terminate( errmsg.str() );
-      exit( 1 );
+             << enc_handle.size() << ", but expected 4 or more bytes!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+      std::exit( 1 );
    }
 
    FederateHandle fed_handle;
@@ -881,48 +935,14 @@ FederateHandle Federate::decode_federate_handle(
    try {
       fed_handle = RTI_ambassador->decodeFederateHandle( encoded_fed_handle );
    } catch ( CouldNotDecode const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Federate::decode_federate_handle():" << __LINE__
-             << " ERROR: When decoding 'FederateHandle': EXCEPTION: CouldNotDecode" << endl;
-      DebugHandler::terminate( errmsg.str() );
-      exit( 1 );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( FederateNotExecutionMember const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Federate::decode_federate_handle():" << __LINE__
-             << " ERROR: When decoding 'FederateHandle': EXCEPTION: FederateNotExecutionMember" << endl;
-      DebugHandler::terminate( errmsg.str() );
-      exit( 1 );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-      ostringstream errmsg;
-      errmsg << "Federate::decode_federate_handle():" << __LINE__
-             << " ERROR: When decoding 'FederateHandle': EXCEPTION: NotConnected" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTIinternalError const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-
-      ostringstream errmsg;
-      errmsg << "Federate::decode_federate_handle():" << __LINE__
-             << " ERROR: When decoding 'FederateHandle': EXCEPTION: "
-             << "RTIinternalError: %s" << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
-      exit( 1 );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    }
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -931,17 +951,71 @@ FederateHandle Federate::decode_federate_handle(
    if ( DebugHandler::show( DEBUG_LEVEL_5_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
       string fed_id;
       StringUtilities::to_string( fed_id, fed_handle );
-      message_publish( MSG_NORMAL, "Federate::decode_federate_handle():%d Federate-Handle:%s\n",
-                       __LINE__, fed_id.c_str() );
+      ostringstream msg;
+      msg << "Federate-Handle:" << fed_id << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    return fed_handle;
 }
 
+wstring Federate::get_federate_MOM_name(
+   KnownFederate const &federate )
+{
+   wstring federate_MOM_name;
+
+   // Sanity check to make sure we have an RTI ambassador.
+   RTIambassador *rti_amb = get_RTI_ambassador();
+   if ( rti_amb == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador.\n" );
+      return ( federate_MOM_name );
+   }
+
+   // Macro to save the FPU Control Word register value.
+   TRICKHLA_SAVE_FPU_CONTROL_WORD;
+
+   try {
+
+      federate_MOM_name = rti_amb->getObjectInstanceName( federate.object_instance_handle );
+
+   } catch ( ObjectInstanceNotKnown const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( FederateNotExecutionMember const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( NotConnected const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      set_connection_lost();
+   } catch ( RTIinternalError const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( RTI1516_NAMESPACE::Exception const &e ) {
+      // Macro to restore the saved FPU Control Word register value.
+      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
+      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+      string id_str;
+      StringUtilities::to_string( id_str, federate.MOM_instance_name );
+      string fed_name_str;
+      StringUtilities::to_string( fed_name_str, federate.name );
+      string rti_err_msg;
+      StringUtilities::to_string( rti_err_msg, e.what() );
+      ostringstream errmsg;
+      errmsg << "Exception getting MOM instance name for '"
+             << fed_name_str << "' Handle:" << id_str
+             << " '" << rti_err_msg << "'.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+   }
+
+   // Macro to restore the saved FPU Control Word register value.
+   TRICKHLA_RESTORE_FPU_CONTROL_WORD;
+   TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+
+   return ( federate_MOM_name );
+}
+
 void Federate::set_MOM_HLAfederate_instance_attributes(
-   ObjectInstanceHandle const    &id,
+   ObjectInstanceHandle const    &instance_hndl,
    AttributeHandleValueMap const &values )
 {
+
    // Concurrency critical code section because joined-federate state used by
    // the blocking Federate::wait_for_required_federates_to_join() function.
    //
@@ -949,12 +1023,17 @@ void Federate::set_MOM_HLAfederate_instance_attributes(
    // mutex even if there is an exception.
    MutexProtection const auto_unlock_mutex( &joined_federate_mutex );
 
-   // Add the federate ID (i.e. federate handle) if we don't know about it already.
-   if ( !is_federate_instance_id( id ) ) {
-      add_federate_instance_id( id );
+   // Add the federate handle if we don't know about it already.
+   if ( !is_joined_federate_by_object_handle( instance_hndl ) ) {
+      add_joined_federate( instance_hndl );
    }
 
-   wstring federate_name_ws( L"" );
+   // Get the associate joined federate reference.
+   KnownFederate &joined_federate = joined_federates_map[instance_hndl];
+
+   //
+   // Let's get the federate name information.
+   //
 
    // Find the Federate name for the given MOM federate Name attribute handle.
    AttributeHandleValueMap::const_iterator attr_iter = values.find( MOM_HLAfederateName_handle );
@@ -963,116 +1042,97 @@ void Federate::set_MOM_HLAfederate_instance_attributes(
    if ( attr_iter != values.end() ) {
 
       // Federate name is encoded into variable length data.
-      VariableLengthData const &value = attr_iter->second;
+      VariableLengthData const &value = dynamic_cast< VariableLengthData const & >( attr_iter->second );
 
       // Decode the federate name that is encoded as a Unicode string.
       HLAunicodeString fed_name_unicode;
       fed_name_unicode.decode( value );
-      federate_name_ws = wstring( fed_name_unicode );
-
-      // Map the federate name to the federate ID.
-      joined_federate_name_map[id] = federate_name_ws;
-
-      // Make sure that the federate name does not exist before adding.
-      bool found = false;
-      for ( size_t i = 0; !found && ( i < joined_federate_names.size() ); ++i ) {
-         if ( joined_federate_names[i] == federate_name_ws ) {
-            found = true;
-         }
-      }
-      if ( !found ) {
-         // Record the federate name.
-         joined_federate_names.push_back( federate_name_ws );
-      }
+      joined_federate.name = wstring( fed_name_unicode );
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         string id_str;
-         StringUtilities::to_string( id_str, id );
-         message_publish( MSG_NORMAL, "Federate::set_MOM_HLAfederate_instance_attributes():%d Federate-OID:%s Name:'%s' size:%d\n",
-                          __LINE__, id_str.c_str(), federate_name_ws.c_str(),
-                          (int)federate_name_ws.size() );
+         string instance_str;
+         StringUtilities::to_string( instance_str, instance_hndl );
+         string name_str;
+         StringUtilities::to_string( name_str, joined_federate.name );
+         ostringstream msg;
+         msg << "Federate-Handle:" << instance_str << " Name:'" << name_str
+             << "' size:" << joined_federate.name.size() << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    }
+
+   //
+   // Let's determine if this is a required federate.
+   //
+   for ( auto const &known_fed : known_federates ) {
+      if ( joined_federate.name == known_fed.name ) {
+         joined_federate.required = known_fed.required;
+      }
+   }
+
+   //
+   // Let's get the federate type information.
+   //
+
+   // Find the Federate type for the given MOM federate Type attribute handle.
+   attr_iter = values.find( MOM_HLAfederateType_handle );
+
+   // Determine if we have a federate type attribute.
+   if ( attr_iter != values.end() ) {
+
+      // Federate type is encoded into variable length data.
+      VariableLengthData const &value = attr_iter->second;
+
+      // Decode the federate type that is encoded as a Unicode string.
+      HLAunicodeString fed_type_unicode;
+      fed_type_unicode.decode( value );
+      joined_federate.type = wstring( fed_type_unicode );
+
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+         string instance_str;
+         StringUtilities::to_string( instance_str, instance_hndl );
+         string type_str;
+         StringUtilities::to_string( type_str, joined_federate.type );
+         ostringstream msg;
+         msg << "Federate Object-Instance-Handle:" << instance_str
+             << " Type:'" << type_str << "' size:" << joined_federate.type.size()
+             << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
+      }
+   }
+
+   //
+   // Let's get the MOM federate handle.
+   //
 
    // Find the FederateHandle attribute for the given MOM federate handle.
    attr_iter = values.find( MOM_HLAfederate_handle );
 
    // Determine if we have a federate handle attribute.
    if ( attr_iter == values.end() ) {
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         string id_str;
-         StringUtilities::to_string( id_str, id );
-         message_publish( MSG_NORMAL, "Federate::set_MOM_HLAfederate_instance_attributes():%d FederateHandle Not found for Federate-OID:%s\n",
-                          __LINE__, id_str.c_str() );
-      }
-   } else {
-
-      FederateHandle const fed_handle = decode_federate_handle( attr_iter->second );
-
-      // Add this FederateHandle to the set of joined federates.
-      joined_federate_handles.insert( fed_handle );
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         string id_str;
-         StringUtilities::to_string( id_str, id );
-         string fed_id;
-         StringUtilities::to_string( fed_id, fed_handle );
-         message_publish( MSG_NORMAL, "Federate::set_MOM_HLAfederate_instance_attributes():%d Federate-OID:%s Federate-ID:%s\n",
-                          __LINE__, id_str.c_str(), fed_id.c_str() );
+         string instance_str;
+         StringUtilities::to_string( instance_str, instance_hndl );
+         ostringstream msg;
+         msg << "FederateHandle Not found for Federate Object-Instance-Handle:"
+             << instance_str << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
-      // If this federate is running, add the new entry into running_feds.
-      if ( is_federate_executing() ) {
-         bool found = false;
-         for ( size_t loop = 0; loop < running_feds_count; ++loop ) {
-            string tName;
-            StringUtilities::to_string( tName, federate_name_ws );
+   } else { // We have a federate handle so decode it.
 
-            if ( running_feds[loop].name == tName ) {
-               found = true;
-               break;
-            }
-         }
-         // Update the running_feds if the federate name was not found.
-         if ( !found ) {
-            if ( joined_federate_name_map.size() == 1 ) {
-               add_a_single_entry_into_running_feds();
+      joined_federate.federate_handle = decode_federate_handle( attr_iter->second );
 
-               // Clear the entry after it is absorbed into running_feds.
-               joined_federate_name_map.clear();
-            } else {
-               // Loop thru all joined_federate_name_map entries removing stray
-               // NULL string entries.
-               TrickHLAObjInstanceNameMap::iterator map_iter;
-               for ( map_iter = joined_federate_name_map.begin();
-                     map_iter != joined_federate_name_map.end(); ++map_iter ) {
-                  if ( map_iter->second.length() == 0 ) {
-                     joined_federate_name_map.erase( map_iter );
-
-                     // Re-process all entries if any are deleted since the
-                     // delete modified the iterator position.
-                     map_iter = joined_federate_name_map.begin();
-                  }
-               }
-
-               // After the purge, if there is only one value, process the
-               // single element.
-               if ( joined_federate_name_map.size() == 1 ) {
-                  add_a_single_entry_into_running_feds();
-
-                  // Clear the entry after it is absorbed into running_feds.
-                  joined_federate_name_map.clear();
-               } else {
-                  // Process multiple joined_federate_name_map entries.
-                  clear_running_feds();
-                  ++running_feds_count;
-                  update_running_feds();
-
-                  // Clear the entries after they are absorbed into running_feds.
-                  joined_federate_name_map.clear();
-               }
-            }
-         }
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+         string instance_str;
+         StringUtilities::to_string( instance_str, instance_hndl );
+         string fed_handle;
+         StringUtilities::to_string( fed_handle, joined_federate.federate_handle );
+         ostringstream msg;
+         msg << "Federate Object-Instance-Handle:" << instance_str
+             << " Joined Federate-Handle:" << fed_handle << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    }
 }
@@ -1080,49 +1140,62 @@ void Federate::set_MOM_HLAfederate_instance_attributes(
 void Federate::set_all_federate_MOM_instance_handles_by_name()
 {
    // Make sure the discovered federate instances list is cleared.
-   joined_federate_name_map.clear();
+   // Concurrency critical code section because joined-federate state is changed
+   // by FedAmb callback to the Federate::set_MOM_HLAfederate_instance_attributes()
+   // function.
+   {
+      // When auto_unlock_mutex goes out of scope it automatically unlocks the
+      // mutex even if there is an exception.
+      MutexProtection const auto_unlock_mutex( &joined_federate_mutex );
+
+      // Clear the list of joined federates.
+      joined_federates_map.clear();
+   }
 
    RTIambassador *rti_amb = get_RTI_ambassador();
-   if ( rti_amb == NULL ) {
-      ostringstream errmsg;
-      errmsg << "Federate::set_all_federate_MOM_instance_handles_by_name():" << __LINE__
-             << " ERROR: Unexpected NULL RTIambassador." << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( rti_amb == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador.\n" );
       return;
    }
 
    wstring fed_mom_instance_name_ws = L"";
 
    ostringstream summary;
-   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      summary << "Federate::set_all_federate_MOM_instance_handles_by_name():" << __LINE__;
-   }
 
    // Macro to save the FPU Control Word register value.
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
    // Resolve all the federate instance handles given the federate names.
    try {
-      for ( int i = 0; i < known_feds_count; ++i ) {
-         if ( !known_feds[i].MOM_instance_name.empty() ) {
 
-            // Create the wide-string version of the MOM instance name.
-            StringUtilities::to_wstring( fed_mom_instance_name_ws,
-                                         known_feds[i].MOM_instance_name );
+      for ( auto const &known_fed : known_federates ) {
+
+         if ( !known_fed.MOM_instance_name.empty() ) {
+
+            // Copy the MOM instance name for the exception messages below.
+            fed_mom_instance_name_ws = known_fed.MOM_instance_name;
 
             // Get the instance handle based on the instance name.
             ObjectInstanceHandle const fed_mom_obj_instance_hdl =
-               rti_amb->getObjectInstanceHandle( fed_mom_instance_name_ws );
+               rti_amb->getObjectInstanceHandle( known_fed.MOM_instance_name );
 
             // Add the federate instance handle.
-            add_federate_instance_id( fed_mom_obj_instance_hdl );
+            add_joined_federate( fed_mom_obj_instance_hdl );
 
             if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
                string id_str;
                StringUtilities::to_string( id_str, fed_mom_obj_instance_hdl );
-               summary << endl
-                       << "    Federate:'" << known_feds[i].name
-                       << "' MOM-Object-ID:" << id_str;
+               string mom_str;
+               StringUtilities::to_string( mom_str, known_fed.MOM_instance_name );
+               string name_str;
+               StringUtilities::to_string( name_str, known_fed.name );
+               string type_str;
+               StringUtilities::to_string( type_str, known_fed.type );
+               summary << "\n"
+                       << "    Federate:'" << name_str
+                       << "' Type:'" << type_str
+                       << "' MOM-Name: '" << mom_str
+                       << "' MOM-Object-Handle:" << id_str;
             }
          }
       }
@@ -1132,43 +1205,34 @@ void Federate::set_all_federate_MOM_instance_handles_by_name()
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         summary << endl;
-         message_publish( MSG_NORMAL, summary.str().c_str() );
+         summary << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
       }
 
       string fed_mom_instance_name;
       StringUtilities::to_string( fed_mom_instance_name, fed_mom_instance_name_ws );
       ostringstream errmsg;
-      errmsg << "Federate::set_all_federate_MOM_instance_handles_by_name():" << __LINE__
-             << " ERROR: Object Instance Not Known for '"
-             << fed_mom_instance_name << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Object Instance Not Known for '" << fed_mom_instance_name << "'\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    } catch ( FederateNotExecutionMember const &e ) {
       // Macro to restore the saved FPU Control Word register value.
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         summary << endl;
-         message_publish( MSG_NORMAL, summary.str().c_str() );
+         summary << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
       }
-
-      ostringstream errmsg;
-      errmsg << "Federate::set_all_federate_MOM_instance_handles_by_name():" << __LINE__
-             << " ERROR: Federation Not Execution Member" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
       // Macro to restore the saved FPU Control Word register value.
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         summary << endl;
-         message_publish( MSG_NORMAL, summary.str().c_str() );
+         summary << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
       }
-      ostringstream errmsg;
-      errmsg << "Federate::set_all_federate_MOM_instance_handles_by_name():" << __LINE__
-             << " ERROR: NotConnected" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTIinternalError const &e ) {
       // Macro to restore the saved FPU Control Word register value.
@@ -1176,42 +1240,28 @@ void Federate::set_all_federate_MOM_instance_handles_by_name()
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         summary << endl;
-         message_publish( MSG_NORMAL, summary.str().c_str() );
+         summary << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
       }
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-
-      ostringstream errmsg;
-      errmsg << "Federate::set_all_federate_MOM_instance_handles_by_name():" << __LINE__
-             << " RTIinternalError: '" << rti_err_msg << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
       // Macro to restore the saved FPU Control Word register value.
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         summary << endl;
-         message_publish( MSG_NORMAL, summary.str().c_str() );
+         summary << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
       }
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-
-      ostringstream errmsg;
-      errmsg << "Federate::set_all_federate_MOM_instance_handles_by_name():" << __LINE__
-             << " ERROR: Exception for '" << rti_err_msg << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    }
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      summary << endl;
-      message_publish( MSG_NORMAL, summary.str().c_str() );
+      summary << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
    }
 }
 
@@ -1220,97 +1270,31 @@ void Federate::set_all_federate_MOM_instance_handles_by_name()
  */
 void Federate::determine_federate_MOM_object_instance_names()
 {
-   RTIambassador *rti_amb = get_RTI_ambassador();
-   if ( rti_amb == NULL ) {
-      ostringstream errmsg;
-      errmsg << "Federate::determine_federate_MOM_object_instance_names():" << __LINE__
-             << " Unexpected NULL RTIambassador." << endl;
-      DebugHandler::terminate( errmsg.str() );
-      return;
-   }
+   KnownFederateMap::iterator fed_iter;
 
-   wstring                                    fed_name_ws = L"";
-   ObjectInstanceHandle                       fed_mom_instance_hdl;
-   TrickHLAObjInstanceNameMap::const_iterator fed_iter;
+   // Iterate through the collection of joined federates.
+   for ( fed_iter = joined_federates_map.begin();
+         fed_iter != joined_federates_map.end();
+         ++fed_iter ) {
 
-   // Macro to save the FPU Control Word register value.
-   TRICKHLA_SAVE_FPU_CONTROL_WORD;
+      // Cast to the KnownFederate type.
+      KnownFederate *joined_federate = static_cast< KnownFederate * >( &( fed_iter->second ) );
 
-   try {
-      for ( fed_iter = joined_federate_name_map.begin();
-            fed_iter != joined_federate_name_map.end(); ++fed_iter ) {
-
-         for ( int i = 0; i < known_feds_count; ++i ) {
-            StringUtilities::to_wstring( fed_name_ws, known_feds[i].name );
-
-            if ( fed_iter->second.compare( fed_name_ws ) == 0 ) {
-               fed_mom_instance_hdl = fed_iter->first;
-
-               // Get the instance name based on the MOM object instance handle
-               // and make sure it is in the Trick memory space.
-               known_feds[i].MOM_instance_name =
-                  StringUtilities::mm_strdup_wstring(
-                     rti_amb->getObjectInstanceName( fed_mom_instance_hdl ) );
-            }
-         }
+      // If we don't already have the MOM instance name, then get it.
+      if ( joined_federate->MOM_instance_name.empty() ) {
+         joined_federate->MOM_instance_name = get_federate_MOM_name( *joined_federate );
       }
-   } catch ( ObjectInstanceNotKnown const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-      message_publish( MSG_WARNING, "Federate::determine_federate_MOM_object_instance_names():%d rti_amb->getObjectInstanceName() ERROR: ObjectInstanceNotKnown\n",
-                       __LINE__ );
-   } catch ( FederateNotExecutionMember const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-      message_publish( MSG_WARNING, "Federate::determine_federate_MOM_object_instance_names():%d rti_amb->getObjectInstanceName() ERROR: FederateNotExecutionMember\n",
-                       __LINE__ );
-   } catch ( NotConnected const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-      message_publish( MSG_WARNING, "Federate::determine_federate_MOM_object_instance_names():%d rti_amb->getObjectInstanceName() ERROR: NotConnected\n",
-                       __LINE__ );
-      set_connection_lost();
-   } catch ( RTIinternalError const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "Federate::determine_federate_MOM_object_instance_names():%d rti_amb->getObjectInstanceName() ERROR: RTIinternalError: '%s'\n",
-                       __LINE__, rti_err_msg.c_str() );
-   } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-      string id_str;
-      StringUtilities::to_string( id_str, fed_mom_instance_hdl );
-      string fed_name_str;
-      StringUtilities::to_string( fed_name_str, fed_name_ws );
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Federate::determine_federate_MOM_object_instance_names():" << __LINE__
-             << " ERROR: Exception getting MOM instance name for '"
-             << fed_name_str << "' ID:" << id_str
-             << " '" << rti_err_msg << "'." << endl;
-      DebugHandler::terminate( errmsg.str() );
    }
-   // Macro to restore the saved FPU Control Word register value.
-   TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-   TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+
+   return;
 }
 
 bool Federate::is_required_federate(
    wstring const &federate_name )
 {
-   for ( int i = 0; i < known_feds_count; ++i ) {
-      if ( known_feds[i].required ) {
-         wstring required_fed_name;
-         StringUtilities::to_wstring( required_fed_name, known_feds[i].name );
-         if ( federate_name == required_fed_name ) {
+   for ( size_t i = 0; i < known_federates.size(); ++i ) {
+      if ( known_federates[i].required ) {
+         if ( federate_name == known_federates[i].name ) {
             return true;
          }
       }
@@ -1318,19 +1302,74 @@ bool Federate::is_required_federate(
    return false;
 }
 
-bool Federate::is_joined_federate(
+bool Federate::is_joined_federate_by_federate_handle(
+   FederateHandle const &fed_handle )
+{
+   // Loop thru all joined_federate_map entries.
+   KnownFederateMap::const_iterator map_iter;
+   for ( map_iter = joined_federates_map.begin();
+         map_iter != joined_federates_map.end();
+         ++map_iter ) {
+
+      // Get the associate joined federate reference.
+      KnownFederate const &joined_federate = static_cast< KnownFederate const & >( map_iter->second );
+
+      // Compare the federate handles.
+      if ( fed_handle == joined_federate.federate_handle ) {
+         return true;
+      }
+   }
+   return false;
+}
+
+bool Federate::is_joined_federate_by_object_handle(
+   ObjectInstanceHandle const &instance_hndl )
+{
+   return ( joined_federates_map.find( instance_hndl ) != joined_federates_map.end() );
+}
+
+bool Federate::is_joined_federate_by_MOM_name(
+   wstring const &MOM_name )
+{
+   // Loop thru all joined_federate_map entries.
+   KnownFederateMap::const_iterator map_iter;
+   for ( map_iter = joined_federates_map.begin();
+         map_iter != joined_federates_map.end();
+         ++map_iter ) {
+
+      // Get the associate joined federate reference.
+      KnownFederate const &joined_federate = static_cast< KnownFederate const & >( map_iter->second );
+
+      // Compare the MOM instance names.
+      if ( MOM_name == joined_federate.MOM_instance_name ) {
+         return true;
+      }
+   }
+   return false;
+}
+
+bool Federate::is_joined_federate_by_name(
    string const &federate_name )
 {
    wstring fed_name_ws;
    StringUtilities::to_wstring( fed_name_ws, federate_name );
-   return is_joined_federate( fed_name_ws );
+   return is_joined_federate_by_name( fed_name_ws );
 }
 
-bool Federate::is_joined_federate(
+bool Federate::is_joined_federate_by_name(
    wstring const &federate_name )
 {
-   for ( size_t i = 0; i < joined_federate_names.size(); ++i ) {
-      if ( federate_name == joined_federate_names[i] ) { // cppcheck-suppress [useStlAlgorithm]
+   // Loop thru all joined_federate_map entries.
+   KnownFederateMap::iterator map_iter;
+   for ( map_iter = joined_federates_map.begin();
+         map_iter != joined_federates_map.end();
+         ++map_iter ) {
+
+      // Get the associate joined federate reference.
+      KnownFederate const &joined_federate = static_cast< KnownFederate const & >( map_iter->second );
+
+      // Compare the names.
+      if ( federate_name == joined_federate.name ) {
          return true;
       }
    }
@@ -1338,80 +1377,548 @@ bool Federate::is_joined_federate(
 }
 
 /*!
+ *  @job_class{scheduled}
+ *  @details This function will check the list of joined federates against
+ *  the federates in the federates in Federation list received from the MOM
+ *  Federation federatesInFederation interface.  It returns true
+ *  if every joined federates has a match against an entry in the
+ *  federatesInFederation list.  Otherwise, it will return false.
+ */
+bool Federate::check_joined_federates_match()
+{
+   bool success = true;
+
+   // The first trivial check is if the number of joined federates is larger
+   // than the federatesInFederation list.  This indicates that there is a
+   // mismatch between the MOM reported federatesInFederation and the number
+   // of federates we have already discovered.
+   if ( joined_federates_map.size() > federate_handles.size() ) {
+      return ( false );
+   }
+
+   // Concurrency critical code section because joined-federate state is changed
+   // by FedAmb callback to the Federate::set_MOM_HLAfederate_instance_attributes()
+   // function.
+   {
+      // When auto_unlock_mutex goes out of scope it automatically unlocks the
+      // mutex even if there is an exception.
+      MutexProtection const auto_unlock_mutex( &joined_federate_mutex );
+
+      // Iterate through the joined federates map checking for a match.
+      for ( auto const &map_entry : joined_federates_map ) {
+
+         // Get the known federate reference.
+         KnownFederate const &joined_federate = map_entry.second;
+
+         // First trivial check for valid federate handle.  If it's not valid,
+         // this this joined federate is not complete.  That's a fail.
+         if ( !joined_federate.federate_handle.isValid() ) {
+            success = false;
+            break;
+         }
+
+         // Iterate through the federates in Federation list.
+         bool found = false;
+         for ( auto const &fed_handle : federate_handles ) {
+
+            // Check for matching federate handle.
+            if ( fed_handle == joined_federate.federate_handle ) { // cppcheck-suppress [useStlAlgorithm]
+               found = true;
+               break;
+            }
+         }
+
+         // If no match was found for at least one federate in the federates
+         // in Federation list, then mark this as a fail.
+         if ( !found ) {
+            success = false;
+         }
+
+         // Break out of the loop if the we find any fail.
+         if ( !success ) {
+            break;
+         }
+
+      } // End joined federates loop.
+   }
+
+   return ( success );
+}
+
+/*!
+ *  @job_class{initialization}
+ */
+void Federate::add_known_federate(
+   bool const         required,
+   std::string const &known_fed_name,
+   std::string const &known_fed_type )
+{
+   KnownFederate const known_fed( required, known_fed_name, known_fed_type );
+   known_federates.push_back( known_fed );
+   return;
+}
+
+void Federate::add_known_federate(
+   bool const          required,
+   std::wstring const &known_fed_name,
+   std::wstring const &known_fed_type )
+{
+   KnownFederate const known_fed( required, known_fed_name, known_fed_type );
+   known_federates.push_back( known_fed );
+   return;
+}
+
+/*!
+ *  @job_class{scheduled}
+ *  @details This function will check the list of federate in the Federation
+ *  received from the MOM Federation federatesInFederation interface and
+ *  compare it to the list of discovered joined federates.  It returns true
+ *  if all the federates in the federatesInFederation list match exactly with
+ *  discovered and completely filled out joined federates.  Otherwise, it
+ *  will return false.
+ */
+bool Federate::verify_joined_federates()
+{
+   bool success = true;
+
+   // Concurrency critical code section because joined-federate state is changed
+   // by FedAmb callback to the Federate::set_MOM_HLAfederate_instance_attributes()
+   // function.
+   {
+      // When auto_unlock_mutex goes out of scope it automatically unlocks the
+      // mutex even if there is an exception.
+      MutexProtection const auto_unlock_mutex( &joined_federate_mutex );
+
+      // Initial check is that the number of federates is the same.
+      if ( federate_handles.size() != joined_federates_map.size() ) {
+         if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+            string joined_feds_str;
+            StringUtilities::to_string( joined_feds_str, list_joined_federates() );
+            ostringstream errmsg;
+            errmsg << "There are " << joined_federates_map.size()
+                   << " joined federates in the list but expected "
+                   << federate_handles.size() << ". List of joined federates:\n"
+                   << joined_feds_str << "\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+         }
+         return ( false );
+      }
+
+      // Iterate through the federates in Federation list.
+      for ( auto const &fed_handle : federate_handles ) {
+
+         bool found = false;
+
+         // Iterate through the joined federates map checking for a match.
+         for ( auto const &map_entry : joined_federates_map ) {
+
+            // Get the known federate reference.
+            KnownFederate const &joined_federate = map_entry.second;
+
+            // Only check against completely determined joined federates.
+            if ( joined_federate.is_complete() ) {
+               // Check for matching federate handle.
+               if ( fed_handle == joined_federate.federate_handle ) {
+                  found = true;
+                  break;
+               }
+            } else {
+               if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+                  string name_str;
+                  StringUtilities::to_string( name_str, joined_federate.name );
+                  string type_str;
+                  StringUtilities::to_string( type_str, joined_federate.type );
+                  string mom_name_str;
+                  StringUtilities::to_string( mom_name_str, joined_federate.MOM_instance_name );
+                  string fed_hndl_str;
+                  StringUtilities::to_string( fed_hndl_str, joined_federate.federate_handle );
+                  ostringstream errmsg;
+                  errmsg << "Incomplete joined federate:\n"
+                         << "   Name: " << name_str << "\n"
+                         << "   Type: " << type_str << "\n"
+                         << "   Required: " << ( joined_federate.required ? "Yes\n" : "No\n" )
+                         << "   MOM name: " << mom_name_str << "\n"
+                         << "   Fed handle: " << fed_hndl_str << "\n";
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+               }
+               // An incomplete joined federate is an automatic fail.
+               success = false;
+               break;
+            }
+
+         } // End joined federates loop.
+
+         // If no match was found then mark this as a fail.
+         if ( !found ) {
+            if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+               string fed_hndl_str;
+               StringUtilities::to_string( fed_hndl_str, fed_handle );
+               ostringstream errmsg;
+               errmsg << "Federate handle not found in list: " << fed_hndl_str << "\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+            }
+            success = false;
+         }
+
+         // Break out of the loop if the we find any fail.
+         if ( !success ) {
+            break;
+         }
+
+      } // End federates in Federation loop.
+
+   } // End mutex scope.
+
+   // Print out an error message if check failed.
+   if ( !success ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+         string joined_feds_str;
+         StringUtilities::to_string( joined_feds_str, list_joined_federates() );
+         ostringstream errmsg;
+         errmsg << "Could not match joined federates with federates in Federation.\n"
+                << "List of joined federates:\n"
+                << joined_feds_str << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      }
+   }
+
+   return ( success );
+}
+
+/*!
+ *  @job_class{freeze}
+ *  @details This routine is designed to be called cyclicly as a freeze class
+ *  job.
+ */
+void Federate::update_joined_federates()
+{
+   // Just return if the joined federate update process is not active.
+   if ( federate_update_state == THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_NONE ) {
+      return;
+   }
+
+   // Just return if the joined federate update process has failed.  If the
+   // process failed, it needs to be reset before proceeding.
+   if ( federate_update_state == THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_FAILED ) {
+      return;
+   }
+
+   // Ask the MOM for the federate names if the the joined federate update
+   // process is active.  Subscribe to Federate names using MOM interface and
+   // request an update.
+   if ( federate_update_state == THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_ACTIVATE ) {
+
+      // Ask the MOM to get the federation information we need.
+      ask_MOM_for_federation_info();
+
+      // Mark the update process and having been initiated.
+      federate_update_state = THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_INITIATED;
+
+      return;
+   }
+
+   // If the federates in Federation list hasn't been updated yet, then just return.
+   // We're waiting for a callback to update the list of federatesInFederation.
+   if ( federate_update_state == THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_INITIATED ) {
+      return;
+   }
+
+   // The federatesInFederation list has been received.  Now we will check for
+   // compatibility between the federates in the federatesInFederation list
+   // against the joined federates.  Depending on the match status, we are
+   // either finished or need to wait for more updates.
+   if ( federate_update_state == THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_RECEIVED ) {
+
+      // Ask the MOM to unsubscribe to the federation info.
+      unsubscribe_from_MOM_federation_info();
+
+      // Check if the federates in Federation all match with joined federates.
+      // If so, we can mark the update process as complete.
+      if ( verify_joined_federates() ) {
+
+         // Mark that all federate have joined.
+         all_federates_joined = true;
+
+         // Joined federates are up to date, so the process is complete.
+         federate_update_state = THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_COMPLETE;
+
+         return;
+      }
+
+      // If we have more joined federates than the federatesInFederation list
+      // then something is wrong.  This indicates that there is a mismatch
+      // between the MOM reported federatesInFederation and the number of
+      // federates we have already discovered.
+      if ( joined_federates_map.size() > federate_handles.size() ) {
+         ostringstream errmsg;
+         errmsg << "There are " << joined_federates_map.size()
+                << " but only " << federate_handles.size()
+                << " federates in the federatesInFederation list!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+
+         // Mark the update process as failed.
+         federate_update_state = THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_FAILED;
+      }
+
+      // Check if we may have discovered additional federates since the
+      // last update.  Then we need to reactivate the MOM federate interface
+      // and wait for all the federates to update.
+      if ( check_joined_federates_match() ) {
+
+         // Joined federates are NOT up to date, so wait for up dates.
+         federate_update_state = THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_IN_PROGRESS;
+
+         // Ask the MOM to get the federate information.
+         ask_MOM_for_federate_info();
+
+         return;
+      }
+
+      // Something went wrong.
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "The federatesInFederation list is not consistent with the joined federates list!\n",
+                                   MSG_ERROR );
+
+      // Mark the update process as failed.
+      federate_update_state = THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_FAILED;
+
+      return;
+   }
+
+   // The federates in the Federation list has been completed and we are now
+   // checking if all the federates have been discovered and added into the
+   // joined federates map.
+   if ( federate_update_state == THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_IN_PROGRESS ) {
+
+      bool all_found = true;
+
+      // If we have more handles than joined federate, we know we haven't
+      // found them all yet.
+      if ( federate_handles.size() > joined_federates_map.size() ) {
+
+         all_found = false;
+
+      } // If we have more joined federates than federate handles,
+        // something went wrong.
+      else if ( federate_handles.size() < joined_federates_map.size() ) {
+
+         ostringstream errmsg;
+         errmsg << "Found " << federate_handles.size()
+                << " in the federatesInFederation list but there are "
+                << joined_federates_map.size() << " in the joined federates map!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+
+         // Mark the update process as failed.
+         federate_update_state = THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_FAILED;
+
+         all_found = false;
+      }
+
+      // Iterate through the federates in Federation set to see if they have a
+      // counterpart in the joined federates map.
+      for ( auto const &fed_handle : federate_handles ) { // NOLINT(misc-const-correctness)
+         if ( !is_joined_federate_by_federate_handle( fed_handle ) ) {
+            all_found = false;
+         }
+      }
+
+      // Mark the joined federate update process as complete if all the
+      // federates in the Federation list have been discovered.
+      if ( all_found ) {
+
+         federate_update_state = THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_COMPLETE;
+
+         // Mark that all federate have joined.
+         all_federates_joined = true;
+      }
+
+      return;
+   }
+
+   // The joined federate update process is marked as complete.
+   if ( federate_update_state == THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_COMPLETE ) {
+
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+         string joined_feds_str;
+         StringUtilities::to_string( joined_feds_str, list_joined_federates() );
+         ostringstream msg;
+         msg << "List of joined Federates:\n"
+             << joined_feds_str << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
+      }
+
+      // Unsubscribe from all attributes for the MOM HLAfederate class.
+      unsubscribe_all_HLAfederate_class_attributes_from_MOM();
+
+      // The MOM federate discovery process does not fill in the MOM object
+      // instance names.  We need to get them from the RTI and complete the
+      // information in the joined federates list.
+      determine_federate_MOM_object_instance_names();
+   }
+
+   // Deactivate the joined federate update process.
+   federate_update_state = THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_NONE;
+
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ *  @details This job will block until all the federates in the federation are
+ *  discovered and updated in the joined_federates_map.
+ */
+void Federate::wait_for_joined_federates_update()
+{
+   THLAFederateUpdateProcessEnum prev_state = THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_NONE;
+
+   //
+   // Use the update_joined_federates cyclic job.
+   //
+
+   // First activate the update process.
+   federate_update_state = THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_ACTIVATE;
+
+   // Now enter a while loop waiting on completion or error.
+   while ( federate_update_state != THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_NONE
+           && federate_update_state != THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_FAILED ) {
+
+      // Only print out debug information when the state changes.
+      if ( prev_state != federate_update_state ) {
+         if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+            ostringstream msg;
+            msg << "State " << to_string( federate_update_state ) << "\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
+            prev_state = federate_update_state;
+         }
+      }
+
+      // Call the update function.
+      update_joined_federates();
+   }
+
+   if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      string joined_feds_str;
+      StringUtilities::to_string( joined_feds_str, list_joined_federates() );
+      ostringstream msg;
+      msg << "List of joined Federates:\n"
+          << joined_feds_str << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
+   }
+
+   return;
+}
+
+/*!
+ *  @job_class{initialization}
+ */
+wstring Federate::list_joined_federates()
+{
+   wstringstream summary;
+   summary << "Federate Name, Type, Required, MOM name, fed hndl, obj hndl\n";
+
+   // Iterate through the joined federates map.
+   KnownFederateMap::iterator map_iter;
+   for ( map_iter = joined_federates_map.begin();
+         map_iter != joined_federates_map.end(); ++map_iter ) {
+
+      // Get the associate joined federate reference.
+      KnownFederate const &joined_federate = static_cast< KnownFederate const & >( map_iter->second );
+
+      // No end of line at the beginning.
+      if ( map_iter != joined_federates_map.begin() ) {
+         summary << "\n";
+      }
+
+      // List out the federate information.
+      string mom_name_str;
+      StringUtilities::to_string( mom_name_str, joined_federate.MOM_instance_name );
+      string fed_hdnl_str;
+      StringUtilities::to_string( fed_hdnl_str, joined_federate.federate_handle );
+      string obj_hndl_str;
+      StringUtilities::to_string( obj_hndl_str, joined_federate.object_instance_handle );
+      summary << "  " << joined_federate.name;
+      summary << ", " << joined_federate.type;
+      summary << ", " << ( joined_federate.required ? "True" : "False" );
+      summary << ", " << joined_federate.MOM_instance_name;
+      summary << ", " << joined_federate.federate_handle.toString();
+      summary << ", " << joined_federate.object_instance_handle.toString();
+   }
+
+   // Return the joined federate list as a wide string.
+   return ( summary.str() );
+}
+
+/*!
  *  @job_class{initialization}
  */
 string Federate::wait_for_required_federates_to_join()
 {
-   string status_string;
+   string                    status_string;
+   FederateObjectInstanceSet matched_federates;
 
    // If the known Federates list is disabled then just return.
    if ( !enable_known_feds ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "Federate::wait_for_required_federates_to_join():%d Check for required Federates DISABLED.\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "Check for required Federates DISABLED.\n" );
       }
       return status_string;
    }
 
    // Determine how many required federates we have.
-   int required_feds_count = 0;
-   for ( int i = 0; i < known_feds_count; ++i ) {
-      if ( known_feds[i].required ) {
-         ++required_feds_count;
+   size_t num_required_feds = 0;
+   for ( auto const &known_fed : known_federates ) {
+      if ( known_fed.required ) {
+         ++num_required_feds; // cppcheck-suppress [useStlAlgorithm]
       }
    }
 
    // If we don't have any required Federates then return.
-   if ( required_feds_count == 0 ) {
+   if ( num_required_feds == 0 ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "Federate::wait_for_required_federates_to_join():%d NO REQUIRED FEDERATES!!!\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "NO REQUIRED FEDERATES!\n" );
       }
       return status_string;
    }
 
    // Create a summary of the required federates.
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      ostringstream required_fed_summary;
-      required_fed_summary << "Federate::wait_for_required_federates_to_join():"
-                           << __LINE__ << endl
-                           << "WAITING FOR " << required_feds_count
-                           << " REQUIRED FEDERATES:";
+      ostringstream summary;
+      summary << "\nWAITING FOR " << num_required_feds << " REQUIRED FEDERATES:";
 
       // Display the initial summary of the required federates we are waiting for.
       int cnt = 0;
-      for ( int i = 0; i < known_feds_count; ++i ) {
+      for ( size_t i = 0; i < known_federates.size(); ++i ) {
          // Create a summary of the required federates by name.
-         if ( known_feds[i].required ) {
+         if ( known_federates[i].required ) {
             ++cnt;
-            required_fed_summary << endl
-                                 << "    " << cnt
-                                 << ": Waiting for required federate '"
-                                 << known_feds[i].name << "'";
+            std::string name_str;
+            StringUtilities::to_string( name_str, known_federates[i].name );
+            summary << "\n    " << cnt << ": Waiting for required federate '"
+                    << name_str << "'";
          }
       }
 
-      required_fed_summary << endl;
+      summary << "\n";
 
       // Display a summary of the required federate by name.
-      message_publish( MSG_NORMAL, required_fed_summary.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
 
       // Display a message that we are requesting the federate names.
-      message_publish( MSG_NORMAL, "Federate::wait_for_required_federates_to_join():%d Requesting list of joined federates from CRC.\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Requesting list of joined federates from CRC.\n" );
    }
 
    // Subscribe to Federate names using MOM interface and request an update.
-   ask_MOM_for_federate_names();
+   ask_MOM_for_federate_info();
 
-   size_t joined_fed_cnt = 0;
-
-   bool print_summary                = false;
+   bool joined_federate_change       = false;
    bool found_an_unrequired_federate = false;
+   bool print_summary                = false;
 
    set< string > unrequired_federates_list; // list of unique unrequired federate names
 
-   SleepTimeout print_timer( this->wait_status_time );
+   SleepTimeout print_timer;
    SleepTimeout sleep_timer;
 
    this->all_federates_joined = false;
@@ -1422,7 +1929,7 @@ string Federate::wait_for_required_federates_to_join()
       // Check for shutdown.
       check_for_shutdown_with_termination();
 
-      // Sleep a little while to wait for more federates to join.
+      // Sleep a little while we wait for more federates to join.
       sleep_timer.sleep();
 
       // Concurrency critical code section because joined-federate state is changed
@@ -1433,32 +1940,80 @@ string Federate::wait_for_required_federates_to_join()
          // mutex even if there is an exception.
          MutexProtection const auto_unlock_mutex( &joined_federate_mutex );
 
-         // Determine what federates have joined only if the joined federate
-         // count has changed.
-         if ( joined_fed_cnt != joined_federate_names.size() ) {
-            joined_fed_cnt = joined_federate_names.size();
+         // Check for the possibility that a matched federate may have resigned.
+         for ( auto const &fed_obj_instance_handle : matched_federates ) {
+            KnownFederateMap::const_iterator map_iter;
+            map_iter = joined_federates_map.find( fed_obj_instance_handle );
+            if ( map_iter == joined_federates_map.end() ) {
+               // The matched federate is no longer joined.  Remove it.
+               matched_federates.erase( fed_obj_instance_handle );
+               joined_federate_change = true;
+            }
+         }
 
+         // Check for a newly joined federate and add is to the match list.
+         for ( auto const &map_entry : joined_federates_map ) {
+            KnownFederate const &federate = map_entry.second;
+            // Only check against completely determined joined federates.
+            if ( federate.is_complete() ) {
+               FederateObjectInstanceSet::iterator set_iter;
+               set_iter = matched_federates.find( federate.object_instance_handle );
+               if ( set_iter == matched_federates.end() ) {
+                  // Add the joined federate to the matched list.
+                  matched_federates.insert( federate.object_instance_handle );
+                  joined_federate_change = true;
+               }
+            }
+         }
+
+         // Only check if the matched joined federate list has changed.
+         if ( joined_federate_change ) {
+
+            // Reset the joined federate change state.
+            joined_federate_change = false;
+
+            // Reset the required federates counts.
+            size_t required_fed_cnt = 0;
+
+            // Loop thru all joined_federates_map entries.
             // Count the number of joined Required federates.
-            int req_fed_cnt = 0;
-            for ( size_t i = 0; i < joined_federate_names.size(); ++i ) {
-               if ( is_required_federate( joined_federate_names[i] ) ) {
-                  ++req_fed_cnt;
-               } else {
-                  found_an_unrequired_federate = true;
-                  string fedname;
-                  StringUtilities::to_string( fedname, joined_federate_names[i] );
-                  if ( restore_is_imminent ) {
-                     if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-                        message_publish( MSG_NORMAL, "Federate::wait_for_required_federates_to_join():%d Found an UNREQUIRED federate %s!\n",
-                                         __LINE__, fedname.c_str() );
+            for ( auto const &map_entry : joined_federates_map ) {
+
+               // Get the associate joined federate reference.
+               KnownFederate const &joined_federate = map_entry.second;
+
+               // Only check against a completely determined joined federate.
+               // Federate discovery is separate from the MOM interface that
+               // is used to populate the information associated with a
+               // discovered federate.  This means that a federate may be in
+               // the joined federate list without having all it's federate
+               // information complete.  This protects against that.
+               if ( joined_federate.is_complete() ) {
+
+                  if ( is_required_federate( joined_federate.name ) ) {
+
+                     // Increment the required federate count.
+                     ++required_fed_cnt;
+
+                  } else {
+
+                     found_an_unrequired_federate = true;
+                     string fedname;
+                     StringUtilities::to_string( fedname, joined_federate.name );
+                     if ( save_restore_service.restore_state == THLARestoreProcessEnum::RESTORE_ACTIVATE ) {
+                        if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+                           ostringstream msg;
+                           msg << "Found an UNREQUIRED Federate '" << fedname << "'!\n";
+                           DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
+                        }
+                        unrequired_federates_list.insert( fedname );
                      }
-                     unrequired_federates_list.insert( fedname );
                   }
                }
             }
 
             // Determine if all the Required federates have joined.
-            if ( req_fed_cnt >= required_feds_count ) {
+            if ( required_fed_cnt >= num_required_feds ) {
                this->all_federates_joined = true;
             }
 
@@ -1472,51 +2027,55 @@ string Federate::wait_for_required_federates_to_join()
 
             // Build the federate summary as an output string stream.
             ostringstream summary;
-            summary << "Federate::wait_for_required_federates_to_join():"
-                    << __LINE__ << endl
-                    << "WAITING FOR " << required_feds_count
-                    << " REQUIRED FEDERATES:";
+            summary << "\nWAITING FOR " << num_required_feds << " REQUIRED FEDERATES:";
 
             // Summarize the required federates first.
             int cnt = 0;
-            for ( int i = 0; i < known_feds_count; ++i ) {
+            for ( auto const &known_fed : known_federates ) {
                ++cnt;
-               if ( known_feds[i].required ) {
-                  if ( is_joined_federate( known_feds[i].name ) ) {
-                     summary << endl
-                             << "    " << cnt
-                             << ": Found joined required federate '"
-                             << known_feds[i].name << "'";
+               std::string know_fed_str;
+               StringUtilities::to_string( know_fed_str, known_fed.name );
+               if ( known_fed.required ) {
+                  if ( is_joined_federate_by_name( known_fed.name ) ) {
+                     summary << "\n    " << cnt << ": Found joined required federate '"
+                             << know_fed_str << "'";
                   } else {
-                     summary << endl
-                             << "    " << cnt
-                             << ": Waiting for required federate '"
-                             << known_feds[i].name << "'";
+                     summary << "\n    " << cnt << ": Waiting for required federate '"
+                             << know_fed_str << "'";
                   }
                }
             }
 
             // Summarize all the remaining non-required joined federates.
-            for ( size_t i = 0; i < joined_federate_names.size(); ++i ) {
-               if ( !is_required_federate( joined_federate_names[i] ) ) {
+            KnownFederateMap::const_iterator map_iter;
+            for ( map_iter = joined_federates_map.begin();
+                  map_iter != joined_federates_map.end();
+                  ++map_iter ) {
+
+               // Get the associate joined federate reference.
+               KnownFederate const &joined_federate = static_cast< KnownFederate const & >( map_iter->second );
+
+               if ( joined_federate.is_complete() && !joined_federate.required ) {
                   ++cnt;
 
                   // We need a string version of the wide-string federate name.
                   string fedname;
-                  StringUtilities::to_string( fedname, joined_federate_names[i] );
+                  StringUtilities::to_string( fedname, joined_federate.name );
 
-                  summary << endl
-                          << "    " << cnt << ": Found joined federate '"
+                  summary << "\n    " << cnt << ": Found joined federate '"
                           << fedname << "'";
                }
             }
-            summary << endl;
+            summary << "\n";
 
             // Display the federate summary.
-            message_publish( MSG_NORMAL, summary.str().c_str() );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
          }
+
       } // Mutex protection goes out of scope here
 
+      // If not all the required federates have joined, then reset the timers
+      // for the next loop.
       if ( !this->all_federates_joined ) {
 
          // To be more efficient, we get the time once and share it.
@@ -1526,13 +2085,12 @@ string Federate::wait_for_required_federates_to_join()
             sleep_timer.reset();
             if ( !is_execution_member() ) {
                ostringstream errmsg;
-               errmsg << "Federate::wait_for_required_federates_to_join():" << __LINE__
-                      << " ERROR: Unexpectedly the Federate is no longer an execution member."
+               errmsg << "Unexpectedly the Federate is no longer an execution member."
                       << " This means we are either not connected to the"
                       << " RTI or we are no longer joined to the federation"
                       << " execution because someone forced our resignation at"
-                      << " the Central RTI Component (CRC) level!" << endl;
-               DebugHandler::terminate( errmsg.str() );
+                      << " the Central RTI Component (CRC) level!\n";
+               DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             }
          }
 
@@ -1541,7 +2099,8 @@ string Federate::wait_for_required_federates_to_join()
             print_summary = true;
          }
       }
-   }
+
+   } // End while ( !this->all_federates_joined )
 
    // Once a list of joined federates has been built, and we are to restore the
    // checkpoint if there are any non-required federates. If any are found,
@@ -1552,16 +2111,17 @@ string Federate::wait_for_required_federates_to_join()
    // terminate the execution instead of the federation failing to restore
    // and the user is left to scratch their heads why the federation failed
    // to restore!
-   if ( restore_is_imminent && found_an_unrequired_federate ) {
+   if ( save_restore_service.restore_state == THLARestoreProcessEnum::RESTORE_ACTIVATE
+        && found_an_unrequired_federate ) {
       ostringstream errmsg;
-      errmsg << "FATAL ERROR: You indicated a restore of a checkpoint set but "
+      errmsg << "FATAL You indicated a restore of a checkpoint set but "
              << "at least one federate which was NOT executing at the time of "
              << "the checkpoint is currently joined in the federation. This "
              << "violates IEEE Std 1516.2000, section 4.18 (Request Federation "
              << "Restore), precondition d), \"The correct number of joined "
              << "federates of the correct types that were joined to the "
              << "federation execution when the save was accomplished are "
-             << "currently joined to the federation execution.\"" << endl
+             << "currently joined to the federation execution.\"\n"
              << "\tThe extraneous ";
       if ( unrequired_federates_list.size() == 1 ) {
          errmsg << "federate is: ";
@@ -1569,24 +2129,24 @@ string Federate::wait_for_required_federates_to_join()
          errmsg << "federates are: ";
       }
       set< string >::const_iterator cii;
-      string                        names;
+      std::string                   names;
       for ( cii = unrequired_federates_list.begin();
             cii != unrequired_federates_list.end(); ++cii ) {
          names += *cii + ", ";
       }
       names.resize( names.length() - 2 ); // remove trailing comma and space
-      errmsg << names << endl
-             << "\tThe required federates are: ";
+      errmsg << names << "\n\tThe required federates are: ";
       names = "";
-      for ( int i = 0; i < known_feds_count; ++i ) {
-         if ( known_feds[i].required ) {
-            names += known_feds[i].name;
+      for ( size_t i = 0; i < known_federates.size(); ++i ) {
+         if ( known_federates[i].required ) {
+            std::string known_fed_str;
+            StringUtilities::to_string( known_fed_str, known_federates[i].name );
+            names += known_fed_str;
             names += ", ";
          }
       }
       names.resize( names.length() - 2 ); // remove trailing comma and space
-      errmsg << names << endl
-             << "TERMINATING EXECUTION!";
+      errmsg << names << "\nTERMINATING EXECUTION!";
 
       status_string = errmsg.str();
       return status_string;
@@ -1595,16 +2155,169 @@ string Federate::wait_for_required_federates_to_join()
    // Unsubscribe from all attributes for the MOM HLAfederate class.
    unsubscribe_all_HLAfederate_class_attributes_from_MOM();
 
-   // Get the federate object instance names so that we can recover the
-   // instance handles for the MOM object associated with each federate.
+   // The MOM federate discovery process does not fill in the MOM object
+   // instance names.  We need to get them from the RTI and complete the
+   // information in the joined federates list.
    determine_federate_MOM_object_instance_names();
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::wait_for_required_federates_to_join():%d FOUND ALL REQUIRED FEDERATES!!!\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "FOUND ALL REQUIRED FEDERATES!\n" );
    }
 
    return status_string;
+}
+
+/*!
+ *  @job_class{initialization}
+ *  @details NOTE: This function will block.
+ */
+void Federate::update_and_print_joined_federates()
+{
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Started\n" );
+   }
+
+   // Check the state of the joined federates update process.
+   // If we are not in an inactive state, something is wrong.
+   if ( federate_update_state != THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_NONE ) {
+      ostringstream errmsg;
+      errmsg << "Unexpected Federates update state."
+             << "  We expected FEDERATE_UPDATE_NONE but the state was "
+             << to_string( federate_update_state ) << "!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+   }
+
+   // Timers used to manage wait and print cycles.
+   int64_t      wallclock_time; // cppcheck-suppress [variableScope]
+   SleepTimeout print_timer;
+   SleepTimeout sleep_timer;
+
+   // Activate the joined federate update process.
+   federate_update_state = THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_ACTIVATE;
+
+   // Iterate through the joined federate update process until the joined
+   // federates have been updated.
+   // NOTE: This loop will block until all the joined federates are updated.
+   while ( ( federate_update_state != THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_NONE )
+           && ( federate_update_state != THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_FAILED ) ) {
+
+      // Check for shutdown.
+      check_for_shutdown_with_termination();
+
+      // Sleep a little while to wait for the information to update.
+      sleep_timer.sleep();
+
+      // Run the update joined federates process.
+      update_joined_federates();
+
+      // To be more efficient, we get the time once and share it.
+      wallclock_time = sleep_timer.time();
+
+      // Make sure we're still an execution member.
+      if ( sleep_timer.timeout( wallclock_time ) ) {
+         sleep_timer.reset();
+         if ( !is_execution_member() ) {
+            ostringstream errmsg;
+            errmsg << "Unexpectedly the Federate is no longer an execution member."
+                   << " This means we are either not connected to the"
+                   << " RTI or we are no longer joined to the federation"
+                   << " execution because someone forced our resignation at"
+                   << " the Central RTI Component (CRC) level!\n";
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+         }
+      }
+
+      // Check for scheduled print.
+      if ( print_timer.timeout( wallclock_time ) ) {
+
+         print_timer.reset();
+
+         // Let's print out some useful status information.
+         if ( federate_update_state == THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_ACTIVATE ) {
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Active.\n" );
+         } else if ( federate_update_state == THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_INITIATED ) {
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Waiting for the federatesInFederation update.\n" );
+         } else if ( federate_update_state == THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_RECEIVED ) {
+            if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+               ostringstream msg;
+               msg << "MOM just informed us that there are " << federate_handles.size()
+                   << " federates currently joined to the federation.\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
+            }
+         } else if ( federate_update_state == THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_IN_PROGRESS ) {
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Waiting for the identified federates to join.\n" );
+         } else if ( federate_update_state == THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_COMPLETE ) {
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Successfully updated the joined federates.\n" );
+         } else if ( federate_update_state == THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_FAILED ) {
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Something went wrong while updating the joined federates.\n" );
+         }
+      }
+
+   } // End of while( federate_update_state ) . . .
+
+   // Print out a list of the joined Federates.
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+
+      // Build the federate summary as an output string stream.
+      ostringstream summary;
+      unsigned int  cnt = 0;
+
+      summary << "\nThere are " << joined_federates_map.size() << " federates:";
+
+      // Iterate through the joined federates map.
+      KnownFederateMap::iterator map_iter;
+      for ( map_iter = joined_federates_map.begin();
+            map_iter != joined_federates_map.end(); ++map_iter ) {
+
+         // Get the associate joined federate reference.
+         KnownFederate const &joined_federate = static_cast< KnownFederate & >( map_iter->second );
+
+         ++cnt;
+         std::string name_str;
+         StringUtilities::to_string( name_str, joined_federate.name );
+         summary << "\n    " << cnt << ": Found running federate '" << name_str << "'";
+      }
+      summary << "\n";
+
+      // Display the federate summary.
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
+   }
+
+   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Done.\n" );
+   }
+
+   return;
+}
+
+/*!
+ *  @job_class{initialization}
+ */
+void Federate::get_joined_federate_handle_set(
+   RTI1516_NAMESPACE::FederateHandleSet &handle_set )
+{
+   // When auto_unlock_mutex goes out of scope it automatically unlocks the
+   // mutex even if there is an exception.
+   MutexProtection const auto_unlock_mutex( &joined_federate_mutex );
+
+   // Clear the set of federate handles for the joined federates.
+   handle_set.clear();
+
+   // Iterate through the joined federates map to construct a new set of
+   // joined federates.  This is a convenience function for some HLA calls.
+   // nullptr string entries.
+   KnownFederateMap::iterator map_iter;
+   for ( map_iter = joined_federates_map.begin();
+         map_iter != joined_federates_map.end(); ++map_iter ) {
+
+      // Get the associate joined federate reference.
+      KnownFederate const &joined_federate = static_cast< KnownFederate & >( map_iter->second );
+
+      // Grab the federate handle from the joined federate entry.
+      handle_set.insert( joined_federate.federate_handle );
+   }
+
+   return;
 }
 
 /*!
@@ -1616,8 +2329,7 @@ void Federate::initialize_MOM_handles()
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::initialize_MOM_handles():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
    bool error_flag = false;
@@ -1627,25 +2339,17 @@ void Federate::initialize_MOM_handles()
       this->MOM_HLAfederation_class_handle = RTI_ambassador->getObjectClassHandle( L"HLAmanager.HLAfederation" );
    } catch ( RTI1516_NAMESPACE::NameNotFound const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-NameNotFound ERROR for RTI_amb->getObjectClassHandle('HLAmanager.HLAfederation')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-FederateNotExecutionMember ERROR for RTI_amb->getObjectClassHandle('HLAmanager.HLAfederation')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-NotConnected ERROR for RTI_amb->getObjectClassHandle('HLAmanager.HLAfederation')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-RTIinternalError for RTI_amb->getObjectClassHandle('HLAmanager.HLAfederation')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Get the MOM Federates In Federation Attribute handle.
@@ -1654,30 +2358,20 @@ RTIinternalError for RTI_amb->getObjectClassHandle('HLAmanager.HLAfederation')\n
                                                                                       L"HLAfederatesInFederation" );
    } catch ( RTI1516_NAMESPACE::NameNotFound const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-NameNotFound ERROR for RTI_amb->getAttributrHandle( MOM_federation_class_handle, 'HLAfederatesInFederation')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::InvalidObjectClassHandle const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-InvalidObjectClassHandle ERROR for RTI_amb->getAttributrHandle( MOM_federation_class_handle, 'HLAfederatesInFederation')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-FederateNotExecutionMember ERROR for RTI_amb->getAttributrHandle(MOM_federation_class_handle, 'HLAfederatesInFederation')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-NotConnected ERROR for RTI_amb->getAttributrHandle(MOM_federation_class_handle, 'HLAfederatesInFederation')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-RTIinternalError for RTI_amb->getAttributrHandle( MOM_federation_class_handle, 'HLAfederatesInFederation')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Get the MOM Auto Provide Attribute handle.
@@ -1686,30 +2380,20 @@ RTIinternalError for RTI_amb->getAttributrHandle( MOM_federation_class_handle, '
                                                                             L"HLAautoProvide" );
    } catch ( RTI1516_NAMESPACE::NameNotFound const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-NameNotFound ERROR for RTI_amb->getAttributrHandle( MOM_federation_class_handle, 'HLAautoProvide')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::InvalidObjectClassHandle const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-InvalidObjectClassHandle ERROR for RTI_amb->getAttributrHandle( MOM_federation_class_handle, 'HLAautoProvide')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-FederateNotExecutionMember ERROR for RTI_amb->getAttributrHandle(MOM_federation_class_handle, 'HLAautoProvide')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-NotConnected ERROR for RTI_amb->getAttributrHandle(MOM_federation_class_handle, 'HLAautoProvide')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-RTIinternalError for RTI_amb->getAttributrHandle( MOM_federation_class_handle, 'HLAautoProvide')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Get the MOM Federate Class handle.
@@ -1717,25 +2401,17 @@ RTIinternalError for RTI_amb->getAttributrHandle( MOM_federation_class_handle, '
       this->MOM_HLAfederate_class_handle = RTI_ambassador->getObjectClassHandle( L"HLAobjectRoot.HLAmanager.HLAfederate" );
    } catch ( RTI1516_NAMESPACE::NameNotFound const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-NameNotFound ERROR for RTI_amb->getObjectClassHandle('HLAobjectRoot.HLAmanager.HLAfederate')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-FederateNotExecutionMember ERROR for RTI_amb->getObjectClassHandle('HLAobjectRoot.HLAmanager.HLAfederate')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-NotConnected ERROR for RTI_amb->getObjectClassHandle('HLAobjectRoot.HLAmanager.HLAfederate')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-RTIinternalError for RTI_amb->getObjectClassHandle('HLAobjectRoot.HLAmanager.HLAfederate')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Get the MOM Federate Name Attribute handle.
@@ -1743,30 +2419,20 @@ RTIinternalError for RTI_amb->getObjectClassHandle('HLAobjectRoot.HLAmanager.HLA
       this->MOM_HLAfederateName_handle = RTI_ambassador->getAttributeHandle( MOM_HLAfederate_class_handle, L"HLAfederateName" );
    } catch ( RTI1516_NAMESPACE::NameNotFound const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-NameNotFound ERROR for RTI_amb->getAttributrHandle(MOM_federate_class_handle, 'HLAfederateName')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::InvalidObjectClassHandle const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-InvalidObjectClassHandle ERROR for RTI_amb->getAttributrHandle(MOM_federate_class_handle, 'HLAfederateName')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-FederateNotExecutionMember ERROR for RTI_amb->getAttributrHandle(MOM_federate_class_handle, 'HLAfederateName')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-NotConnected ERROR for RTI_amb->getAttributrHandle(MOM_federate_class_handle, 'HLAfederateName')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-RTIinternalError for RTI_amb->getAttributrHandle(MOM_federate_class_handle, 'HLAfederateName')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Get the MOM Federate Type Attribute handle.
@@ -1774,30 +2440,20 @@ RTIinternalError for RTI_amb->getAttributrHandle(MOM_federate_class_handle, 'HLA
       this->MOM_HLAfederateType_handle = RTI_ambassador->getAttributeHandle( MOM_HLAfederate_class_handle, L"HLAfederateType" );
    } catch ( RTI1516_NAMESPACE::NameNotFound const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-NameNotFound ERROR for RTI_amb->getAttributrHandle(MOM_federate_class_handle, 'HLAfederateType')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::InvalidObjectClassHandle const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-InvalidObjectClassHandle ERROR for RTI_amb->getAttributrHandle(MOM_federate_class_handle, 'HLAfederateType')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-FederateNotExecutionMember ERROR for RTI_amb->getAttributrHandle(MOM_federate_class_handle, 'HLAfederateType')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-NotConnected ERROR for RTI_amb->getAttributrHandle(MOM_federate_class_handle, 'HLAfederateType')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-RTIinternalError for RTI_amb->getAttributrHandle(MOM_federate_class_handle, 'HLAfederateType')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Get the MOM Federate Attribute handle.
@@ -1805,30 +2461,20 @@ RTIinternalError for RTI_amb->getAttributrHandle(MOM_federate_class_handle, 'HLA
       this->MOM_HLAfederate_handle = RTI_ambassador->getAttributeHandle( MOM_HLAfederate_class_handle, L"HLAfederateHandle" );
    } catch ( RTI1516_NAMESPACE::NameNotFound const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-NameNotFound ERROR for RTI_amb->getAttributrHandle(MOM_federate_class_handle, 'HLAfederateHandle')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::InvalidObjectClassHandle const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-InvalidObjectClassHandle ERROR for RTI_amb->getAttributrHandle(MOM_federate_class_handle, 'HLAfederateHandle')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-FederateNotExecutionMember ERROR for RTI_amb->getAttributrHandle(MOM_federate_class_handle, 'HLAfederateHandle')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-NotConnected ERROR for RTI_amb->getAttributrHandle(MOM_federate_class_handle, 'HLAfederateHandle')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-RTIinternalError for RTI_amb->getAttributrHandle(MOM_federate_class_handle, 'HLAfederateHandle')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Interaction: HLAmanager.HLAfederation.HLAadjust.HLAsetSwitches
@@ -1837,55 +2483,37 @@ RTIinternalError for RTI_amb->getAttributrHandle(MOM_federate_class_handle, 'HLA
       this->MOM_HLAsetSwitches_class_handle = RTI_ambassador->getInteractionClassHandle( L"HLAmanager.HLAfederation.HLAadjust.HLAsetSwitches" );
    } catch ( RTI1516_NAMESPACE::NameNotFound const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-NameNotFound ERROR for RTI_amb->getInteractionClassHandle('HLAmanager.HLAfederation.HLAadjust.HLAsetSwitches')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-FederateNotExecutionMember ERROR for RTI_amb->getInteractionClassHandle('HLAmanager.HLAfederation.HLAadjust.HLAsetSwitches')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-NotConnected ERROR for RTI_amb->getInteractionClassHandle('HLAmanager.HLAfederation.HLAadjust.HLAsetSwitches')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-RTIinternalError for RTI_amb->getInteractionClassHandle('HLAmanager.HLAfederation.HLAadjust.HLAsetSwitches')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    try {
       this->MOM_HLAautoProvide_param_handle = RTI_ambassador->getParameterHandle( MOM_HLAsetSwitches_class_handle, L"HLAautoProvide" );
    } catch ( RTI1516_NAMESPACE::NameNotFound const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-NameNotFound ERROR for RTI_amb->getParameterHandle(MOM_HLAsetSwitches_class_handle, 'HLAautoProvide')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::InvalidInteractionClassHandle const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-InvalidInteractionClassHandle ERROR for RTI_amb->getParameterHandle(MOM_HLAsetSwitches_class_handle, 'HLAautoProvide')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-FederateNotExecutionMember ERROR for RTI_amb->getParameterHandle(MOM_HLAsetSwitches_class_handle, 'HLAautoProvide')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-NotConnected ERROR for RTI_amb->getParameterHandle(MOM_HLAsetSwitches_class_handle, 'HLAautoProvide')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::initialize_MOM_handles():%d \
-RTIinternalError for RTI_amb->getParameterHandle(MOM_HLAsetSwitches_class_handle, 'HLAautoProvide')\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -1893,8 +2521,75 @@ RTIinternalError for RTI_amb->getParameterHandle(MOM_HLAsetSwitches_class_handle
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
    if ( error_flag ) {
-      DebugHandler::terminate( "Federate::initialize_MOM_handles() ERROR Detected!" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "ERROR Detected!\n" );
    }
+}
+
+/*! @brief Publishes Object & Interaction classes and their member data. */
+void Federate::publish()
+{
+   if ( !is_RTI_ready( "publish" ) ) {
+      return;
+   }
+
+   object_service.publish();
+   interaction_service.publish();
+
+   // Publish Execution Control objects and interactions.
+   execution_control->publish();
+}
+
+/*! @brief Unpublish the Object & Interaction classes. */
+void Federate::unpublish()
+{
+   if ( !is_RTI_ready( "unpublish" ) ) {
+      return;
+   }
+
+   object_service.unpublish();
+   interaction_service.unpublish();
+
+   // Unpublish Execution Control objects and interactions.
+   execution_control->unpublish();
+}
+
+/*! @brief Subscribe to Object and Interaction classes and their member data. */
+void Federate::subscribe()
+{
+   if ( !is_RTI_ready( "subscribe" ) ) {
+      return;
+   }
+
+   object_service.subscribe();
+   interaction_service.subscribe();
+
+   // Subscribe to anything needed for the execution control mechanisms.
+   execution_control->subscribe();
+}
+
+/*! @brief Unubscribe from the Object and Interaction classes. */
+void Federate::unsubscribe()
+{
+   if ( !is_RTI_ready( "unsubscribe" ) ) {
+      return;
+   }
+
+   object_service.unsubscribe();
+   interaction_service.unsubscribe();
+
+   // Unsubscribe to anything needed for the execution control mechanisms.
+   execution_control->unsubscribe();
+}
+
+/*! @brief Publish and Subscribe to Object and Interaction classes and their
+ * member data. */
+void Federate::publish_and_subscribe()
+{
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
+   }
+   subscribe();
+   publish();
 }
 
 void Federate::subscribe_attributes(
@@ -1903,24 +2598,24 @@ void Federate::subscribe_attributes(
 {
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
       ostringstream summary;
-      summary << "Federate::subscribe_attributes():" << __LINE__ << endl;
+      summary << "\n";
 
       if ( DebugHandler::show( DEBUG_LEVEL_9_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         string handle_str;
-         StringUtilities::to_string( handle_str, class_handle );
-         summary << "  Class-Handle:" << handle_str << " with "
-                 << attribute_list.size() << " Attributes" << endl;
+         string class_hndl_str;
+         StringUtilities::to_string( class_hndl_str, class_handle );
+         summary << "  Class-Handle:" << class_hndl_str << " with "
+                 << attribute_list.size() << " Attributes\n";
 
          AttributeHandleSet::const_iterator attr_iter;
          for ( attr_iter = attribute_list.begin();
                attr_iter != attribute_list.end();
                ++attr_iter ) {
 
-            StringUtilities::to_string( handle_str, *attr_iter );
-            summary << "   + Attribute-Handle:" << handle_str << endl;
+            StringUtilities::to_string( class_hndl_str, *attr_iter );
+            summary << "   + Attribute-Handle:" << class_hndl_str << "\n";
          }
       }
-      message_publish( MSG_NORMAL, summary.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
    }
 
    // Macro to save the FPU Control Word register value.
@@ -1932,37 +2627,29 @@ void Federate::subscribe_attributes(
       RTI_ambassador->subscribeObjectClassAttributes( class_handle, attribute_list, true );
    } catch ( RTI1516_NAMESPACE::ObjectClassNotDefined const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::subscribe_attributes():%d ObjectClassNotDefined: MOM Object Attributed Subscribe FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::AttributeNotDefined const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::subscribe_attributes():%d AttributeNotDefined: MOM Object Attributed Subscribe FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::subscribe_attributes():%d FederateNotExecutionMember: MOM Object Attributed Subscribe FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::SaveInProgress const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::subscribe_attributes():%d SaveInProgress: MOM Object Attributed Subscribe FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::RestoreInProgress const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::subscribe_attributes():%d RestoreInProgress: MOM Object Attributed Subscribe FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::InvalidUpdateRateDesignator const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::subscribe_attributes():%d InvalidUpdateRateDesignator: MOM Object Attributed Subscribe FAILED!!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::subscribe_attributes():%d NotConnected: MOM Object Attributed Subscribe FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::subscribe_attributes():%d RTIinternalError: MOM Object Attributed Subscribe FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -1970,7 +2657,7 @@ void Federate::subscribe_attributes(
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
    if ( error_flag ) {
-      DebugHandler::terminate( "Federate::subscribe_attributes() ERROR Detected!" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "ERROR Detected!\n" );
    }
 }
 
@@ -1980,23 +2667,23 @@ void Federate::unsubscribe_attributes(
 {
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
       ostringstream summary;
-      summary << "Federate::unsubscribe_attributes():" << __LINE__ << endl;
+      summary << "\n";
 
       if ( DebugHandler::show( DEBUG_LEVEL_9_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         string handle_str;
-         StringUtilities::to_string( handle_str, class_handle );
-         summary << "  Class-Handle:" << handle_str << " with "
-                 << attribute_list.size() << " Attributes" << endl;
+         string class_hndl_str;
+         StringUtilities::to_string( class_hndl_str, class_handle );
+         summary << "  Class-Handle:" << class_hndl_str << " with "
+                 << attribute_list.size() << " Attributes\n";
 
          AttributeHandleSet::const_iterator attr_iter;
          for ( attr_iter = attribute_list.begin();
                attr_iter != attribute_list.end();
                ++attr_iter ) {
-            StringUtilities::to_string( handle_str, *attr_iter );
-            summary << "   + Attribute-Handle:" << handle_str << endl;
+            StringUtilities::to_string( class_hndl_str, *attr_iter );
+            summary << "   + Attribute-Handle:" << class_hndl_str << "\n";
          }
       }
-      message_publish( MSG_NORMAL, summary.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
    }
 
    // Macro to save the FPU Control Word register value.
@@ -2008,33 +2695,26 @@ void Federate::unsubscribe_attributes(
       RTI_ambassador->unsubscribeObjectClassAttributes( class_handle, attribute_list );
    } catch ( RTI1516_NAMESPACE::ObjectClassNotDefined const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::unsubscribe_attributes():%d ObjectClassNotDefined: MOM Object Attributed Subscribe FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::AttributeNotDefined const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::unsubscribe_attributes():%d AttributeNotDefined: MOM Object Attributed Subscribe FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::unsubscribe_attributes():%d FederateNotExecutionMember: MOM Object Attributed Subscribe FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::SaveInProgress const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::unsubscribe_attributes():%d SaveInProgress: MOM Object Attributed Subscribe FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::RestoreInProgress const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::unsubscribe_attributes():%d RestoreInProgress: MOM Object Attributed Subscribe FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::unsubscribe_attributes():%d NotConnected: MOM Object Attributed Subscribe FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::unsubscribe_attributes():%d RTIinternalError: MOM Object Attributed Subscribe FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -2042,7 +2722,7 @@ void Federate::unsubscribe_attributes(
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
    if ( error_flag ) {
-      DebugHandler::terminate( "Federate::unsubscribe_attributes() ERROR Detected!" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "ERROR Detected!\n" );
    }
 }
 
@@ -2052,23 +2732,23 @@ void Federate::request_attribute_update(
 {
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
       ostringstream summary;
-      summary << "Federate::request_attribute_update():" << __LINE__ << endl;
+      summary << "\n";
 
       if ( DebugHandler::show( DEBUG_LEVEL_9_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         string handle_str;
-         StringUtilities::to_string( handle_str, class_handle );
-         summary << "  Class-Handle:" << handle_str << " with "
-                 << attribute_list.size() << " Attributes" << endl;
+         string class_hndl_str;
+         StringUtilities::to_string( class_hndl_str, class_handle );
+         summary << "  Class-Handle:" << class_hndl_str << " with "
+                 << attribute_list.size() << " Attributes\n";
 
          AttributeHandleSet::const_iterator attr_iter;
          for ( attr_iter = attribute_list.begin();
                attr_iter != attribute_list.end();
                ++attr_iter ) {
-            StringUtilities::to_string( handle_str, *attr_iter );
-            summary << "   + Attribute-Handle:" << handle_str << endl;
+            StringUtilities::to_string( class_hndl_str, *attr_iter );
+            summary << "   + Attribute-Handle:" << class_hndl_str << "\n";
          }
       }
-      message_publish( MSG_NORMAL, summary.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
    }
 
    // Macro to save the FPU Control Word register value.
@@ -2083,33 +2763,26 @@ void Federate::request_attribute_update(
                                                    TrickHLA::EMPTY_USER_SUPPLIED_TAG );
    } catch ( ObjectClassNotDefined const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::request_attribute_update():%d ObjectClassNotDefined: Attribute update request FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( AttributeNotDefined const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::request_attribute_update():%d AttributeNotDefined: Attribute update request FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( FederateNotExecutionMember const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::request_attribute_update():%d FederateNotExecutionMember: Attribute update request FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( SaveInProgress const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::request_attribute_update():%d SaveInProgress: Attribute update request FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RestoreInProgress const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::request_attribute_update():%d RestoreInProgress: Attribute update request FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::request_attribute_update():%d NotConnected: Attribute update request FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTIinternalError const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::request_attribute_update():%d RTIinternalError: MOM Object Attributed update request FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -2117,15 +2790,45 @@ void Federate::request_attribute_update(
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
    if ( error_flag ) {
-      DebugHandler::terminate( "Federate::request_attribute_update() ERROR Detected!" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "ERROR Detected!\n" );
    }
 }
 
-void Federate::ask_MOM_for_federate_names()
+void Federate::ask_MOM_for_federate_info()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::ask_MOM_for_federate_names():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
+   }
+
+   // Make sure the MOM handles get initialized before we try to use them.
+   if ( !MOM_HLAfederateName_handle.isValid()
+        || !MOM_HLAfederateType_handle.isValid()
+        || !MOM_HLAfederate_handle.isValid() ) {
+      initialize_MOM_handles();
+   }
+
+   AttributeHandleSet fedMomAttributes;
+   fedMomAttributes.insert( MOM_HLAfederateType_handle );
+   fedMomAttributes.insert( MOM_HLAfederateName_handle );
+   fedMomAttributes.insert( MOM_HLAfederate_handle );
+   subscribe_attributes( MOM_HLAfederate_class_handle, fedMomAttributes );
+
+   AttributeHandleSet requestedAttributes;
+   requestedAttributes.insert( MOM_HLAfederateType_handle );
+   requestedAttributes.insert( MOM_HLAfederateName_handle );
+   requestedAttributes.insert( MOM_HLAfederate_handle );
+   request_attribute_update( MOM_HLAfederate_class_handle, requestedAttributes );
+
+   fedMomAttributes.clear();
+   requestedAttributes.clear();
+
+   return;
+}
+
+void Federate::ask_MOM_for_federation_info()
+{
+   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
    // Concurrency critical code section because joined-federate state is changed
@@ -2134,50 +2837,67 @@ void Federate::ask_MOM_for_federate_names()
    {
       // When auto_unlock_mutex goes out of scope it automatically unlocks the
       // mutex even if there is an exception.
-      MutexProtection const auto_unlock_mutex( &joined_federate_mutex );
+      MutexProtection const auto_unlock_mutex( &federate_update_mutex );
 
-      // NOTE: Do not clear the joined_federate_name_map because it will cause
-      // reflections to fail because lookup will not find the discovered instance.
+      // Clear the list of federates.
+      federate_handles.clear();
 
-      // Clear the set of federate handles for the joined federates.
-      joined_federate_handles.clear();
-
-      // Clear the list of joined federate names.
-      joined_federate_names.clear();
+      // Activate the federates in Federation update process.
+      federate_update_state = THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_ACTIVATE;
    }
 
    // Make sure the MOM handles get initialized before we try to use them.
-   if ( !MOM_HLAfederateName_handle.isValid() ) {
+   if ( !MOM_HLAfederatesInFederation_handle.isValid()
+        || !MOM_HLAautoProvide_handle.isValid() ) {
       initialize_MOM_handles();
    }
 
+   // Subscribe to the attributes we need.
    AttributeHandleSet fedMomAttributes;
-   fedMomAttributes.insert( MOM_HLAfederateName_handle );
-   fedMomAttributes.insert( MOM_HLAfederate_handle );
-   subscribe_attributes( MOM_HLAfederate_class_handle, fedMomAttributes );
+   fedMomAttributes.insert( MOM_HLAfederatesInFederation_handle );
+   fedMomAttributes.insert( MOM_HLAautoProvide_handle );
+   subscribe_attributes( MOM_HLAfederation_class_handle, fedMomAttributes );
 
    AttributeHandleSet requestedAttributes;
-   requestedAttributes.insert( MOM_HLAfederateName_handle );
-   requestedAttributes.insert( MOM_HLAfederate_handle );
-   request_attribute_update( MOM_HLAfederate_class_handle, requestedAttributes );
+   requestedAttributes.insert( MOM_HLAfederatesInFederation_handle );
+   requestedAttributes.insert( MOM_HLAautoProvide_handle );
+   request_attribute_update( MOM_HLAfederation_class_handle, requestedAttributes );
 
    fedMomAttributes.clear();
    requestedAttributes.clear();
+
+   return;
+}
+
+void Federate::unsubscribe_from_MOM_federation_info()
+{
+   AttributeHandleSet attributes;
+
+   // Build the attribute list.
+   attributes.insert( MOM_HLAfederatesInFederation_handle );
+   attributes.insert( MOM_HLAautoProvide_handle );
+
+   // Unsubscribe from their particular attributes.
+   unsubscribe_attributes( MOM_HLAfederation_class_handle, attributes );
+
+   // Clear the attribute list before returning.
+   attributes.clear();
+
+   return;
 }
 
 void Federate::unsubscribe_all_HLAfederate_class_attributes_from_MOM()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
       ostringstream summary;
-      summary << "Federate::unsubscribe_all_HLAfederate_class_attributes_from_MOM():"
-              << __LINE__ << endl;
+      summary << "\n";
 
       if ( DebugHandler::show( DEBUG_LEVEL_9_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         string handle_str;
-         StringUtilities::to_string( handle_str, MOM_HLAfederate_class_handle );
-         summary << "  Class-Handle:" << handle_str << endl;
+         string class_hndl_str;
+         StringUtilities::to_string( class_hndl_str, MOM_HLAfederate_class_handle );
+         summary << "  Class-Handle:" << class_hndl_str << "\n";
       }
-      message_publish( MSG_NORMAL, summary.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
    }
 
    // Macro to save the FPU Control Word register value.
@@ -2188,24 +2908,18 @@ void Federate::unsubscribe_all_HLAfederate_class_attributes_from_MOM()
       // class attributes.
       RTI_ambassador->unsubscribeObjectClass( MOM_HLAfederate_class_handle );
    } catch ( ObjectClassNotDefined const &e ) {
-      message_publish( MSG_WARNING, "Federate::unsubscribe_all_HLAfederate_class_attributes_from_MOM():%d ObjectClassNotDefined: Unsubscribe object class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( FederateNotExecutionMember const &e ) {
-      message_publish( MSG_WARNING, "Federate::unsubscribe_all_HLAfederate_class_attributes_from_MOM():%d FederateNotExecutionMember: Unsubscribe object class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( SaveInProgress const &e ) {
-      message_publish( MSG_WARNING, "Federate::unsubscribe_all_HLAfederate_class_attributes_from_MOM():%d SaveInProgress: Unsubscribe object class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RestoreInProgress const &e ) {
-      message_publish( MSG_WARNING, "Federate::unsubscribe_all_HLAfederate_class_attributes_from_MOM():%d RestoreInProgress: Unsubscribe object class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
-      message_publish( MSG_WARNING, "Federate::unsubscribe_all_HLAfederate_class_attributes_from_MOM():%d NotConnected: Unsubscribe object class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTIinternalError const &e ) {
-      message_publish( MSG_WARNING, "Federate::unsubscribe_all_HLAfederate_class_attributes_from_MOM():%d RTIinternalError: Unsubscribe object class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -2216,8 +2930,7 @@ void Federate::unsubscribe_all_HLAfederate_class_attributes_from_MOM()
 void Federate::unsubscribe_all_HLAfederation_class_attributes_from_MOM()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::unsubscribe_all_HLAfederation_class_attributes_from_MOM():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
    // Macro to save the FPU Control Word register value.
@@ -2227,24 +2940,18 @@ void Federate::unsubscribe_all_HLAfederation_class_attributes_from_MOM()
       // We are done with the MOM interface so unsubscribe from the class we used.
       RTI_ambassador->unsubscribeObjectClass( MOM_HLAfederation_class_handle );
    } catch ( ObjectClassNotDefined const &e ) {
-      message_publish( MSG_WARNING, "Federate::unsubscribe_all_HLAfederation_class_attributes_from_MOM():%d ObjectClassNotDefined: Unsubscribe object class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( FederateNotExecutionMember const &e ) {
-      message_publish( MSG_WARNING, "Federate::unsubscribe_all_HLAfederation_class_attributes_from_MOM():%d FederateNotExecutionMember: Unsubscribe object class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( SaveInProgress const &e ) {
-      message_publish( MSG_WARNING, "Federate::unsubscribe_all_HLAfederation_class_attributes_from_MOM():%d SaveInProgress: Unsubscribe object class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RestoreInProgress const &e ) {
-      message_publish( MSG_WARNING, "Federate::unsubscribe_all_HLAfederation_class_attributes_from_MOM():%d RestoreInProgress: Unsubscribe object class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
-      message_publish( MSG_WARNING, "Federate::unsubscribe_all_HLAfederation_class_attributes_from_MOM():%d NotConnected: Unsubscribe object class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTIinternalError const &e ) {
-      message_publish( MSG_WARNING, "Federate::unsubscribe_all_HLAfederation_class_attributes_from_MOM():%d RTIinternalError: Unsubscribe object class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -2256,8 +2963,7 @@ void Federate::publish_interaction_class( // cppcheck-suppress [functionStatic, 
    RTI1516_NAMESPACE::InteractionClassHandle const &class_handle )
 {
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::publish_interaction_class():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
    // Macro to save the FPU Control Word register value.
@@ -2266,24 +2972,18 @@ void Federate::publish_interaction_class( // cppcheck-suppress [functionStatic, 
    try {
       RTI_ambassador->publishInteractionClass( class_handle );
    } catch ( InteractionClassNotDefined const &e ) {
-      message_publish( MSG_WARNING, "Federate::publish_interaction_class():%d InteractionClassNotDefined: Publish interaction class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( FederateNotExecutionMember const &e ) {
-      message_publish( MSG_WARNING, "Federate::publish_interaction_class():%d FederateNotExecutionMember: Publish interaction class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( SaveInProgress const &e ) {
-      message_publish( MSG_WARNING, "Federate::publish_interaction_class():%d SaveInProgress: Publish interaction class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RestoreInProgress const &e ) {
-      message_publish( MSG_WARNING, "Federate::publish_interaction_class():%d RestoreInProgress: Publish interaction class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
-      message_publish( MSG_WARNING, "Federate::publish_interaction_class():%d NotConnected: Publish interaction class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTIinternalError const &e ) {
-      message_publish( MSG_WARNING, "Federate::publish_interaction_class():%d RTIinternalError: Publish interaction class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -2295,8 +2995,7 @@ void Federate::unpublish_interaction_class( // cppcheck-suppress [functionStatic
    RTI1516_NAMESPACE::InteractionClassHandle const &class_handle )
 {
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::unpublish_interaction_class():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
    // Macro to save the FPU Control Word register value.
@@ -2305,24 +3004,18 @@ void Federate::unpublish_interaction_class( // cppcheck-suppress [functionStatic
    try {
       RTI_ambassador->unpublishInteractionClass( class_handle );
    } catch ( InteractionClassNotDefined const &e ) {
-      message_publish( MSG_WARNING, "Federate::unpublish_interaction_class():%d InteractionClassNotDefined: Unpublish interaction class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( FederateNotExecutionMember const &e ) {
-      message_publish( MSG_WARNING, "Federate::unpublish_interaction_class():%d FederateNotExecutionMember: Unpublish interaction class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( SaveInProgress const &e ) {
-      message_publish( MSG_WARNING, "Federate::unpublish_interaction_class():%d SaveInProgress: Unpublish interaction class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RestoreInProgress const &e ) {
-      message_publish( MSG_WARNING, "Federate::unpublish_interaction_class():%d RestoreInProgress: Unpublish interaction class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
-      message_publish( MSG_WARNING, "Federate::unpublish_interaction_class():%d NotConnected: Unpublish interaction class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTIinternalError const &e ) {
-      message_publish( MSG_WARNING, "Federate::unpublish_interaction_class():%d RTIinternalError: Unpublish interaction class FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -2342,37 +3035,29 @@ void Federate::send_interaction( // cppcheck-suppress [functionStatic, unmatched
       RTI_ambassador->sendInteraction( class_handle, parameter_list, TrickHLA::EMPTY_USER_SUPPLIED_TAG );
    } catch ( InteractionClassNotPublished const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::send_interaction():%d InteractionClassNotPublished: Send interaction FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( InteractionParameterNotDefined const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::send_interaction():%d InteractionParameterNotDefined: Send interaction FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( InteractionClassNotDefined const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::send_interaction():%d InteractionClassNotDefined: Send interaction FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( SaveInProgress const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::send_interaction():%d SaveInProgress: Send interaction FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RestoreInProgress const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::send_interaction():%d RestoreInProgress: Send interaction FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( FederateNotExecutionMember const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::send_interaction():%d FederateNotExecutionMember: Send interaction FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::send_interaction():%d NotConnected: Send interaction FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTIinternalError const &e ) {
       error_flag = true;
-      message_publish( MSG_ERROR, "Federate::send_interaction():%d RTIinternalError: Send interaction FAILED!\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -2380,7 +3065,7 @@ void Federate::send_interaction( // cppcheck-suppress [functionStatic, unmatched
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
    if ( error_flag ) {
-      DebugHandler::terminate( "Federate::send_interaction() ERROR Detected!" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "ERROR Detected!\n" );
    }
 }
 
@@ -2416,14 +3101,64 @@ void Federate::federation_synchronized(
 }
 
 /*!
- * \par<b>Assumptions and Limitations:</b>
- * - Currently only used with SRFOM initialization schemes.
- *  @job_class{freeze_init}
+ * @job_class{initialization}
  */
-void Federate::freeze_init()
+void Federate::wait_for_init_sync_point(
+   string const &sync_point_label )
 {
-   // Dispatch to the ExecutionControl method.
-   execution_control->freeze_init();
+   if ( !execution_control->is_wait_for_init_sync_point_supported() ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+         ostringstream errmsg;
+         errmsg << "This call will be ignored because the"
+                << " Simulation Initialization Scheme (Type:'"
+                << execution_control->get_type() << "') does not support it.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      }
+      return;
+   }
+
+   // Late joining federates do not get to participate in the multiphase
+   // initialization process so just return.
+   if ( is_late_joining_federate() ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "Late joining federate so this call will be ignored.\n" );
+      }
+      return;
+   }
+
+   if ( sync_point_label.empty() ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Empty Sync-Point Label specified!\n" );
+      return;
+   }
+
+   wstring ws_sync_point_label;
+   StringUtilities::to_wstring( ws_sync_point_label, sync_point_label );
+
+   // Determine if the multiphase init sync-point label is valid.
+   if ( execution_control->contains_multiphase_init_sync_point( ws_sync_point_label ) ) {
+
+      // Achieve the specified multiphase init sync-point and wait for
+      // the federation to be synchronized on it.
+      if ( !execution_control->achieve_sync_point_and_wait_for_synchronization( ws_sync_point_label ) ) {
+         ostringstream errmsg;
+         errmsg << "Unexpected error waiting for sync-point '"
+                << sync_point_label << "'!\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+         return;
+      }
+   } else {
+      ostringstream errmsg;
+      errmsg << "This federate has not been configured to use the"
+             << " synchronization-point label '" << sync_point_label
+             << "' as a multiphase initialization sync-point. Please check"
+             << " your input.py file to ensure your federate adds the"
+             << " multiphase initialization sync-point:\n"
+             << "federate.add_multiphase_init_sync_point( '"
+             << sync_point_label << "' )\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+      return;
+   }
 }
 
 /*!
@@ -2444,7 +3179,7 @@ void Federate::enter_freeze()
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::enter_freeze():%d\n", __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
    // Dispatch to the ExecutionControl method.
@@ -2452,28 +3187,18 @@ void Federate::enter_freeze()
 }
 
 /*!
- * \par<b>Assumptions and Limitations:</b>
- * - Currently only used with DIS and IMSim initialization schemes.
- *  @job_class{unfreeze}
+ *  @job_class{freeze_init}
  */
-void Federate::exit_freeze()
+void Federate::freeze_init()
 {
-   if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::exit_freeze():%d announce_freeze:%s, freeze_federation:%s\n",
-                       __LINE__, ( execution_control->is_freeze_announced() ? "Yes" : "No" ),
-                       ( execution_control->is_freeze_pending() ? "Yes" : "No" ) );
-   }
-
    // Dispatch to the ExecutionControl method.
-   execution_control->exit_freeze();
-
-   execution_control->set_freeze_pending( false );
+   execution_control->freeze_init();
 }
 
 /*!
  *  @job_class{freeze}
  */
-void Federate::check_freeze()
+void Federate::freeze_check_mode()
 {
    // Check to see if we should shutdown.
    check_for_shutdown_with_termination();
@@ -2486,8 +3211,7 @@ void Federate::check_freeze()
    SIM_MODE const exec_mode = exec_get_mode();
    if ( exec_mode == Initialization ) {
       if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "Federate::check_freeze():%d Pass first Time.\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Pass first time.\n" );
       }
       return;
    }
@@ -2495,41 +3219,287 @@ void Federate::check_freeze()
    // in Freeze mode then return to avoid running the code below more than once.
    if ( exec_mode != Freeze ) {
       if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "Federate::check_freeze():%d not in Freeze mode so returning.\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Not in Freeze mode so returning.\n" );
       }
       return;
    }
+
+   return;
 }
 
 /*!
- *  Unfreeze the simulation.
+ *  @job_class{freeze}
  */
-void Federate::un_freeze()
+void Federate::freeze_save()
+{
+
+   // Call the ExecutionControl restore process executive.
+   // This function tracks the progression of the Federate HLA Save process
+   // through the HLA Save sequences.
+   execution_control->save_process();
+
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void Federate::freeze_restore()
+{
+
+   // Call the ExecutionControl restore process executive.
+   // This function tracks the progression of the Federate HLA Restore process
+   // through the HLA Restore sequence.
+   execution_control->restore_process();
+
+   return;
+}
+
+/*!
+ *  @job_class{unfreeze}
+ */
+void Federate::freeze_exit()
+{
+   if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      ostringstream msg;
+      msg << "announce_freeze:" << ( execution_control->is_freeze_announced() ? "Yes" : "No" )
+          << ", freeze_federation:" << ( execution_control->is_freeze_pending() ? "Yes" : "No" ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
+   }
+
+   // Dispatch to the ExecutionControl method.
+   execution_control->exit_freeze();
+
+   execution_control->set_freeze_pending( false );
+
+   return;
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+void Federate::goto_run()
 {
    exec_run();
 }
 
 /*!
- *  \par<b>Assumptions and Limitations:</b>
- *  - Currently only used with IMSim initialization scheme.
- *  @job_class{checkpoint}
+ *  @job_class{scheduled}
  */
-void Federate::setup_checkpoint()
+void Federate::save(
+   string const &label )
 {
-   // Delegate to the Execution Control specific implementation.
-   execution_control->setup_checkpoint();
+   wstring label_wstr;
+
+   // Convert the string label to a wstring label.
+   StringUtilities::to_wstring( label_wstr, label );
+
+   // Call the wstring version.
+   this->save( label_wstr );
+
+   return;
 }
 
 /*!
- *  \par<b>Assumptions and Limitations:</b>
- *  - Currently only used with DIS and IMSim initialization schemes.
+ *  @job_class{scheduled}
+ */
+void Federate::save(
+   wstring const &label )
+{
+   string label_str;
+   StringUtilities::to_string( label_str, label );
+
+   // We only permit an HLA Save or Restore when Trick is in Freeze.
+   SIM_MODE const exec_mode = exec_get_mode();
+   if ( exec_mode != Freeze ) {
+      ostringstream msg;
+      msg << "Federate '" << name << "' is not in Freeze! Save for label '"
+          << label_str << "' rejected!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_ERROR );
+      return;
+   }
+
+   if ( execution_control != nullptr ) {
+      execution_control->save( label );
+   }
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+void Federate::save_at_SET(
+   wstring const &label,
+   double         sim_time )
+{
+   string label_str;
+   StringUtilities::to_string( label_str, label );
+
+   // FIXME: Need implementation!
+   ostringstream errmsg;
+   errmsg << "Not yet implemented!\n"
+          << " Label:'" << label_str << "'\n"
+          << " sim_time:" << sim_time << "\n";
+   DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+   return;
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+void Federate::save_at_SST(
+   wstring const &label,
+   double         sst )
+{
+   string label_str;
+   StringUtilities::to_string( label_str, label );
+
+   // FIXME: Need implementation!
+   ostringstream errmsg;
+   errmsg << "Not yet implemented!\n"
+          << " Label:'" << label_str << "'\n"
+          << " scenario_time:" << sst << "\n";
+   DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+   return;
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+void Federate::save_at_HLT(
+   wstring const                        &label,
+   RTI1516_NAMESPACE::LogicalTime const &time )
+{
+   string label_str;
+   StringUtilities::to_string( label_str, label );
+   string time_str;
+   StringUtilities::to_string( time_str, time.toString() );
+
+   // FIXME: Need implementation!
+   ostringstream errmsg;
+   errmsg << "Not yet implemented!\n"
+          << " Label:'" << label_str << "'\n"
+          << " time:" << time_str << "\n";
+   DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+   return;
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+void Federate::restore(
+   string const &label )
+{
+   wstring label_wstr;
+
+   // Convert the string label to a wstring label.
+   StringUtilities::to_wstring( label_wstr, label );
+
+   // Call the wstring version.
+   this->restore( label_wstr );
+
+   return;
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+void Federate::restore(
+   wstring const &label )
+{
+   string label_str;
+   StringUtilities::to_string( label_str, label );
+
+   // We only permit an HLA Save or Restore when Trick is in Freeze.
+   SIM_MODE const exec_mode = exec_get_mode();
+   if ( exec_mode != Freeze ) {
+      ostringstream msg;
+      msg << "Federate '" << name << "' is not in Freeze! Restore for label '"
+          << label_str << "' rejected!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_ERROR );
+      return;
+   }
+
+   if ( execution_control != nullptr ) {
+      execution_control->restore( label );
+   }
+}
+
+//-------------------------------------------------------------------------
+// CheckpointConversionBase Interface.
+//-------------------------------------------------------------------------
+
+/*!
  *  @job_class{freeze}
  */
-void Federate::perform_checkpoint()
+/*! @brief Convert data to a form Trick can checkpoint. */
+void Federate::convert_data_before_checkpoint()
 {
+   if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Converting the federate data for checkpointing.\n" );
+   }
+
    // Delegate to the Execution Control specific implementation.
-   execution_control->perform_checkpoint();
+   if ( execution_control != nullptr ) {
+      execution_control->convert_data_before_checkpoint();
+   }
+
+   // TODO: Convert other Federate data into data types Trick can checkpoint.
+
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+/*! @brief Restore data structures after loading a Trick checkpoint. */
+void Federate::restore_data_after_checkpoint()
+{
+   if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Restoring the federate data after loading a checkpoint.\n" );
+   }
+
+   // Delegate to the Execution Control specific implementation.
+   if ( execution_control != nullptr ) {
+      execution_control->restore_data_after_checkpoint();
+   }
+
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+/*! @brief Clear/release the memory used for the conversion data for the checkpoint. */
+void Federate::free_converted_data_for_checkpoint()
+{
+   if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Freeing federate data allocated for checkpointing.\n" );
+   }
+
+   // Delegate to the Execution Control specific implementation.
+   if ( execution_control != nullptr ) {
+      execution_control->free_converted_data_for_checkpoint();
+   }
+
+   return;
+}
+
+/*!
+ *  @job_class{checkpoint}
+ */
+void Federate::checkpoint_before()
+{
+   if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Preparing for a checkpoint.\n" );
+   }
+
+   // Delegate to the Execution Control specific implementation.
+   if ( execution_control != nullptr ) {
+      execution_control->checkpoint_before();
+   }
 }
 
 /*!
@@ -2537,22 +3507,108 @@ void Federate::perform_checkpoint()
  *  - Currently only used with DIS and IMSim initialization schemes.
  *  @job_class{preload_checkpoint}
  */
-void Federate::setup_restore()
+void Federate::checkpoint_preload()
 {
+   // TrickHLA only supports a checkpoint load as part of an HLA Restore process.
+   if ( save_restore_service.restore_state != THLARestoreProcessEnum::RESTORE_INITIATED ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Checkpoint loading only supported as part of an HLA Restore process!\n",
+                                   MSG_WARNING );
+
+      string restore_label_str;
+      StringUtilities::to_string( restore_label_str, save_restore_service.restore_label );
+      ostringstream errmsg;
+      errmsg << "Unexpected Restore state for label: " << restore_label_str << "\n"
+             << "   Expected state: RESTORE_INITIATED\n"
+             << "   Current state : " << TrickHLA::to_string( save_restore_service.restore_state ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      return;
+   }
+
+   if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Preparing to load checkpoint file as part of an HLA Restore process.\n" );
+   }
+
    // Delegate to the Execution Control specific implementation.
-   execution_control->setup_restore();
+   if ( execution_control != nullptr ) {
+      execution_control->checkpoint_preload();
+   }
+
+   return;
+}
+
+/*!
+ *  @job_class{checkpoint}
+ */
+void Federate::checkpoint_after()
+{
+
+   // Delegate to the Execution Control specific implementation.
+   if ( execution_control != nullptr ) {
+      execution_control->checkpoint_after();
+   }
+
+   if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Cleaning up after a checkpoint.\n" );
+   }
+
+   return;
 }
 
 /*!
  *  \par<b>Assumptions and Limitations:</b>
  *  - Currently only used with DIS and IMSim initialization schemes.
- *  @job_class{freeze}
+ *  @job_class{restart}
  */
-void Federate::perform_restore()
+void Federate::checkpoint_restart()
 {
+   // TrickHLA only supports a checkpoint load as part of an HLA Restore process.
+   if ( save_restore_service.restore_state != THLARestoreProcessEnum::RESTORE_CHECKPOINT ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Checkpoint restart only supported as part of an HLA Restore process!\n",
+                                   MSG_WARNING );
+      return;
+   }
+
+   if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Restarting after loading a checkpoint.\n" );
+   }
+
    // Delegate to the Execution Control specific implementation.
-   execution_control->perform_restore();
+   if ( execution_control != nullptr ) {
+      execution_control->checkpoint_restart();
+   }
+
+   return;
 }
+
+//-------------------------------------------------------------------------
+// Report Generation Interface.
+//-------------------------------------------------------------------------
+/*!
+ *  @job_class{initialization}
+ */
+void Federate::add_report(
+   THLAReportFormatEnum format )
+{
+   reporting_service.add_report( format );
+   return;
+}
+
+/*!
+ *  @job_class{initialization}
+ */
+void Federate::remove_report(
+   THLAReportFormatEnum format )
+{
+   reporting_service.remove_report( format );
+   return;
+}
+
+//-------------------------------------------------------------------------
+//
+//-------------------------------------------------------------------------
 
 /*!
  * @job_class{initialization}
@@ -2563,16 +3619,14 @@ void Federate::create_federation()
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
    // Sanity check.
-   if ( RTI_ambassador.get() == NULL ) {
-      ostringstream errmsg;
-      errmsg << "Federate::create_federation():" << __LINE__
-             << " ERROR: NULL pointer to RTIambassador!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( RTI_ambassador.get() == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "nullptr pointer to RTIambassador!\n" );
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::create_federation():%d Attempting to create Federation '%s'\n",
-                       __LINE__, get_federation_name().c_str() );
+      ostringstream msg;
+      msg << "Attempting to create Federation '" << get_federation_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Create the wide-string version of the federation name.
@@ -2615,8 +3669,9 @@ void Federate::create_federation()
       this->federation_exists              = true;
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "Federate::create_federation():%d Created Federation '%s'\n",
-                          __LINE__, get_federation_name().c_str() );
+         ostringstream msg;
+         msg << "Created Federation '" << get_federation_name() << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    } catch ( RTI1516_NAMESPACE::FederationExecutionAlreadyExists const &e ) {
       // Just ignore the exception if the federation execution already exits
@@ -2626,103 +3681,55 @@ void Federate::create_federation()
       this->federation_exists = true;
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "Federate::create_federation():%d Federation already exists for '%s'\n",
-                          __LINE__, get_federation_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       }
 #if defined( IEEE_1516_2025 )
    } catch ( RTI1516_NAMESPACE::CouldNotOpenFOM const &e ) {
 #else
    } catch ( RTI1516_NAMESPACE::CouldNotOpenFDD const &e ) {
 #endif
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
       string rti_err_msg;
       StringUtilities::to_string( rti_err_msg, e.what() );
 
       ostringstream errmsg;
-      errmsg << "Federate::create_federation():" << __LINE__
-             << " ERROR: Could not open FOM-modules: '"
-             << FOM_modules << "'";
+      errmsg << "Could not open FOM-modules: '" << FOM_modules << "'";
       if ( !MIM_module.empty() ) {
          errmsg << " or MIM-module: '" << MIM_module << "'";
       }
-      errmsg << ", RTI Exception: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << ", RTI Exception: " << rti_err_msg << "\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
 
 #if defined( IEEE_1516_2025 )
    } catch ( RTI1516_NAMESPACE::ErrorReadingFOM const &e ) {
 #else
    } catch ( RTI1516_NAMESPACE::ErrorReadingFDD const &e ) {
 #endif
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
       string rti_err_msg;
       StringUtilities::to_string( rti_err_msg, e.what() );
 
       ostringstream errmsg;
-      errmsg << "Federate::create_federation():" << __LINE__
-             << " ERROR: Problem reading FOM-modules: '"
-             << FOM_modules << "'";
+      errmsg << "Problem reading FOM-modules: '" << FOM_modules << "'";
       if ( !MIM_module.empty() ) {
          errmsg << " or MIM-module: '" << MIM_module << "'";
       }
-      errmsg << ", RTI Exception: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << ", RTI Exception: " << rti_err_msg << "\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    } catch ( RTI1516_NAMESPACE::CouldNotCreateLogicalTimeFactory const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
       string rti_err_msg;
       StringUtilities::to_string( rti_err_msg, e.what() );
-
       ostringstream errmsg;
-      errmsg << "Federate::create_federation():" << __LINE__
-             << " ERROR: Could not create logical time factory 'HLAinteger64Time"
-             << "', RTI Exception: " << rti_err_msg << endl
-             << "  Make sure that you "
-             << "are using a IEEE_1516_2010-compliant RTI version which "
-             << "supplies the 'HLAinteger64Time' class." << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Could not create logical time factory 'HLAinteger64Time"
+             << "', RTI Exception: " << rti_err_msg << "\n"
+             << "  Make sure that you  are using a IEEE_1516_2010-compliant"
+             << " RTI version, which supplies the 'HLAinteger64Time' class.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-      ostringstream errmsg;
-      errmsg << "Federate::create_federation():" << __LINE__
-             << " EXCEPTION: NotConnected" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-
-      ostringstream errmsg;
-      errmsg << "Federate::create_federation():" << __LINE__
-             << " RTI Internal Error: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-
-      // This is an error so show out an informative message and terminate.
-      ostringstream errmsg;
-      errmsg << "Federate::create_federation():" << __LINE__
-             << " ERROR: Unrecoverable error in federation '" << get_federation_name()
-             << "' creation, RTI Exception: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    }
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -2740,35 +3747,22 @@ void Federate::join_federation(
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
    // Sanity check.
-   if ( RTI_ambassador.get() == NULL ) {
-      ostringstream errmsg;
-      errmsg << "Federate::join_federation():" << __LINE__
-             << " ERROR: NULL pointer to RTIambassador!" << endl;
-      DebugHandler::terminate( errmsg.str() );
-   }
-   if ( federate_ambassador == NULL ) {
-      ostringstream errmsg;
-      errmsg << "Federate::join_federation():" << __LINE__
-             << " ERROR: NULL pointer to FederateAmbassador!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( RTI_ambassador.get() == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "nullptr pointer to RTIambassador!\n" );
    }
    if ( this->federation_joined ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
          ostringstream errmsg;
-         errmsg << "Federate::join_federation():" << __LINE__
-                << " Federation '" << get_federation_name()
-                << "': ALREADY JOINED FEDERATION EXECUTION" << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         errmsg << "Federation '" << get_federation_name()
+                << "' ALREADY JOINED FEDERATION EXECUTION\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
       return;
    }
 
    // Make sure the federate name has been specified.
    if ( federate_name.empty() ) {
-      ostringstream errmsg;
-      errmsg << "Federate::join_federation():" << __LINE__
-             << " ERROR: Unexpected empty federate name." << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected empty federate name.\n" );
       return;
    }
 
@@ -2793,8 +3787,9 @@ void Federate::join_federation(
    // unique if you do save/restore unless you understand how save/restore
    // will use the information.
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::join_federation():%d Attempting to Join Federation '%s'\n",
-                       __LINE__, get_federation_name().c_str() );
+      ostringstream msg;
+      msg << "Attempting to Join Federation '" << get_federation_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
    try {
       this->federation_joined = false;
@@ -2818,134 +3813,56 @@ void Federate::join_federation(
          string id_str;
          StringUtilities::to_string( id_str, federate_id );
 
-         message_publish( MSG_NORMAL, "Federate::join_federation():%d Joined Federation '%s', Federate-Handle:%s\n",
-                          __LINE__, get_federation_name().c_str(), id_str.c_str() );
+         ostringstream msg;
+         msg << "Joined Federation '" << get_federation_name()
+             << "', Federate-Handle:" << id_str << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    } catch ( RTI1516_NAMESPACE::CouldNotCreateLogicalTimeFactory const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Federate::join_federation():" << __LINE__
-             << " EXCEPTION: CouldNotCreateLogicalTimeFactory" << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::FederateNameAlreadyInUse const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Federate::join_federation():" << __LINE__
-             << " EXCEPTION: FederateNameAlreadyInUse! Federate name:\""
-             << get_federate_name() << "\"" << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
 #if defined( IEEE_1516_2025 )
    } catch ( RTI1516_NAMESPACE::InconsistentFOM const &e ) {
 #else
    } catch ( RTI1516_NAMESPACE::InconsistentFDD const &e ) {
 #endif
 
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
 
-      ostringstream errmsg;
-      errmsg << "Federate::join_federation():" << __LINE__
-             << " EXCEPTION: Inconsistent FOM! FOM-modules:\""
-             << FOM_modules << "\"" << endl;
-
-      DebugHandler::terminate( errmsg.str() );
 #if defined( IEEE_1516_2025 )
    } catch ( RTI1516_NAMESPACE::ErrorReadingFOM const &e ) {
 #else
    } catch ( RTI1516_NAMESPACE::ErrorReadingFDD const &e ) {
 #endif
 
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Federate::join_federation():" << __LINE__
-             << " EXCEPTION: Error Reading FOM! FOM-modules:\""
-             << FOM_modules << "\"" << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
 
 #if defined( IEEE_1516_2025 )
    } catch ( RTI1516_NAMESPACE::CouldNotOpenFOM const &e ) {
 #else
    } catch ( RTI1516_NAMESPACE::CouldNotOpenFDD const &e ) {
 #endif
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Federate::join_federation():" << __LINE__
-             << " EXCEPTION: Could Not Open FOM! FOM-modules:\""
-             << FOM_modules << "\"" << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::FederateAlreadyExecutionMember const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Federate::join_federation():" << __LINE__
-             << " ERROR: The Federate '" << get_federate_name()
-             << "' is already a member of the '"
-             << get_federation_name() << "' Federation." << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::FederationExecutionDoesNotExist const &e ) {
       // The federation we created must have been destroyed by another
       // federate before we could join, so try again.
       this->federation_created_by_federate = false;
       this->federation_exists              = false;
-      message_publish( MSG_WARNING, "Federate::join_federation():%d EXCEPTION: %s Federation Execution does not exist.\n",
-                       __LINE__, get_federation_name().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::SaveInProgress const &e ) {
-      message_publish( MSG_WARNING, "Federate::join_federation():%d EXCEPTION: SaveInProgress\n", __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::RestoreInProgress const &e ) {
-      message_publish( MSG_WARNING, "Federate::join_federation():%d EXCEPTION: RestoreInProgress\n", __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-      ostringstream errmsg;
-      errmsg << "Federate::join_federation():" << __LINE__
-             << " EXCEPTION: NotConnected" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTI1516_NAMESPACE::CallNotAllowedFromWithinCallback const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Federate::join_federation():" << __LINE__
-             << " EXCEPTION: CallNotAllowedFromWithinCallback" << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Federate::join_federation():" << __LINE__
-             << " ERROR: Federate '" << get_federate_name() << "' for Federation '"
-             << get_federation_name() << "' encountered RTI Internal Error: "
-             << rti_err_msg << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -2961,10 +3878,9 @@ void Federate::create_and_join_federation()
    if ( this->federation_joined ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
          ostringstream errmsg;
-         errmsg << "Federate::create_and_join_federation():" << __LINE__
-                << " Federation \"" << get_federation_name()
-                << "\": ALREADY JOINED FEDERATION EXECUTION" << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         errmsg << "Federation '" << get_federation_name()
+                << "' ALREADY JOINED FEDERATION EXECUTION\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
       return;
    }
@@ -2982,19 +3898,21 @@ void Federate::create_and_join_federation()
       join_federation( get_federate_name(), get_federate_type() );
 
       if ( !this->federation_joined ) {
-         message_publish( MSG_WARNING, "Federate::create_and_join_federation():%d Failed to join federation \"%s\" on attempt %d of %d!\n",
-                          __LINE__, get_federation_name().c_str(), k, max_retries );
+         ostringstream msg;
+         msg << "Failed to join Federation '" << get_federation_name()
+             << "' on attempt " << k << " of " << max_retries << "!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
+
          Utilities::micro_sleep( 100000 );
       }
    }
 
    if ( !this->federation_joined ) {
       ostringstream errmsg;
-      errmsg << "Federate::create_and_join_federation():" << __LINE__
-             << " ERROR: Federate '" << get_federate_name() << "' FAILED TO JOIN the '"
-             << get_federation_name() << "' Federation." << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Federate '" << get_federate_name()
+             << "' FAILED TO JOIN the '" << get_federation_name()
+             << "' Federation.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 }
 
@@ -3007,14 +3925,13 @@ void Federate::enable_async_delivery()
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
    // Sanity check.
-   if ( RTI_ambassador.get() == NULL ) {
-      DebugHandler::terminate( "Federate::enable_async_delivery() ERROR: NULL pointer to RTIambassador!" );
+   if ( RTI_ambassador.get() == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "nullptr pointer to RTIambassador!" );
    }
 
    try {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "Federate::enable_async_delivery():%d Enabling Asynchronous Delivery\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Enabling Asynchronous Delivery\n" );
       }
 
       // Turn on asynchronous delivery of receive ordered messages. This will
@@ -3022,72 +3939,20 @@ void Federate::enable_async_delivery()
       // a time advancement.
       RTI_ambassador->enableAsynchronousDelivery();
    } catch ( AsynchronousDeliveryAlreadyEnabled const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-      message_publish( MSG_WARNING, "Federate::enable_async_delivery():%d EXCEPTION: AsynchronousDeliveryAlreadyEnabled\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( SaveInProgress const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Federate::enable_async_delivery():" << __LINE__
-             << " EXCEPTION: SaveInProgress" << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RestoreInProgress const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Federate::enable_async_delivery():" << __LINE__
-             << " EXCEPTION: RestoreInProgress" << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( FederateNotExecutionMember const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Federate::enable_async_delivery():" << __LINE__
-             << " EXCEPTION: FederateNotExecutionMember" << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-      ostringstream errmsg;
-      errmsg << "Federate::enable_async_delivery():" << __LINE__
-             << " EXCEPTION: NotConnected" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( RTIinternalError const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-
-      ostringstream errmsg;
-      errmsg << "Federate::enable_async_delivery():" << __LINE__
-             << " EXCEPTION: RTIinternalError: '" << rti_err_msg << "'" << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "Federate::enable_async_delivery():%d \"%s\": Unexpected RTI exception!\nRTI Exception: RTIinternalError: '%s'\n\n",
-                       __LINE__, get_federation_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -3110,11 +3975,8 @@ bool Federate::check_for_shutdown()
 bool Federate::check_for_shutdown_with_termination()
 {
    if ( !connected ) {
-      ostringstream errmsg;
-      errmsg << "Federate::check_for_shutdown_with_termination():" << __LINE__
-             << " ERROR: Lost the connection to the RTI. Terminating the simulation!"
-             << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                               "Lost the connection to the RTI. Terminating the simulation!\n" );
    }
 
    return ( execution_control->check_for_shutdown_with_termination() );
@@ -3127,13 +3989,12 @@ bool Federate::check_for_shutdown_with_termination()
 void Federate::send_zero_lookahead_and_requested_data(
    string const &obj_instance_name )
 {
-   TrickHLA::Object *obj = manager->get_trickhla_object( obj_instance_name );
-   if ( obj == NULL ) {
+   TrickHLA::Object *obj = object_service.get_trickhla_object( obj_instance_name );
+   if ( obj == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Federate::send_zero_lookahead_and_requested_data():" << __LINE__
-             << " ERROR: Could not find the object instance for the name specified:'"
-             << obj_instance_name << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Could not find the object instance for the name specified:'"
+             << obj_instance_name << "'\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 
@@ -3144,11 +4005,12 @@ void Federate::send_zero_lookahead_and_requested_data(
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::send_zero_lookahead_and_requested_data():%d Object:'%s'\n",
-                       __LINE__, obj_instance_name.c_str() );
+      ostringstream msg;
+      msg << "Object '" << obj_instance_name << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
-   obj->send_zero_lookahead_and_requested_data( this->granted_time );
+   obj->send_zero_lookahead_and_requested_data( time_management_service.granted_time );
 }
 
 /*!
@@ -3159,13 +4021,12 @@ void Federate::send_zero_lookahead_and_requested_data(
 void Federate::wait_to_receive_zero_lookahead_data(
    string const &obj_instance_name )
 {
-   TrickHLA::Object *obj = manager->get_trickhla_object( obj_instance_name );
-   if ( obj == NULL ) {
+   TrickHLA::Object *obj = object_service.get_trickhla_object( obj_instance_name );
+   if ( obj == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Federate::wait_to_receive_zero_lookahead_data():" << __LINE__
-             << " ERROR: Could not find the object instance for the name specified:'"
-             << obj_instance_name << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Could not find the object instance for the name specified:'"
+             << obj_instance_name << "'\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 
@@ -3176,8 +4037,9 @@ void Federate::wait_to_receive_zero_lookahead_data(
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::wait_to_receive_zero_lookahead_data():%d Object:'%s'\n",
-                       __LINE__, obj_instance_name.c_str() );
+      ostringstream msg;
+      msg << "Object '" << obj_instance_name << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // See if we already have data without the overhead of calling TARA/TAG. This
@@ -3187,10 +4049,10 @@ void Federate::wait_to_receive_zero_lookahead_data(
    if ( !obj->is_changed() && obj->any_remotely_owned_subscribed_zero_lookahead_attribute() ) {
 
       // The TARA will cause zero-lookahead data to be reflected before the TAG.
-      wait_for_zero_lookahead_TARA_TAG();
+      time_management_service.wait_for_zero_lookahead_TARA_TAG();
 
       int64_t      wallclock_time; // cppcheck-suppress [variableScope]
-      SleepTimeout print_timer( this->wait_status_time );
+      SleepTimeout print_timer;
       SleepTimeout sleep_timer( THLA_LOW_LATENCY_SLEEP_WAIT_IN_MICROS );
 
       // Block waiting for the named object instance data by repeatedly doing a
@@ -3209,24 +4071,22 @@ void Federate::wait_to_receive_zero_lookahead_data(
             sleep_timer.reset();
             if ( !is_execution_member() ) {
                ostringstream errmsg;
-               errmsg << "Federate::wait_to_receive_zero_lookahead_data():" << __LINE__
-                      << " ERROR: Unexpectedly the Federate is no longer an execution"
+               errmsg << "Unexpectedly the Federate is no longer an execution"
                       << " member. This means we are either not connected to the"
                       << " RTI or we are no longer joined to the federation"
                       << " execution because someone forced our resignation at"
-                      << " the Central RTI Component (CRC) level!" << endl;
-               DebugHandler::terminate( errmsg.str() );
+                      << " the Central RTI Component (CRC) level!\n";
+               DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             }
          }
 
          if ( print_timer.timeout( wallclock_time ) ) {
             print_timer.reset();
-            message_publish( MSG_NORMAL, "Federate::wait_to_receive_zero_lookahead_data():%d Waiting...\n",
-                             __LINE__ );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Waiting...\n" );
          }
 
          // The TARA will cause zero-lookahead data to be reflected before the TAG.
-         wait_for_zero_lookahead_TARA_TAG();
+         time_management_service.wait_for_zero_lookahead_TARA_TAG();
       }
    }
 
@@ -3239,13 +4099,12 @@ void Federate::wait_to_receive_zero_lookahead_data(
 void Federate::send_blocking_io_data(
    string const &obj_instance_name )
 {
-   TrickHLA::Object *obj = manager->get_trickhla_object( obj_instance_name );
-   if ( obj == NULL ) {
+   TrickHLA::Object *obj = object_service.get_trickhla_object( obj_instance_name );
+   if ( obj == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Federate::send_blocking_io_data():" << __LINE__
-             << " ERROR: Could not find the object instance for the name specified:'"
-             << obj_instance_name << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Could not find the object instance for the name specified:'"
+             << obj_instance_name << "'\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 
@@ -3256,8 +4115,9 @@ void Federate::send_blocking_io_data(
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::send_blocking_io_data():%d Object:'%s'\n",
-                       __LINE__, obj_instance_name.c_str() );
+      ostringstream msg;
+      msg << "Object '" << obj_instance_name << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    obj->send_blocking_io_data();
@@ -3271,13 +4131,12 @@ void Federate::send_blocking_io_data(
 void Federate::wait_to_receive_blocking_io_data(
    string const &obj_instance_name )
 {
-   TrickHLA::Object *obj = manager->get_trickhla_object( obj_instance_name );
-   if ( obj == NULL ) {
+   TrickHLA::Object *obj = object_service.get_trickhla_object( obj_instance_name );
+   if ( obj == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Federate::wait_to_receive_blocking_io_data():" << __LINE__
-             << " ERROR: Could not find the object instance for the name specified:'"
-             << obj_instance_name << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Could not find the object instance for the name specified:'"
+             << obj_instance_name << "'\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 
@@ -3288,8 +4147,9 @@ void Federate::wait_to_receive_blocking_io_data(
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::wait_to_receive_blocking_io_data():%d Object:'%s'\n",
-                       __LINE__, obj_instance_name.c_str() );
+      ostringstream msg;
+      msg << "Object '" << obj_instance_name << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // See if we already have data. This is most likely the case if multiple data
@@ -3298,7 +4158,7 @@ void Federate::wait_to_receive_blocking_io_data(
    if ( !obj->is_changed() && obj->any_remotely_owned_subscribed_blocking_io_attribute() ) {
 
       int64_t      wallclock_time; // cppcheck-suppress [variableScope]
-      SleepTimeout print_timer( this->wait_status_time );
+      SleepTimeout print_timer;
       SleepTimeout sleep_timer( THLA_LOW_LATENCY_SLEEP_WAIT_IN_MICROS );
 
       // Block waiting for the named object instance data.
@@ -3316,20 +4176,18 @@ void Federate::wait_to_receive_blocking_io_data(
             sleep_timer.reset();
             if ( !is_execution_member() ) {
                ostringstream errmsg;
-               errmsg << "Federate::wait_to_receive_blocking_io_data():" << __LINE__
-                      << " ERROR: Unexpectedly the Federate is no longer an execution"
+               errmsg << "Unexpectedly the Federate is no longer an execution"
                       << " member. This means we are either not connected to the"
                       << " RTI or we are no longer joined to the federation"
                       << " execution because someone forced our resignation at"
-                      << " the Central RTI Component (CRC) level!" << endl;
-               DebugHandler::terminate( errmsg.str() );
+                      << " the Central RTI Component (CRC) level!\n";
+               DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             }
          }
 
          if ( print_timer.timeout( wallclock_time ) ) {
             print_timer.reset();
-            message_publish( MSG_NORMAL, "Federate::wait_to_receive_blocking_io_data():%d Waiting...\n",
-                             __LINE__ );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Waiting...\n" );
          }
       }
    }
@@ -3337,17 +4195,11 @@ void Federate::wait_to_receive_blocking_io_data(
    obj->receive_blocking_io_data();
 }
 
-/*! @brief Is the federate connected to the RTI.
- *  @param connected_state True if the federate is connected; False otherwise. */
+/*! @brief Is the federate connected to the RTI. */
 void Federate::set_connection_lost()
 {
    this->connected = false;
-
-   ostringstream errmsg;
-   errmsg << "Federate::set_connection_lost():" << __LINE__
-          << " ERROR: Lost the connection to the RTI. Terminating the simulation!"
-          << endl;
-   DebugHandler::terminate( errmsg.str() );
+   DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Lost the connection to the RTI. Terminating the simulation!\n" );
 }
 
 /*!
@@ -3355,7 +4207,7 @@ void Federate::set_connection_lost()
  */
 bool Federate::is_execution_member() // cppcheck-suppress [functionStatic, unmatchedSuppression]
 {
-   if ( connected && ( RTI_ambassador.get() != NULL ) ) {
+   if ( connected && ( RTI_ambassador.get() != nullptr ) ) {
       bool is_exec_member = true;
       try {
          RTI_ambassador->getOrderName( RTI1516_NAMESPACE::TIMESTAMP );
@@ -3388,55 +4240,76 @@ void Federate::shutdown()
    this->shutdown_called = true;
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::shutdown():%d\n", __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
-#if defined( TRICKHLA_COLLECT_TAG_STATS )
-   double const  tag_wait_time     = (double)tag_wait_sum / exec_get_time_tic_value();
-   double const  avg_tag_wait_time = ( tag_wait_count != 0 )
-                                        ? ( tag_wait_time / tag_wait_count )
-                                        : tag_wait_time;
-   ostringstream tag_msg;
-   tag_msg << "Federate::shutdown():" << __LINE__ << endl
-           << "Total # waits for TAG:" << tag_wait_count << endl
-           << "  Total TAG wait time:" << tag_wait_time << " seconds" << endl
-           << "Average TAG wait time:" << avg_tag_wait_time << " seconds" << endl;
-   message_publish( MSG_INFO, tag_msg.str().c_str() );
-#endif // TRICKHLA_COLLECT_TAG_STATS
+#if defined( TRICKHLA_PRINT_HLA_TIME_STATS )
+   // Print the HLA time statistics if compile time setting is defined.
+   if ( true ) {
+#else
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+#endif // TRICKHLA_PRINT_HLA_TIME_STATS
+
+      if ( time_management_service.tag_wait_stats.is_enabled() ) {
+         time_management_service.tag_wait_stats.set_description(
+            "Wait for Time Advance Grant (TAG) Statistics:" );
+
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      time_management_service.tag_wait_stats.to_string(),
+                                      MSG_INFO );
+      }
+
+      if ( time_management_service.tar_tag_stats.is_enabled() ) {
+         time_management_service.tar_tag_stats.set_description(
+            "Time Advance Request (TAR) to Time Advance Grant (TAG) Elapsed Time Statistics:" );
+
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      time_management_service.tar_tag_stats.to_string(),
+                                      MSG_INFO );
+      }
+
+      if ( time_management_service.tara_tag_stats.is_enabled()
+           && time_management_service.tara_tag_stats.any_measurements() ) {
+         time_management_service.tara_tag_stats.set_description(
+            "Time Advance Request Available (TARA) to Time Advance Grant (TAG) Elapsed Time Statistics:" );
+
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      time_management_service.tara_tag_stats.to_string(),
+                                      MSG_INFO );
+      }
+   }
 
 #ifdef TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
-   for ( int i = 0; i < manager->obj_count; ++i ) {
+   for ( int i = 0; i < object_service.obj_count; ++i ) {
       ostringstream msg1;
-      msg1 << "Federate::shutdown():" << __LINE__
-           << " Object[" << i << "]:'" << manager->objects[i].get_name() << "'"
-           << " send_count:" << manager->objects[i].send_count
-           << " receive_count:" << manager->objects[i].receive_count << endl;
-      message_publish( MSG_INFO, msg1.str().c_str() );
+      msg1 << "Object[" << i << "]:'" << object_service.objects[i].get_name() << "'"
+           << " send_count:" << object_service.objects[i].send_count
+           << " receive_count:" << object_service.objects[i].receive_count << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg1.str(), MSG_INFO );
    }
 #endif // TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
 
 #ifdef TRICKHLA_CYCLIC_READ_TIME_STATS
-   for ( int i = 0; i < manager->obj_count; ++i ) {
+   for ( int i = 0; i < object_service.obj_count; ++i ) {
       ostringstream msg2;
-      msg2 << "Federate::shutdown():" << __LINE__
-           << " Object[" << i << "]:'" << manager->objects[i].get_name() << "' "
-           << manager->objects[i].elapsed_time_stats.to_string() << endl;
-      message_publish( MSG_INFO, msg2.str().c_str() );
+      msg2 << "Object[" << i << "]:'" << object_service.objects[i].get_name() << "' "
+           << object_service.objects[i].elapsed_time_stats.to_string() << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str(), MSG_INFO );
    }
 #endif // TRICKHLA_CYCLIC_READ_TIME_STATS
 
    // Macro to save the FPU Control Word register value.
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
-   // Check for Execution Control shutdown. If this is NULL, then we are
+   // Check for Execution Control shutdown. If this is nullptr, then we are
    // probably shutting down prior to initialization.
-   if ( this->execution_control != NULL ) {
+   if ( this->execution_control != nullptr ) {
       // Call Execution Control shutdown method.
       execution_control->shutdown();
    }
 
    // Disable Time Constrained and Time Regulation for this federate.
-   shutdown_time_management();
+   time_management_service.disable_time_management();
 
    // Resign from the federation.
    // If the federate can rejoin, resign in a way so we can rejoin later...
@@ -3450,7 +4323,7 @@ void Federate::shutdown()
    destroy();
 
    // Remove the ExecutionConfiguration object.
-   if ( this->execution_control != NULL ) {
+   if ( this->execution_control != nullptr ) {
       execution_control->remove_execution_configuration();
    }
 
@@ -3467,15 +4340,17 @@ void Federate::shutdown()
    // NOTE: Don't use the TRICKHLA_VALIDATE_FPU_CONTROL_WORD because it can
    // be disabled in the TrickHLA compile-config header file.
    if ( ( _fpu_cw & _FPU_PC_MASK ) != ( __fpu_control & _FPU_PC_MASK ) ) {
-      message_publish( MSG_WARNING, "%s:%d WARNING: We have detected that the current \
-Floating-Point Unit (FPU) Control-Word Precision-Control value (%#x: %s) does \
-not match the Precision-Control value at program startup (%#x: %s). The change \
-in FPU Control-Word Precision-Control could cause the numerical values in your \
-simulation to be slightly different in the 7th or 8th decimal place. Please \
-contact the TrickHLA team for support.\n",
-                       __FILE__, __LINE__,
-                       ( _fpu_cw & _FPU_PC_MASK ), _FPU_PC_PRINT( _fpu_cw ),
-                       ( __fpu_control & _FPU_PC_MASK ), _FPU_PC_PRINT( __fpu_control ) );
+      ostringstream msg;
+      msg << "We have detected that the current Floating-Point Unit (FPU)"
+          << "Control-Word Precision-Control value (0x" << std::hex
+          << ( _fpu_cw & _FPU_PC_MASK ) << ": " << _FPU_PC_PRINT( _fpu_cw )
+          << ") does not match the Precision-Control value at program startup (0x" << std::hex
+          << ( __fpu_control & _FPU_PC_MASK ) << ": " << _FPU_PC_PRINT( __fpu_control )
+          << "). The change in FPU Control-Word Precision-Control could cause"
+          << " the numerical values in your simulation to be slightly different"
+          << " in the 7th or 8th decimal place. Please contact the TrickHLA team"
+          << " for support.\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
    }
 #endif // FPU_CW_PROTECTION
 }
@@ -3489,7 +4364,7 @@ void Federate::resign()
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
    // Make sure we've been able to set the RTI ambassador.
-   if ( RTI_ambassador.get() == NULL ) {
+   if ( RTI_ambassador.get() == nullptr ) {
       // Macro to restore the saved FPU Control Word register value.
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
@@ -3503,8 +4378,9 @@ void Federate::resign()
    // this federate owns but does not own the privilegeToDelete for.
    try {
       if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "Federate::resign():%d Attempting to resign from Federation '%s'\n",
-                          __LINE__, get_federation_name().c_str() );
+         ostringstream msg;
+         msg << "Attempting to resign from Federation '" << get_federation_name() << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       if ( is_execution_member() ) {
@@ -3513,125 +4389,33 @@ void Federate::resign()
          this->federation_joined = false;
 
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-            message_publish( MSG_NORMAL, "Federate::resign():%d Resigned from Federation '%s'\n",
-                             __LINE__, get_federation_name().c_str() );
+            ostringstream msg;
+            msg << "Resigned from Federation '" << get_federation_name() << "'\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
       } else {
-         message_publish( MSG_NORMAL, "Federate::resign():%d Not execution member of Federation '%s'\n",
-                          __LINE__, get_federation_name().c_str() );
+         ostringstream msg;
+         msg << "Not execution member of Federation '" << get_federation_name() << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    } catch ( InvalidResignAction const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Federate::resign():" << __LINE__
-             << " ERROR: Failed to resign Federate from the '"
-             << get_federation_name()
-             << "' Federation because it received an EXCEPTION: "
-             << "InvalidResignAction" << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( OwnershipAcquisitionPending const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Federate::resign():" << __LINE__
-             << " ERROR: Failed to resign Federate from the '"
-             << get_federation_name()
-             << "' Federation because it received an EXCEPTION: "
-             << "OwnershipAcquisitionPending" << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( FederateOwnsAttributes const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Federate::resign():" << __LINE__
-             << " ERROR: Failed to resign Federate from the '"
-             << get_federation_name()
-             << "' Federation because it received an EXCEPTION: "
-             << "FederateOwnsAttributes";
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( FederateNotExecutionMember const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
       this->federation_joined = false;
-
-      ostringstream errmsg;
-      errmsg << "Federate::resign():" << __LINE__
-             << " Failed to resign Federate from the '"
-             << get_federation_name()
-             << "' Federation because it received an EXCEPTION: "
-             << "FederateNotExecutionMember" << endl;
-
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-      this->federation_joined = false;
-      ostringstream errmsg;
-      errmsg << "Federate::resign():" << __LINE__
-             << " Failed to resign Federate from the '"
-             << get_federation_name()
-             << "' Federation because it received an EXCEPTION: "
-             << "NotConnected" << endl;
-
-      // Just display an error message and don't terminate if we are not connected.
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( CallNotAllowedFromWithinCallback const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Federate::resign():" << __LINE__
-             << " ERROR: Failed to resign Federate from the '"
-             << get_federation_name()
-             << "' Federation because it received an EXCEPTION: "
-             << "CallNotAllowedFromWithinCallback" << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTIinternalError const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Federate::resign():" << __LINE__
-             << " ERROR: Failed to resign Federate from the '"
-             << get_federation_name()
-             << "' Federation because of the RTIinternalError: "
-             << rti_err_msg << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Federate::resign():" << __LINE__
-             << " ERROR: Failed to resign Federate from the '"
-             << get_federation_name()
-             << "' Federation because of the RTI Exception: "
-             << rti_err_msg << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    }
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -3649,7 +4433,7 @@ void Federate::resign_so_we_can_rejoin()
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
    // Make sure we've been able to set the RTI ambassador.
-   if ( RTI_ambassador.get() == NULL ) {
+   if ( RTI_ambassador.get() == nullptr ) {
       // Macro to restore the saved FPU Control Word register value.
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
@@ -3658,9 +4442,10 @@ void Federate::resign_so_we_can_rejoin()
 
    try {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "Federate::resign_so_we_can_rejoin():%d \
-Federation \"%s\": RESIGNING FROM FEDERATION (with the ability to rejoin federation)\n",
-                          __LINE__, get_federation_name().c_str() );
+         ostringstream msg;
+         msg << "RESIGNING FROM FEDERATION '" << get_federation_name()
+             << "' with the ability to rejoin Federation.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       RTI_ambassador->resignFederationExecution( RTI1516_NAMESPACE::UNCONDITIONALLY_DIVEST_ATTRIBUTES );
@@ -3668,108 +4453,22 @@ Federation \"%s\": RESIGNING FROM FEDERATION (with the ability to rejoin federat
       this->federation_joined = false;
 
    } catch ( InvalidResignAction const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Federate::resign_so_we_can_rejoin():" << __LINE__
-             << " ERROR: Failed to resign Federate from the '"
-             << get_federation_name()
-             << "' Federation because it received an EXCEPTION: "
-             << "InvalidResignAction" << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( OwnershipAcquisitionPending const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Federate::resign_so_we_can_rejoin():" << __LINE__
-             << " ERROR: Failed to resign Federate from the '"
-             << get_federation_name()
-             << "' Federation because it received an EXCEPTION: "
-             << "OwnershipAcquisitionPending" << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( FederateOwnsAttributes const &e ) {
-      ostringstream errmsg;
-      errmsg << "Federate::resign_so_we_can_rejoin():" << __LINE__
-             << " Failed to resign Federate from the '"
-             << get_federation_name()
-             << "' Federation received an EXCEPTION: "
-             << "FederateOwnsAttributes" << endl;
-
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( FederateNotExecutionMember const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Federate::resign_so_we_can_rejoin():" << __LINE__
-             << " ERROR: Failed to resign Federate from the '"
-             << get_federation_name()
-             << "' Federation because it received an EXCEPTION: "
-             << "FederateNotExecutionMember" << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-      ostringstream errmsg;
-      errmsg << "Federate::resign_so_we_can_rejoin():" << __LINE__
-             << " ERROR: Failed to resign Federate from the '"
-             << get_federation_name()
-             << "' Federation because it received an EXCEPTION: "
-             << "NotConnected" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       set_connection_lost();
    } catch ( CallNotAllowedFromWithinCallback const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Federate::resign_so_we_can_rejoin():" << __LINE__
-             << " ERROR: Failed to resign Federate from the '"
-             << get_federation_name()
-             << "' Federation because it received an EXCEPTION: "
-             << "CallNotAllowedFromWithinCallback" << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTIinternalError const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Federate::resign_so_we_can_rejoin():" << __LINE__
-             << " ERROR: Failed to resign Federate from the '"
-             << get_federation_name()
-             << "' Federation because of the RTIinternalError: "
-             << rti_err_msg << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Federate::resign_so_we_can_rejoin():" << __LINE__
-             << " ERROR: Failed to resign Federate from the '"
-             << get_federation_name()
-             << "' Federation because of the RTI Exception: "
-             << rti_err_msg << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -3778,10 +4477,9 @@ Federation \"%s\": RESIGNING FROM FEDERATION (with the ability to rejoin federat
 
    // TODO: Do we really want to terminate here! DDexter 9/27/2010
    ostringstream errmsg;
-   errmsg << "Federate::resign_so_we_can_rejoin():" << __LINE__
-          << " ERROR: Federate '" << get_federate_name()
-          << "' resigned from Federation '" << get_federation_name() << "'" << endl;
-   DebugHandler::terminate( errmsg.str() );
+   errmsg << "Federate '" << get_federate_name()
+          << "' resigned from Federation '" << get_federation_name() << "'\n";
+   DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
 }
 
 /*!
@@ -3796,7 +4494,7 @@ void Federate::destroy()
    // will not do anything bad if there other federates joined. The RTI will
    // throw us an exception telling us that other federates are joined and we
    // can just ignore that.
-   if ( RTI_ambassador.get() == NULL ) {
+   if ( RTI_ambassador.get() == nullptr ) {
       // Macro to restore the saved FPU Control Word register value.
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
@@ -3809,8 +4507,9 @@ void Federate::destroy()
 
    try {
       if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "Federate::destroy():%d Attempting to Destroy Federation '%s'.\n",
-                          __LINE__, get_federation_name().c_str() );
+         ostringstream msg;
+         msg << "Attempting to Destroy Federation '" << get_federation_name() << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       RTI_ambassador->destroyFederationExecution( federation_name_ws );
@@ -3819,69 +4518,41 @@ void Federate::destroy()
       this->federation_joined = false;
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "Federate::destroy():%d Destroyed Federation '%s'.\n",
-                          __LINE__, get_federation_name().c_str() );
+         ostringstream msg;
+         msg << "Destroyed Federation '" << get_federation_name() << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    } catch ( RTI1516_NAMESPACE::FederatesCurrentlyJoined const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
       this->federation_joined = false;
 
       // Put this warning message at a higher trace level since every
       // federate that is not the last one in the federation will see this
       // message when they try to destroy the federation. This is expected.
       if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "Federate::destroy():%d Federation '%s' destroy failed because this is not the last federate, which is expected.\n",
-                          __LINE__, get_federation_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       }
    } catch ( RTI1516_NAMESPACE::FederationExecutionDoesNotExist const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
       this->federation_exists = false;
       this->federation_joined = false;
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_WARNING, "Federate::destroy():%d Federation '%s' Already Destroyed.\n",
-                          __LINE__, get_federation_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       }
    } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
       this->federation_exists = false;
       this->federation_joined = false;
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_WARNING, "Federate::destroy():%d Federation '%s' destroy failed because we are NOT CONNECTED to the federation.\n",
-                          __LINE__, get_federation_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       }
       set_connection_lost();
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Federate::destroy():" << __LINE__
-             << " ERROR: Federation '" << get_federation_name()
-             << "': Unexpected RTI exception when destroying federation!\n"
-             << "RTI Exception: RTIinternalError: '"
-             << rti_err_msg << "'" << endl;
-
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    try {
       if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "Federate::destroy():%d Attempting to disconnect from RTI.\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Attempting to disconnect from RTI.\n" );
       }
 
       RTI_ambassador->disconnect();
@@ -3890,8 +4561,7 @@ void Federate::destroy()
       this->connected         = false;
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "Federate::destroy():%d Disconnected from RTI.\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Disconnected from RTI.\n" );
       }
    } catch ( RTI1516_NAMESPACE::FederateIsExecutionMember const &e ) {
       // Macro to restore the saved FPU Control Word register value.
@@ -3899,22 +4569,10 @@ void Federate::destroy()
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
       if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_WARNING, "Federate::destroy():%d Cannot disconnect from RTI because this federate is still an execution member.\n",
-                          __LINE__ );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       }
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Federate::destroy():" << __LINE__
-             << " ERROR: Unexpected RTI exception when disconnecting from RTI!\n"
-             << "RTI Exception: RTIinternalError: '"
-             << rti_err_msg << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -3930,12 +4588,9 @@ void Federate::destroy_orphaned_federation()
    // Macro to save the FPU Control Word register value.
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
-   // Print an error message if the RTI ambassador is NULL.
-   if ( RTI_ambassador.get() == NULL ) {
-      ostringstream errmsg;
-      errmsg << "Federate::destroy_orphaned_federation():" << __LINE__
-             << " ERROR: Unexpected NULL RTIambassador." << endl;
-      DebugHandler::terminate( errmsg.str() );
+   // Print an error message if the RTI ambassador is nullptr.
+   if ( RTI_ambassador.get() == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador.\n" );
    }
 
    // Create the wide-string version of the federation name.
@@ -3943,8 +4598,9 @@ void Federate::destroy_orphaned_federation()
    StringUtilities::to_wstring( federation_name_ws, federation_name );
 
    if ( DebugHandler::show( DEBUG_LEVEL_9_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::destroy_orphaned_federation():%d Attempting to Destroy Orphaned Federation '%s'.\n",
-                       __LINE__, get_federation_name().c_str() );
+      ostringstream msg;
+      msg << "Attempting to Destroy Orphaned Federation '" << get_federation_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    try {
@@ -3953,8 +4609,9 @@ void Federate::destroy_orphaned_federation()
       // If we don't get an exception then we successfully destroyed
       // an orphaned federation.
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "Federate::destroy_orphaned_federation():%d Successfully Destroyed Orphaned Federation '%s'.\n",
-                          __LINE__, get_federation_name().c_str() );
+         ostringstream msg;
+         msg << "Successfully Destroyed Orphaned Federation '" << get_federation_name() << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
       // Ignore any exception since we are just removing an orphaned federation.
@@ -3989,8 +4646,7 @@ void Federate::set_federation_name(
 void Federate::ask_MOM_for_auto_provide_setting()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::ask_MOM_for_auto_provide_setting():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
    // Make sure the MOM handles get initialized before we try to use them.
@@ -4011,7 +4667,7 @@ void Federate::ask_MOM_for_auto_provide_setting()
    requestedAttributes.insert( MOM_HLAautoProvide_handle );
    request_attribute_update( MOM_HLAfederation_class_handle, requestedAttributes );
 
-   SleepTimeout print_timer( this->wait_status_time );
+   SleepTimeout print_timer;
    SleepTimeout sleep_timer;
 
    while ( this->auto_provide_setting < 0 ) {
@@ -4031,20 +4687,18 @@ void Federate::ask_MOM_for_auto_provide_setting()
             sleep_timer.reset();
             if ( !is_execution_member() ) {
                ostringstream errmsg;
-               errmsg << "Federate::ask_MOM_for_auto_provide_setting():" << __LINE__
-                      << " ERROR: Unexpectedly the Federate is no longer an execution member."
+               errmsg << "Unexpectedly the Federate is no longer an execution member."
                       << " This means we are either not connected to the"
                       << " RTI or we are no longer joined to the federation"
                       << " execution because someone forced our resignation at"
-                      << " the Central RTI Component (CRC) level!" << endl;
-               DebugHandler::terminate( errmsg.str() );
+                      << " the Central RTI Component (CRC) level!\n";
+               DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             }
          }
 
          if ( print_timer.timeout( wallclock_time ) ) {
             print_timer.reset();
-            message_publish( MSG_NORMAL, "Federate::ask_MOM_for_auto_provide_setting():%d Waiting...\n",
-                             __LINE__ );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Waiting...\n" );
          }
       }
    }
@@ -4053,9 +4707,10 @@ void Federate::ask_MOM_for_auto_provide_setting()
    unsubscribe_attributes( MOM_HLAfederation_class_handle, fedMomAttributes );
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      string const auto_provide_status = get_auto_provide_status_string( auto_provide_setting );
-      message_publish( MSG_NORMAL, "Federate::ask_MOM_for_auto_provide_setting():%d Auto-Provide:%s value:%d\n",
-                       __LINE__, auto_provide_status.c_str(), auto_provide_setting );
+      string const  auto_provide_status = get_auto_provide_status_string( auto_provide_setting );
+      ostringstream msg;
+      msg << "Auto-Provide:" << auto_provide_status << " value:" << auto_provide_setting << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    fedMomAttributes.clear();
@@ -4069,9 +4724,10 @@ void Federate::enable_MOM_auto_provide_setting(
    this->auto_provide_setting = enable ? 1 : 0;
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      string const auto_provide_status = get_auto_provide_status_string( auto_provide_setting );
-      message_publish( MSG_NORMAL, "Federate::enable_MOM_auto_provide_setting():%d Auto-Provide:%s\n",
-                       __LINE__, auto_provide_status.c_str() );
+      string const  auto_provide_status = get_auto_provide_status_string( auto_provide_setting );
+      ostringstream msg;
+      msg << "Auto-Provide:" << auto_provide_status << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    publish_interaction_class( MOM_HLAsetSwitches_class_handle );
@@ -4084,14 +4740,7 @@ void Federate::enable_MOM_auto_provide_setting(
       param_values_map[MOM_HLAautoProvide_param_handle] = auto_provide_encoder.encode();
 
    } catch ( RTI1516_NAMESPACE::EncoderException &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Federate::enable_MOM_auto_provide_setting():" << __LINE__
-             << " ERROR: Encoder exception '" << rti_err_msg << "'"
-             << " trying to encode auto-provide switch setting (HLAautoProvide)"
-             << " for value " << auto_provide_setting << "!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    send_interaction( MOM_HLAsetSwitches_class_handle, param_values_map );
@@ -4102,8 +4751,7 @@ void Federate::enable_MOM_auto_provide_setting(
 void Federate::backup_auto_provide_setting_from_MOM_then_disable()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::backup_auto_provide_setting_from_MOM_then_disable():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
    ask_MOM_for_auto_provide_setting();
@@ -4123,163 +4771,33 @@ void Federate::restore_orig_MOM_auto_provide_setting()
    // match the current setting.
    if ( auto_provide_setting != orig_auto_provide_setting ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         string const auto_provide_status = get_auto_provide_status_string( orig_auto_provide_setting );
-         message_publish( MSG_NORMAL, "Federate::restore_orig_MOM_auto_provide_setting():%d Auto-Provide:%s value:%d\n",
-                          __LINE__, auto_provide_status.c_str(),
-                          orig_auto_provide_setting );
+         string const  auto_provide_status = get_auto_provide_status_string( orig_auto_provide_setting );
+         ostringstream msg;
+         msg << "Auto-Provide:" << auto_provide_status
+             << " value:" << orig_auto_provide_setting << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
       enable_MOM_auto_provide_setting( orig_auto_provide_setting > 0 );
    }
 }
 
-void Federate::clear_known_feds()
-{
-   if ( this->known_feds != NULL ) {
-      // Clear out the known_feds from memory...
-      for ( int i = 0; i < known_feds_count; ++i ) {
-         known_feds[i].MOM_instance_name = "";
-         known_feds[i].name              = "";
-      }
-      if ( trick_MM->delete_var( static_cast< void * >( this->known_feds ) ) ) {
-         message_publish( MSG_WARNING, "Federate::clear_known_feds():%d WARNING failed to delete Trick Memory for 'this->known_feds'\n",
-                          __LINE__ );
-      }
-      this->known_feds = NULL;
-   }
-}
-
-void Federate::add_MOM_HLAfederate_instance_id(
-   ObjectInstanceHandle const &instance_hndl,
-   wstring const              &instance_name )
-{
-   this->MOM_HLAfederate_instance_name_map[instance_hndl] = instance_name;
-
-   if ( DebugHandler::show( DEBUG_LEVEL_9_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      string handle_str;
-      StringUtilities::to_string( handle_str, instance_hndl );
-      string name_str;
-      StringUtilities::to_string( name_str, instance_name );
-
-      ostringstream summary;
-      summary << "Federate::add_MOM_HLAfederate_instance_id():" << __LINE__
-              << " Object '" << name_str << "', with Instance Handle:"
-              << handle_str << endl;
-      message_publish( MSG_NORMAL, summary.str().c_str() );
-   }
-}
-
-void Federate::remove_MOM_HLAfederate_instance_id(
+void Federate::add_MOM_HLAfederation_instance_handle(
    ObjectInstanceHandle const &instance_hndl )
 {
-   remove_federate_instance_id( instance_hndl );
-   remove_MOM_HLAfederation_instance_id( instance_hndl );
-
-   string tMOMName  = "";
-   string tFedName  = "";
-   bool   foundName = false;
-
-   TrickHLAObjInstanceNameMap::iterator const iter = MOM_HLAfederate_instance_name_map.find( instance_hndl );
-   if ( iter != MOM_HLAfederate_instance_name_map.end() ) {
-      StringUtilities::to_string( tMOMName, iter->second );
-      foundName = true;
-      MOM_HLAfederate_instance_name_map.erase( iter );
-
-      if ( DebugHandler::show( DEBUG_LEVEL_9_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         string handle_str;
-         StringUtilities::to_string( handle_str, instance_hndl );
-
-         ostringstream summary;
-         summary << "Federate::remove_MOM_HLAfederate_instance_id():" << __LINE__
-                 << " Object '" << tMOMName << "', with Instance Handle:"
-                 << handle_str << endl;
-         message_publish( MSG_NORMAL, summary.str().c_str() );
-      }
-   }
-
-   // If the federate_id was not found, there is nothing else to do so exit the routine...
-   if ( !foundName ) {
-      return;
-   }
-
-   // Search for the federate information from running_feds...
-   foundName = false;
-   for ( size_t i = 0; i < running_feds_count; ++i ) {
-      if ( running_feds[i].MOM_instance_name == tMOMName ) {
-         foundName = true;
-         tFedName  = running_feds[i].name;
-      }
-   }
-
-   // if the name was not found, there is nothing else to do so exit the routine...
-   if ( !foundName ) {
-      return;
-   }
-
-   // otherwise, the name was found. it needs to be deleted from the list of running_feds.
-   // since the memory is Trick-controlled and not random access, the only way to delete
-   // it is to copy the whole element list omitting the requested name...
-   KnownFederate *tmp_feds;
-
-   // allocate temporary list...
-   tmp_feds = reinterpret_cast< KnownFederate * >(
-      alloc_type( (int)( this->running_feds_count - 1 ), "TrickHLA::KnownFederate" ) );
-   if ( tmp_feds == NULL ) {
-      ostringstream errmsg;
-      errmsg << "Federate::remove_MOM_HLAfederate_instance_id():" << __LINE__
-             << " ERROR: Could not allocate memory for tmp_feds!" << endl;
-      DebugHandler::terminate( errmsg.str() );
-   }
-   // now, copy everything minus the requested name from the original list...
-   int tmp_feds_cnt = 0;
-   for ( size_t i = 0; i < this->running_feds_count; ++i ) {
-      // if the name is not the one we are looking for...
-      if ( running_feds[i].name != tFedName ) {
-         if ( running_feds[i].MOM_instance_name.empty() ) {
-            tmp_feds[tmp_feds_cnt].MOM_instance_name = running_feds[i].MOM_instance_name;
-         }
-         tmp_feds[tmp_feds_cnt].name     = running_feds[i].name;
-         tmp_feds[tmp_feds_cnt].required = running_feds[i].required;
-         ++tmp_feds_cnt;
-      }
-   }
-
-   // now, clear out the original memory...
-   clear_running_feds();
-
-   // assign the new element count into running_feds_count.
-   this->running_feds_count = tmp_feds_cnt;
-
-   // assign pointer from the temporary list to the permanent list...
-   this->running_feds = tmp_feds;
-
-   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      string id_str;
-      StringUtilities::to_string( id_str, instance_hndl );
-      message_publish( MSG_INFO, "Federate::remove_MOM_HLAfederate_instance_id():%d \
-Removed Federate '%s' Instance-ID:%s Valid-ID:%s\n",
-                       __LINE__, tFedName.c_str(), id_str.c_str(),
-                       ( instance_hndl.isValid() ? "Yes" : "No" ) );
-   }
-}
-
-void Federate::add_MOM_HLAfederation_instance_id(
-   ObjectInstanceHandle const &instance_hndl )
-{
-   string id_str;
-   StringUtilities::to_string( id_str, instance_hndl );
-   wstring id_ws;
-   StringUtilities::to_wstring( id_ws, id_str );
-   MOM_HLAfederation_instance_name_map[instance_hndl] = id_ws;
+   string instance_str;
+   StringUtilities::to_string( instance_str, instance_hndl );
+   wstring instance_ws;
+   StringUtilities::to_wstring( instance_ws, instance_str );
+   MOM_HLAfederation_instance_name_map[instance_hndl] = instance_ws;
 
    if ( DebugHandler::show( DEBUG_LEVEL_9_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
       ostringstream summary;
-      summary << "Federate::add_MOM_HLAfederation_instance_id():" << __LINE__
-              << " Object Instance:" << id_str << endl;
-      message_publish( MSG_NORMAL, summary.str().c_str() );
+      summary << "Federate Object-Instance-Handle:" << instance_str << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
    }
 }
 
-void Federate::remove_MOM_HLAfederation_instance_id(
+void Federate::remove_MOM_HLAfederation_instance_handle(
    ObjectInstanceHandle const &instance_hndl )
 {
    TrickHLAObjInstanceNameMap::iterator iter;
@@ -4289,25 +4807,17 @@ void Federate::remove_MOM_HLAfederation_instance_id(
       MOM_HLAfederation_instance_name_map.erase( iter );
 
       if ( DebugHandler::show( DEBUG_LEVEL_9_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         string handle_str;
-         StringUtilities::to_string( handle_str, instance_hndl );
+         string instance_str;
+         StringUtilities::to_string( instance_str, instance_hndl );
 
          ostringstream summary;
-         summary << "Federate::remove_MOM_HLAfederation_instance_id():" << __LINE__
-                 << " Object Instance:" << handle_str << endl;
-         message_publish( MSG_NORMAL, summary.str().c_str() );
+         summary << "Federate Object-Instance-Handle:" << instance_str << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
       }
    }
 }
 
-bool Federate::is_federate_executing() const
-{
-   // Check if the manager has set a flag that the federate initialization has
-   // completed and the federate is now executing.
-   return this->execution_has_begun;
-}
-
-bool Federate::is_MOM_HLAfederation_instance_id(
+bool Federate::is_MOM_HLAfederation_instance_handle(
    ObjectInstanceHandle const &instance_hndl )
 {
    return ( MOM_HLAfederation_instance_name_map.find( instance_hndl ) != MOM_HLAfederation_instance_name_map.end() );
@@ -4318,195 +4828,122 @@ void Federate::set_MOM_HLAfederation_instance_attributes(
    AttributeHandleValueMap const &values )
 {
    // Determine if this is a MOM HLAfederation instance.
-   if ( !is_MOM_HLAfederation_instance_id( instance_hndl ) ) {
+   if ( !is_MOM_HLAfederation_instance_handle( instance_hndl ) ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_WARNING, "Federate::set_federation_instance_attributes():%d WARNING: Unknown object class, expected 'HLAmanager.HLAfederation'.\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "Unknown object class, expected 'HLAmanager.HLAfederation'.\n",
+                                      MSG_WARNING );
       }
       return;
    }
 
+   // Look for the Federation attributes we are interested in.
    AttributeHandleValueMap::const_iterator attr_iter;
    for ( attr_iter = values.begin(); attr_iter != values.end(); ++attr_iter ) {
 
-      if ( attr_iter->first == MOM_HLAautoProvide_handle ) {
+      AttributeHandle const    &handle = attr_iter->first;
+      VariableLengthData const &data   = attr_iter->second;
+
+      if ( handle == MOM_HLAautoProvide_handle ) {
+
          try {
             // HLAautoProvide attribute is an HLAswitch, which is an HLAinteger32BE.
             // Decode directly into the auto_provide_setting variable.
             HLAinteger32BE auto_provide_encoder( &auto_provide_setting );
 
-            auto_provide_encoder.decode( attr_iter->second );
+            auto_provide_encoder.decode( data );
 
          } catch ( RTI1516_NAMESPACE::EncoderException &e ) {
-            string rti_err_msg;
-            StringUtilities::to_string( rti_err_msg, e.what() );
-            ostringstream errmsg;
-            errmsg << "Federate::set_federation_instance_attributes():" << __LINE__
-                   << " ERROR: Encoder exception '" << rti_err_msg << "'"
-                   << " trying to decode auto-provide switch setting"
-                   << " (HLAautoProvide)!" << endl;
-            DebugHandler::terminate( errmsg.str() );
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
          }
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-            string const auto_provide_status = get_auto_provide_status_string( auto_provide_setting );
-            message_publish( MSG_NORMAL, "Federate::set_federation_instance_attributes():%d Auto-Provide:%s value:%d\n",
-                             __LINE__, auto_provide_status.c_str(),
-                             auto_provide_setting );
+            string const  auto_provide_status = get_auto_provide_status_string( auto_provide_setting );
+            ostringstream msg;
+            msg << "Auto-Provide:" << auto_provide_status
+                << " value:" << auto_provide_setting << "\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
 
-      } else if ( attr_iter->first == MOM_HLAfederatesInFederation_handle ) {
+      } else if ( handle == MOM_HLAfederatesInFederation_handle ) {
 
-         // HLAfederatesInFederation has a data type of HLAfederateReferenceList,
-         // which is an HLAvariableArray of HLAfederateReferences.
-         // HLAfederateReference is a HLAfederateHandle representation that is
-         // an HLAvariableArray of HLAbyte elements.
+         // HLAfederatesInFederation is a data type of HLAhandleList,
+         // which is an HLAvariableArray encoding of element type HLAhandle.
+         // HLAhandle is an HLAvariableArray encoding of element type HLAbyte.
          try {
-            HLAbyte const          byte_proto;
-            HLAvariableArray const fed_handle_proto( byte_proto );
-            HLAvariableArray       feds_list( fed_handle_proto );
 
-            feds_list.decode( attr_iter->second );
+            HLAopaqueData const      fed_handle_proto;
+            HLAvariableArray         feds_list( fed_handle_proto );
+            VariableLengthData const encoded_fed_handle;
 
-            // Since this list of federate id's is current, there is no reason
-            // to thrash the RTI and chase down each federate handle ID and
-            // convert into a name. The wait_for_required_federates_to_join()
-            // method already queries the names from the RTI for all required
-            // federates. We will eventually utilize the same MOM interface to
-            // rebuild this list.
-            this->running_feds_count = feds_list.size();
+            // Clear the federates in federation list.
+            federate_handles.clear();
+
+            // Decode the federatesInFederation attribute.
+            feds_list.decode( data );
+
+            // Iterate through the decoded federate handle list to extract the handles.
+            for ( unsigned int iinc = 0; iinc < feds_list.size(); ++iinc ) {
+
+               // Place the encoded federate handle data into a VariableLengthData.
+               HLAopaqueData const     &opaqueData = dynamic_cast< HLAopaqueData const & >( feds_list.get( iinc ) );
+               VariableLengthData const encoded_fed_data( opaqueData.get(), opaqueData.dataLength() );
+
+               // Decode the federate handle and insert it into the federates
+               // in Federation handle set.
+               federate_handles.insert( decode_federate_handle( encoded_fed_data ) );
+            }
+
+            // Check if a joined federate update process is active.
+            if ( federate_update_state == THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_INITIATED ) {
+               federate_update_state = THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_RECEIVED;
+            }
 
          } catch ( RTI1516_NAMESPACE::EncoderException &e ) {
-            string rti_err_msg;
-            StringUtilities::to_string( rti_err_msg, e.what() );
-            ostringstream errmsg;
-            errmsg << "Federate::set_federation_instance_attributes():" << __LINE__
-                   << " ERROR: Encoder exception '" << rti_err_msg << "'"
-                   << " trying to decode HLAfederatesInFederation variable array!"
-                   << endl;
-            DebugHandler::terminate( errmsg.str() );
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
          }
 
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-            message_publish( MSG_NORMAL, "Federate::set_federation_instance_attributes():%d Found a FederationID list with %d elements.\n",
-                             __LINE__, running_feds_count );
+            ostringstream msg;
+            msg << "Found a Federation-ID list with " << federate_handles.size() << " elements.\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
       }
    }
-}
 
-void Federate::restore_federate_handles_from_MOM()
-{
-   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "Federate::restore_federate_handles_from_MOM:%d\n",
-                       __LINE__ );
-   }
-
-   // Make sure that we are in federate handle rebuild mode...
-   federate_ambassador->set_federation_restored_rebuild_federate_handle_set();
-
-   // Concurrency critical code section because joined-federate state is changed
-   // by FedAmb callback to the Federate::set_MOM_HLAfederate_instance_attributes()
-   // function.
-   {
-      // When auto_unlock_mutex goes out of scope it automatically unlocks the
-      // mutex even if there is an exception.
-      MutexProtection const auto_unlock_mutex( &joined_federate_mutex );
-
-      // Note: Since we are doing reset we can safely clear the joined federate
-      // name map. If we were not resetting, clearing the map will cause reflections
-      // to fail since the instance lookup will fail.
-      joined_federate_name_map.clear();
-
-      // Clear the set of federate handles for the joined federates.
-      joined_federate_handles.clear();
-
-      // Clear the list of joined federate names.
-      joined_federate_names.clear();
-   }
-
-   // Make sure we initialize the MOM handles we will use below. This should
-   // also handle the case if the handles change after a checkpoint restore or
-   // if this federate is now a master federate after the restore.
-   initialize_MOM_handles();
-
-   AttributeHandleSet fedMomAttributes;
-   fedMomAttributes.insert( MOM_HLAfederate_handle );
-   subscribe_attributes( MOM_HLAfederate_class_handle, fedMomAttributes );
-
-   AttributeHandleSet requestedAttributes;
-   requestedAttributes.insert( MOM_HLAfederate_handle );
-   request_attribute_update( MOM_HLAfederate_class_handle, requestedAttributes );
-
-   bool         all_found = false;
-   SleepTimeout print_timer( this->wait_status_time );
-   SleepTimeout sleep_timer;
-
-   // Wait for all the federate handles to be retrieved.
-   do {
-      // Concurrency critical code section because joined-federate state is changed
-      // by FedAmb callback to the Federate::set_MOM_HLAfederate_instance_attributes()
-      // function.
-      {
-         // When auto_unlock_mutex goes out of scope it automatically unlocks the
-         // mutex even if there is an exception.
-         MutexProtection const auto_unlock_mutex( &joined_federate_mutex );
-
-         // Determine if all the federate handles have been found.
-         all_found = ( joined_federate_handles.size() >= running_feds_count );
-      }
-
-      if ( !all_found ) {
-
-         // Check for shutdown.
-         check_for_shutdown_with_termination();
-
-         sleep_timer.sleep();
-
-         // To be more efficient, we get the time once and share it.
-         int64_t const wallclock_time = sleep_timer.time();
-
-         if ( sleep_timer.timeout( wallclock_time ) ) {
-            sleep_timer.reset();
-            if ( !is_execution_member() ) {
-               ostringstream errmsg;
-               errmsg << "Federate::restore_federate_handles_from_MOM():" << __LINE__
-                      << " ERROR: Unexpectedly the Federate is no longer an execution member."
-                      << " This means we are either not connected to the"
-                      << " RTI or we are no longer joined to the federation"
-                      << " execution because someone forced our resignation at"
-                      << " the Central RTI Component (CRC) level!" << endl;
-               DebugHandler::terminate( errmsg.str() );
-            }
-         }
-
-         if ( print_timer.timeout( wallclock_time ) ) {
-            print_timer.reset();
-            message_publish( MSG_NORMAL, "Federate::restore_federate_handles_from_MOM:%d Waiting...\n",
-                             __LINE__ );
-         }
-      }
-   } while ( !all_found );
-
-   // Only unsubscribe from the attributes we subscribed to in this function.
-   unsubscribe_attributes( MOM_HLAfederate_class_handle, fedMomAttributes );
-
-   // Make sure that we are no longer in federate handle rebuild mode...
-   federate_ambassador->reset_federation_restored_rebuild_federate_handle_set();
-
-   fedMomAttributes.clear();
-   requestedAttributes.clear();
+   return;
 }
 
 void Federate::rebuild_federate_handles(
    ObjectInstanceHandle const    &instance_hndl,
    AttributeHandleValueMap const &values )
 {
+   KnownFederateMap::iterator              fed_iter;
    AttributeHandleValueMap::const_iterator attr_iter;
+
+   string instance_str;
+   StringUtilities::to_string( instance_str, instance_hndl );
+
+   // Find the joined federate associated with this object instance handle.
+   fed_iter = joined_federates_map.find( instance_hndl );
+   if ( fed_iter == joined_federates_map.end() ) {
+      ostringstream msg;
+      msg << "Federate Object-Instance-Handle:" << instance_str << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_ERROR );
+      return;
+   }
+
+   ostringstream summary;
+   summary << "\n";
+
+   // Get the reference to the joined federate.
+   KnownFederate &joined_federate = static_cast< KnownFederate & >( fed_iter->second );
 
    // Loop through all federate handles
    for ( attr_iter = values.begin(); attr_iter != values.end(); ++attr_iter ) {
 
-      FederateHandle const fed_handle = decode_federate_handle( attr_iter->second );
+      VariableLengthData const &encoded_federate_handle = static_cast< VariableLengthData const & >( attr_iter->second );
+
+      FederateHandle const fed_handle = decode_federate_handle( encoded_federate_handle );
 
       // Concurrency critical code section because joined-federate state is changed
       // by FedAmb callback to the Federate::set_MOM_HLAfederate_instance_attributes()
@@ -4517,17 +4954,19 @@ void Federate::rebuild_federate_handles(
          MutexProtection const auto_unlock_mutex( &joined_federate_mutex );
 
          // Add this FederateHandle to the set of joined federates.
-         joined_federate_handles.insert( fed_handle );
+         joined_federate.federate_handle = fed_handle;
       }
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_hndl );
          string fed_id;
          StringUtilities::to_string( fed_id, fed_handle );
-         message_publish( MSG_NORMAL, "Federate::rebuild_federate_handles():%d Federate OID:%s Federate-ID:%s\n",
-                          __LINE__, id_str.c_str(), fed_id.c_str() );
+         summary << "   Federate Object-Instance-Handle:" << instance_str
+                 << " Federate-Handle:" << fed_id << "\n";
       }
+   }
+
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
    }
 }
 
@@ -4541,11 +4980,10 @@ void Federate::rebuild_federate_handles(
 bool Federate::is_a_required_startup_federate(
    wstring const &fed_name )
 {
-   wstring required_fed_name;
-   for ( int i = 0; i < this->known_feds_count; ++i ) {
-      if ( known_feds[i].required ) {
-         StringUtilities::to_wstring( required_fed_name, known_feds[i].name );
-         if ( fed_name == required_fed_name ) { // found an exact match
+   wstring const required_fed_name;
+   for ( size_t i = 0; i < this->known_federates.size(); ++i ) {
+      if ( known_federates[i].required ) {
+         if ( fed_name == known_federates[i].name ) { // found an exact match
             return true;
          } else {
             // look for instance attributes of a required object. to do this,

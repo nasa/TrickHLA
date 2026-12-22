@@ -4,10 +4,72 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased] - 2026-07-02
+## [v3.4.0] - 2026-12-21
 
 ### Notable Additions
+- Fixed the issue for a federate not going into freeze if the freeze scenario time is in the past (issue #190).
 
+
+### Breaking Changes
+
+- The TrickHLA Manager class has been refactored into InteractionServices and ObjectServices classes and incorporated into the Federate class. Only the Federate is used for scheduled job calls in the provided simulation modules (THLA.sm, SpaceFOM.sm, etc.) If you are not using the SpaceFOM python modules for configuring TrickHLA in the input file, you will need to update your input files to use the service instances.
+
+```
+  - FROM: (sims/TrickHLA/SIM_sine/RUN_a_side/input.py)
+    THLA.manager.inter_count = 1
+    THLA.manager.interactions = trick.sim_services.alloc_type( THLA.manager.inter_count, 'TrickHLA::Interaction' )
+    THLA.manager.interactions[0].FOM_name = 'Communication'
+    ...
+
+    THLA.manager.obj_count = 3
+    THLA.manager.objects = trick.sim_services.alloc_type( THLA.manager.obj_count, 'TrickHLA::Object' )
+    THLA.manager.objects[0].FOM_name = 'Test'
+    ...
+
+  - TO:
+    interaction_service = THLA.federate.get_interaction_service()
+    interaction_service.inter_count = 1
+    interaction_service.interactions = trick.sim_services.alloc_type( interaction_service.inter_count, 'TrickHLA::Interaction' )
+    interaction_service.interactions[0].FOM_name = 'Communication'
+    ...
+
+    obj_service = THLA.federate.get_object_service()
+    obj_service.obj_count = 2
+    obj_service.objects = trick.sim_services.alloc_type( obj_service.obj_count, 'TrickHLA::Object' )
+    obj_service.objects[0].FOM_name = 'Test'
+    ...
+```
+
+- You can no longer set the lookahead time, time regulating or time constrained settings directly in the Federate instance from the input file. If you are not using the SpaceFOM modules for input file configuration, you must now set the lookahead, time-constrained, and time-regulating settings using the Federate setup_time_management( double lookahead, bool constrained, bool regulating ) function. For example, for the sim/TrickHLA/SIM_sine simulation input file:
+
+```
+  - FROM:
+    THLA.federate.lookahead_time   = 0.250
+    THLA.federate.time_regulating  = True
+    THLA.federate.time_constrained = True
+  - TO:
+    THLA.federate.setup_time_management( 0.250, True, True )
+```
+
+- The minimum supported Trick version is 25.2.0 because of Trick changes to the checkpoint interface and the subsequent Trick changes in 25.1.1 for variable server security, swig class pointers, std::wstring and checkpoint support.
+
+
+### Added
+- Added support to change the behavior of the <i>("initialization") federate.clear_init_sync_points();</i> job to either achieve all the multiphase initialization synchronization points all at once (default: SYNC_PT_LIST_ACHIEVE_ALL_AT_ONCE) or one at a time (SYNC_PT_LIST_ACHIEVE_ONE_AT_A_TIME). The achieve synchronization points behavior can be set in the input file by calling either federate_config.set_achieve_init_sync_points_behavior(trick.TrickHLA.SYNC_PT_LIST_ACHIEVE_ALL_AT_ONCE) or federate_config.set_achieve_init_sync_points_behavior(trick.TrickHLA.SYNC_PT_LIST_ACHIEVE_ONE_AT_A_TIME).
+- Added support for a basic reference tree with a root reference frame. See the SpaceFOM sine wave example simulations.
+
+
+### Changed
+- Improved performance by removing the reflected attribute queue internal mutex because of unnecessary multiple mutex locking.
+- Fixed enable and disable functions in Federate config (issue #191).
+- Updated the S_hla.mk makefile to add the PRTI6_ROOT environment variable to the simulation executable because the Pitch RTI libraries for version 6 depend on it in order find and load its jar files.
+
+
+### Known Issues
+- The IMSim code is broken because of the major TrickHLA code rewrite and restructuring in this release. This will be addressed in a later release.
+
+
+## [v3.3.0] - 2026-10-05
 
 ### Breaking Changes
 
@@ -22,11 +84,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- Added checks to the S_hla.mk makefle to verify the bc, cut, grep, and which system commands are found before using them.
+- Added checks to the S_hla.mk makefle to verify the cut, grep, and which system commands are found before using them.
 - Added checks to the Packing and Lag Compensation implementations to verify initialization and will terminate with an error message if not initialized before use.
 - Added support for Trick variable server security that disables the variable server by default. Any Trick simulation that uses the simulation control panel will need to enable the Trick variable server and the TrickHLA example simulations do that.
 - Added a check to verify an attribute is not already owned and is configured to be published before executing a pull ownership request. Otherwise an error message is displayed and the simulation is terminated.
 - Added more detailed status messages indicating if an Attribute is sent or received for the TrickHLA::Conditional and TrickHLA::Packing interfaces used by the sine wave example simulations.
+- Added functions to DebugHandler to print HLA excecptions with a formatted message.
+- Added support to collect and log HLA timing statistics when HLA time management is used. See the sims/SpaceFOM/SIM_sine input files for an example on how to enable the HLA time statistics including logging. A summary of the HLA timing statistics is printed to the console at simulation shutdown.
+  - For the Pacing federate:
+    - The time waiting for the Time Advance Grant (TAG) should be essentially zero when realtime is enabled and there are no overruns. This is because the TAG callback arrives while Trick is waiting for the start of the next software frame.
+    - The elapsed time from the Time Advance Request (TAR) to the TAG should be close to the federate frame margin.
+  - For non-Pacing federates:
+    - The time waiting for the TAG should be close to the federate frame margin.
+    - The elapsed time from the TAR to the TAG is the frame margin plus additional HLA time management overhead.
 
 
 ### Changed
@@ -36,6 +106,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Fixed compile time warnings about variable initialization for the IMSim ExecutionControl class.
 - Fixed Python exception handling based on pull request #185.
 - Simulations using the --verbose command-line setting no longer need 'on' to be specified to enable verbose messages.
+- Fixed the use of the Trick wall clock, which is always an integer in microseconds regardless of the Trick time tic resolution.
+- Fixed the dependency on the bc system command in the S_hla.mk makefle (issue #187).
+- Fixed Trick freeze at problem (issue #188).
+- Improved overall performance by reducing latency when waiting for asynchronous callbacks like waiting for an HLA Time Advance Grant (TAG).
 
 
 ## [v3.2.2] - 2026-04-01
@@ -55,6 +129,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Fixed encoding of the SpaceFOM Execution Configuration Object (ExCO) Least Common Time Step (LCTS) attribute encoding to be big-endian.
 - Improved performance by updating the functions that get the granted and lookahead times to return a const reference instead of a copy.
+- Improved bounds checking for time conversions.
 - Updated the auto-provide switch setting encoder to use the HLA encoder helpers.
 - Updated auto-provide switch setting status string and value checks.
 - Fixed missing forward declared class statements.
@@ -399,7 +474,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [d3.0.0] - 2024-11-22
 
 
-[Unreleased]: https://github.com/nasa/TrickHLA/compare/v3.2.2...HEAD
+[Unreleased]: https://github.com/nasa/TrickHLA/compare/v3.4.0...HEAD
+[v3.4.0]: https://github.com/nasa/TrickHLA/compare/v3.3.0...v3.4.0
+[v3.3.0]: https://github.com/nasa/TrickHLA/compare/v3.2.2...v3.3.0
 [v3.2.2]: https://github.com/nasa/TrickHLA/compare/v3.2.1...v3.2.2
 [v3.2.1]: https://github.com/nasa/TrickHLA/compare/v3.2.0...v3.2.1
 [v3.2.0]: https://github.com/nasa/TrickHLA/compare/v3.1.18...v3.2.0

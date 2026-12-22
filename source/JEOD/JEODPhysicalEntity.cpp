@@ -16,9 +16,7 @@ NASA, Johnson Space Center\n
 2101 NASA Parkway, Houston, TX  77058
 
 @tldh
-@trick_link_dependency{../TrickHLA/Packing.cpp}
-@trick_link_dependency{JEODPhysicalEntity.cpp}
-
+@trick_link_dependency{../SpaceFOM/PhysicalEntityBase.cpp}
 
 @revs_title
 @revs_begin
@@ -28,9 +26,8 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstdlib>
-#include <ostream>
 #include <sstream>
+#include <string>
 
 // JEOD model includes.
 #include "dynamics/dyn_body/include/body_ref_frame.hh"
@@ -62,7 +59,7 @@ using namespace SpaceFOM;
  * @job_class{initialization}
  */
 JEODPhysicalEntity::JEODPhysicalEntity()
-   : dyn_body_data( NULL )
+   : dyn_body_data( nullptr )
 {
    return;
 }
@@ -82,7 +79,7 @@ JEODPhysicalEntity::JEODPhysicalEntity(
  */
 JEODPhysicalEntity::~JEODPhysicalEntity()
 {
-   dyn_body_data = NULL;
+   dyn_body_data = nullptr;
 }
 
 /*!
@@ -91,12 +88,11 @@ JEODPhysicalEntity::~JEODPhysicalEntity()
 void JEODPhysicalEntity::initialize()
 {
    // Check to make sure the JEODPhysicalEntity data is set.
-   if ( dyn_body_data == NULL ) {
+   if ( dyn_body_data == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::JEODPhysicalEntity::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL dyn_body_data: "
+      errmsg << "Unexpected nullptr dyn_body_data: "
              << this->pe_packing_data.name << "\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Mark this as initialized.
@@ -247,12 +243,11 @@ void JEODPhysicalEntity::set_data(
 {
 
    // Set the reference to the JEODPhysicalEntity data.
-   if ( dyn_body_data_ptr == NULL ) {
+   if ( dyn_body_data_ptr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::JEODPhysicalEntity::set_data():" << __LINE__
-             << " ERROR: Unexpected NULL JEODPhysicalEntityData: "
+      errmsg << "Unexpected nullptr JEODPhysicalEntityData: "
              << this->pe_packing_data.name << "\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
    this->dyn_body_data = dyn_body_data_ptr;
 

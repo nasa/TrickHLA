@@ -30,14 +30,11 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
-#include <ostream>
+#include <ostream> // IWYU pragma: keep
 #include <sstream>
 #include <string>
-#include <vector>
 
 // Trick includes.
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // SpaceFOM includes.
@@ -75,7 +72,8 @@ RefFrameTree::~RefFrameTree()
 /*!
  * @job_class{initialization}
  */
-bool RefFrameTree::add_frame( RefFrameBase *frame_ptr )
+bool RefFrameTree::add_frame(
+   RefFrameBase *frame_ptr )
 {
    return ( add_node( frame_ptr ) );
 }
@@ -83,10 +81,11 @@ bool RefFrameTree::add_frame( RefFrameBase *frame_ptr )
 /*!
  * @job_class{scheduled}
  */
-void RefFrameTree::print_tree( std::ostream &stream ) const
+void RefFrameTree::print_tree(
+   std::ostream &stream ) const
 {
    if ( debug || DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
-      message_publish( MSG_NORMAL, "RefFrameTree::print_tree():%d\n", __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
       print_nodes( stream );
    }
    if ( debug || DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
@@ -98,7 +97,8 @@ void RefFrameTree::print_tree( std::ostream &stream ) const
 /*!
  * @job_class{scheduled}
  */
-bool RefFrameTree::has_frame( char const *name )
+bool RefFrameTree::has_frame(
+   char const *name )
 {
    return ( has_node( name ) );
 }
@@ -106,7 +106,8 @@ bool RefFrameTree::has_frame( char const *name )
 /*!
  * @job_class{scheduled}
  */
-bool RefFrameTree::has_frame( string const &name )
+bool RefFrameTree::has_frame(
+   string const &name )
 {
    return ( has_node( name ) );
 }
@@ -114,7 +115,8 @@ bool RefFrameTree::has_frame( string const &name )
 /*!
  * @job_class{scheduled}
  */
-bool RefFrameTree::has_frame( RefFrameBase const *frame )
+bool RefFrameTree::has_frame(
+   RefFrameBase const *frame )
 {
    return ( has_node( frame ) );
 }
@@ -122,7 +124,8 @@ bool RefFrameTree::has_frame( RefFrameBase const *frame )
 /*!
  * @job_class{scheduled}
  */
-RefFrameBase *RefFrameTree::find_frame( char const *name )
+RefFrameBase *RefFrameTree::find_frame(
+   char const *name )
 {
    return ( static_cast< RefFrameBase * >( find_node( name ) ) );
 }
@@ -130,7 +133,8 @@ RefFrameBase *RefFrameTree::find_frame( char const *name )
 /*!
  * @job_class{scheduled}
  */
-RefFrameBase *RefFrameTree::find_frame( string const &name )
+RefFrameBase *RefFrameTree::find_frame(
+   string const &name )
 {
    return ( static_cast< RefFrameBase * >( find_node( name ) ) );
 }
@@ -143,18 +147,17 @@ bool RefFrameTree::build_transform(
    RefFrameBase const *express_frame,
    RefFrameData       *transform_data )
 {
-   RefFrameBase const *current_frame = NULL;
-   RefFrameBase const *next_frame    = NULL;
+   RefFrameBase const *current_frame = nullptr;
+   RefFrameBase const *next_frame    = nullptr;
 
    LRTreeNodeVector::iterator path_itr;
 
    RefFrameDataState in_frame_data;
    RefFrameDataState out_frame_data;
 
-   // Check for a NULL allocation.
-   if ( transform_data == NULL ) {
-      message_publish( MSG_WARNING, "SpaceFOM::RefFrameTree::build_transform: %d ERROR NULL transform data!\n",
-                       __LINE__ );
+   // Check for a nullptr allocation.
+   if ( transform_data == nullptr ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr transform data!\n", MSG_WARNING );
       return ( false );
    }
 
@@ -222,18 +225,16 @@ bool RefFrameTree::build_transform(
 
          // Add transformation into the current frame's parent frame.
          if ( !in_frame_data.transform_to_parent( current_frame->packing_data, &out_frame_data ) ) {
-            // Print Error message
-            message_publish( MSG_WARNING, "SpaceFOM::RefFrameTree::build_transform: %d ERROR calling 'transform_to_parent'!\n",
-                             __LINE__ );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Error calling 'transform_to_parent'!\n", MSG_WARNING );
+
             // Error return.
             return ( false );
          } else {
             if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-               ostringstream errmsg;
-               errmsg << "SpaceFOM::RefFrameTree::build_transform -> transform_to_parent:" << endl
-                      << "\tfrom " << current_frame->get_name() << " to " << next_frame->get_name() << endl;
-               out_frame_data.print_data( errmsg );
-               message_publish( MSG_NORMAL, errmsg.str().c_str() );
+               ostringstream msg;
+               msg << "\n\tFrom " << current_frame->get_name() << " to " << next_frame->get_name() << "\n";
+               out_frame_data.print_data( msg );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
          }
 
@@ -243,18 +244,15 @@ bool RefFrameTree::build_transform(
 
          // Use the reverse transformation to transform into the next frame.
          if ( !in_frame_data.transform_to_child( next_frame->packing_data, &out_frame_data ) ) {
-            // Print Error message
-            message_publish( MSG_WARNING, "SpaceFOM::RefFrameTree::build_transform: %d ERROR calling 'transform_to_child'!\n",
-                             __LINE__ );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Error calling 'transform_to_child'!\n", MSG_WARNING );
             // Error return.
             return ( false );
          } else {
             if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-               ostringstream errmsg;
-               errmsg << "SpaceFOM::RefFrameTree::build_transform -> transform_to_child:" << endl
-                      << "\tfrom " << current_frame->get_name() << " to " << next_frame->get_name() << endl;
-               out_frame_data.print_data( errmsg );
-               message_publish( MSG_NORMAL, errmsg.str().c_str() );
+               ostringstream msg;
+               msg << "\n\tFrom " << current_frame->get_name() << " to " << next_frame->get_name() << "\n";
+               out_frame_data.print_data( msg );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
          }
       }

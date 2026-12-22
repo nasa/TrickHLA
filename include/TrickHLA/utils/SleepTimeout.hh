@@ -31,15 +31,20 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_SLEEP_TIMEOUT_HH
 #define TRICKHLA_SLEEP_TIMEOUT_HH
 
+// TrickHLA includes.
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
+
 // System includes.
 #include <cstdint>
-#include <time.h>
+#if defined( TRICKHLA_USE_THREAD_YIELD )
+#   include <chrono>
+#else
+#   include <ctime>
+#endif // TRICKHLA_USE_THREAD_YIELD
 
-struct timespec;
-
-#define THLA_DEFAULT_SLEEP_TIMEOUT_IN_SEC ( (double)10.0 )
-#define THLA_DEFAULT_SLEEP_WAIT_IN_MICROS ( (long)10000 )
-#define THLA_LOW_LATENCY_SLEEP_WAIT_IN_MICROS ( (long)25 )
+#define THLA_DEFAULT_SLEEP_TIMEOUT_IN_SEC ( (double)30.0 )
+#define THLA_DEFAULT_SLEEP_WAIT_IN_MICROS ( (long)1000 )
+#define THLA_LOW_LATENCY_SLEEP_WAIT_IN_MICROS ( (long)1 )
 
 namespace TrickHLA
 {
@@ -63,11 +68,11 @@ class SleepTimeout
    /*! @brief Default constructor for the TrickHLA SleepTimeout class. */
    SleepTimeout();
 
-   /*! @brief Constructor for TrickHLA SleepTimeout class, uses default sleep time of 10,000 microsecond.
+   /*! @brief Constructor for TrickHLA SleepTimeout class, uses default sleep time of 1000 microsecond.
     *  @param timeout_seconds Timeout time in seconds. */
    explicit SleepTimeout( double const timeout_seconds );
 
-   /*! @brief Constructor for TrickHLA SleepTimeout class, uses a default timeout of 10 seconds.
+   /*! @brief Constructor for TrickHLA SleepTimeout class, uses a default timeout of 30 seconds.
     *  @param sleep_micros Time to sleep in microseconds. */
    explicit SleepTimeout( long const sleep_micros );
 
@@ -105,9 +110,14 @@ class SleepTimeout
    void reset();
 
   protected:
-   int64_t         timeout_time;       ///< @trick_io{**} Timeout elapsed time in microseconds.
-   int64_t         timeout_clock_time; ///< @trick_io{**} Clock timeout time in microseconds.
-   struct timespec sleep_time;         ///< @trick_io{**} Time-spec for the requested sleep time.
+   int64_t timeout_time;       ///< @trick_io{**} Timeout elapsed time in microseconds.
+   int64_t timeout_clock_time; ///< @trick_io{**} Clock timeout time in microseconds.
+
+#if defined( TRICKHLA_USE_THREAD_YIELD )
+   std::chrono::microseconds sleep_time; ///< @trick_io{**} Time to sleep in microseconds.
+#else
+   struct timespec sleep_time; ///< @trick_io{**} Time-spec for the requested sleep time.
+#endif // TRICKHLA_USE_THREAD_YIELD
 
   private:
    // Do not allow the copy constructor or assignment operator.

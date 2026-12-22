@@ -31,18 +31,19 @@ NASA, Johnson Space Center\n
 
 // System include files.
 #include <cstring>
-#include <ostream>
 #include <sstream>
 #include <string>
+// IWYU pragma: no_include <_string.h>
 
 // Trick include files.
 #include "trick/attributes.h"
-#include "trick/memorymanager_c_intf.h"
 #include "trick/parameter_types.h"
 
 // TrickHLA include files.
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
+#include "TrickHLA/MemoryServices.hh"
+#include "TrickHLA/MemoryServices_impl.hh" // NOLINT(misc-include-cleaner)
 #include "TrickHLA/encoding/CharASCIIStringEncoder.hh"
 #include "TrickHLA/encoding/VariableArrayEncoderBase.hh"
 #include "TrickHLA/utils/StringUtilities.hh"
@@ -76,22 +77,20 @@ CharASCIIStringEncoder::CharASCIIStringEncoder(
    if ( ( this->type != TRICK_CHARACTER )
         && ( this->type != TRICK_UNSIGNED_CHARACTER ) ) {
       ostringstream errmsg;
-      errmsg << "CharASCIIStringEncoder::CharASCIIStringEncoder():" << __LINE__
-             << " ERROR: Trick type for the '" << data_name
+      errmsg << "Trick type for the '" << data_name
              << "' simulation variable (type:" << attr->type_name
              << ") is not the expected type '"
              << trickTypeCharString( TRICK_CHARACTER, "UNSUPPORTED_TYPE" )
              << "'.\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 
    if ( !is_dynamic_array() ) {
       ostringstream errmsg;
-      errmsg << "CharASCIIStringEncoder::CharASCIIStringEncoder():" << __LINE__
-             << " ERROR: Trick ref-attributes for '" << data_name
+      errmsg << "Trick ref-attributes for '" << data_name
              << "' the variable must be a dynamic variable array!\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 
@@ -117,25 +116,25 @@ void CharASCIIStringEncoder::update_after_decode()
    if ( ( string_data.size() + 1 ) <= var_element_count ) {
       // Copy value to existing Trick variable char* memory and include
       // the null terminating character in the c_str().
-      memcpy( *static_cast< void ** >( address ), // flawfinder: ignore
-              string_data.c_str(),
-              string_data.size() + 1 );
+      std::memcpy( *static_cast< void ** >( address ), // flawfinder: ignore
+                   string_data.c_str(),
+                   string_data.size() + 1 );
    } else {
       // Need to make the Trick variable char* bigger by reallocating.
 
       // Don't leak memory by deleting the old char* string allocation.
-      if ( *static_cast< void ** >( address ) != NULL ) {
-         TMM_delete_var_a( *( static_cast< void ** >( address ) ) );
+      if ( *static_cast< void ** >( address ) != nullptr ) {
+         MemoryServices::delete_var( *( static_cast< void ** >( address ) ) );
       }
 
       // Convert from the wide-string to a char* string.
       if ( string_data.size() > 0 ) {
          *static_cast< char ** >( address ) = StringUtilities::mm_strdup_string( string_data );
       } else {
-         char empty = '\0';
+         char const empty = '\0';
 
          // Zero length so allocate and set the null terminating character.
-         *static_cast< char ** >( address ) = TMM_strdup( &empty );
+         *static_cast< char ** >( address ) = MemoryServices::cstrdup( &empty );
       }
    }
 }

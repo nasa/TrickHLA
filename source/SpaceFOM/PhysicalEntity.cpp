@@ -33,10 +33,8 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstdlib>
-#include <cstring>
-#include <ostream>
 #include <sstream>
+#include <string>
 
 // SpaceFOM includes.
 #include "SpaceFOM/PhysicalEntity.hh"
@@ -57,7 +55,7 @@ using namespace SpaceFOM;
  * @job_class{initialization}
  */
 PhysicalEntity::PhysicalEntity() // RETURN: -- None.
-   : physical_data( NULL )
+   : physical_data( nullptr )
 {
    return;
 }
@@ -65,7 +63,8 @@ PhysicalEntity::PhysicalEntity() // RETURN: -- None.
 /*!
  * @job_class{initialization}
  */
-PhysicalEntity::PhysicalEntity( PhysicalEntityData &physical_data_ref ) // RETURN: -- None.
+PhysicalEntity::PhysicalEntity(
+   PhysicalEntityData &physical_data_ref ) // RETURN: -- None.
    : physical_data( &physical_data_ref )
 {
    return;
@@ -76,21 +75,21 @@ PhysicalEntity::PhysicalEntity( PhysicalEntityData &physical_data_ref ) // RETUR
  */
 PhysicalEntity::~PhysicalEntity() // RETURN: -- None.
 {
-   physical_data = NULL;
+   physical_data = nullptr;
 }
 
 /*!
  * @job_class{initialization}
  */
-void PhysicalEntity::set_data( PhysicalEntityData *physical_data_ptr )
+void PhysicalEntity::set_data(
+   PhysicalEntityData *physical_data_ptr )
 {
    // Set the reference to the PhysicalEntity data.
-   if ( physical_data_ptr == NULL ) {
+   if ( physical_data_ptr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::PhysicalEntity::set_data():" << __LINE__
-             << " ERROR: Unexpected NULL PhysicalEntityData: "
-             << pe_packing_data.name << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Unexpected nullptr PhysicalEntityData: "
+             << pe_packing_data.name << "\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
    this->physical_data = physical_data_ptr;
@@ -105,12 +104,11 @@ void PhysicalEntity::set_data( PhysicalEntityData *physical_data_ptr )
 void PhysicalEntity::initialize()
 {
    // Check to make sure the PhysicalEntity data is set.
-   if ( physical_data == NULL ) {
+   if ( physical_data == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::PhysicalEntity::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL PhysicalEntityData: "
-             << pe_packing_data.name << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Unexpected nullptr PhysicalEntityData: "
+             << pe_packing_data.name << "\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 

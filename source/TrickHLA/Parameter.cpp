@@ -36,15 +36,11 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
-#include <ostream>
 #include <sstream>
 #include <string>
 
 // Trick includes.
 #include "trick/attributes.h"
-#include "trick/message_proto.h"
-#include "trick/message_type.h"
 
 // TrickHLA includes.
 #include "TrickHLA/DebugHandler.hh"
@@ -65,8 +61,12 @@ NASA, Johnson Space Center\n
 #endif
 
 // HLA include files.
-#include "RTI/VariableLengthData.h"
 #include "RTI/encoding/EncodingExceptions.h"
+
+namespace RTI1516_NAMESPACE
+{
+class VariableLengthData;
+}
 
 #if defined( IEEE_1516_2010 )
 #   pragma GCC diagnostic pop
@@ -95,9 +95,9 @@ Parameter::Parameter()
  */
 Parameter::~Parameter()
 {
-   if ( encoder != NULL ) {
+   if ( encoder != nullptr ) {
       delete encoder;
-      encoder = NULL;
+      encoder = nullptr;
    }
 }
 
@@ -114,55 +114,51 @@ void Parameter::initialize(
    // Make sure we have a valid parameter FOM name.
    if ( FOM_name.empty() ) {
       ostringstream errmsg;
-      errmsg << "Parameter::initialize():" << __LINE__
-             << " ERROR: Interaction with FOM Name '"
+      errmsg << "Interaction with FOM Name '"
              << interaction_fom_name << "' has a missing FOM name for the"
-             << " parameter. Make sure 'THLA.manager.interactions["
+             << " parameter. Make sure 'THLA.federate.interaction_service.interactions["
              << interaction_index << "].parameters[" << parameter_index
              << "].FOM_name' in either your input.py file or modified-data files"
-             << " is correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " is correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    if ( rti_encoding != ENCODING_FIXED_RECORD ) {
       // Make sure we have a valid parameter Trick-Name.
       if ( trick_name.empty() ) {
          ostringstream errmsg;
-         errmsg << "Parameter::initialize():" << __LINE__
-                << " ERROR: FOM Interaction Parameter '"
+         errmsg << "FOM Interaction Parameter '"
                 << interaction_fom_name << "'->'" << get_FOM_name() << "' has a missing"
-                << " Trick name for the parameter. Make sure 'THLA.manager.interactions["
+                << " Trick name for the parameter. Make sure 'THLA.federate.interaction_service.interactions["
                 << interaction_index << "].parameters[" << parameter_index
                 << "].trick_name' in either your input.py file or modified-data files"
-                << " is correctly specified." << endl;
-         DebugHandler::terminate( errmsg.str() );
+                << " is correctly specified.\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
    }
 
    // Do a quick bounds check on the rti_encoding value.
    if ( ( rti_encoding < ENCODING_FIRST_VALUE ) || ( rti_encoding > ENCODING_LAST_VALUE ) ) {
       ostringstream errmsg;
-      errmsg << "Parameter::initialize():" << __LINE__
-             << " ERROR: FOM Interaction Parameter '"
+      errmsg << "FOM Interaction Parameter '"
              << interaction_fom_name << "'->'" << get_FOM_name() << "' with Trick name '"
              << get_trick_name() << "' has an 'rti_encoding' value of "
              << rti_encoding << " which is out of the valid range of "
              << ENCODING_FIRST_VALUE << " to " << ENCODING_LAST_VALUE
              << ". Please check your input or modified-data files to make sure"
-             << " the value for the 'rti_encoding' is correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " the value for the 'rti_encoding' is correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Initialize the element encoders including a fixed record encoder.
    initialize_element_encoder();
 
-   if ( this->encoder == NULL ) {
+   if ( this->encoder == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Parameter::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL encoder for Trick variable '"
+      errmsg << "Unexpected nullptr encoder for Trick variable '"
              << get_trick_name() << "' with an 'rti_encoding' value of "
-             << rti_encoding << "." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << rti_encoding << ".\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Make a copy.
@@ -172,16 +168,15 @@ void Parameter::initialize(
       string param_handle_string;
       StringUtilities::to_string( param_handle_string, this->param_handle );
       ostringstream msg;
-      msg << "Parameter::initialize():" << __LINE__ << endl
-          << "========================================================" << endl
-          //        << "  Encoder:" << this->encoder->to_string() << "" << endl
-          << "  interaction_FOM_name:'" << interaction_FOM_name << "'" << endl
-          << "  FOM_name:'" << get_FOM_name() << "'" << endl
-          << "  trick_name:'" << get_trick_name() << "'" << endl
-          << "  ParameterHandle:" << param_handle_string << endl
-          << "  rti_encoding:" << rti_encoding << endl
-          << "  received:" << ( is_received() ? "Yes" : "No" ) << endl;
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      msg << "\n========================================================\n"
+          //        << "  Encoder:" << this->encoder->to_string() << "\n"
+          << "  interaction_FOM_name:'" << interaction_FOM_name << "'\n"
+          << "  FOM_name:'" << get_FOM_name() << "'\n"
+          << "  trick_name:'" << get_trick_name() << "'\n"
+          << "  ParameterHandle:" << param_handle_string << "\n"
+          << "  rti_encoding:" << rti_encoding << "\n"
+          << "  received:" << ( is_received() ? "Yes" : "No" ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 
@@ -193,19 +188,17 @@ void Parameter::initialize(
    void         *address,
    ATTRIBUTES   *attr )
 {
-   if ( address == NULL ) {
+   if ( address == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Parameter::initialize(char const *, void *, ATTRIBUTES *):" << __LINE__
-             << " ERROR: For FOM Interaction Parameter '" << interaction_fom_name
-             << "'. Unexpected NULL trick variable address." << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "For FOM Interaction Parameter '" << interaction_fom_name
+             << "'. Unexpected nullptr trick variable address.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
-   if ( attr == NULL ) {
+   if ( attr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Parameter::initialize(char const *, void *, ATTRIBUTES *):" << __LINE__
-             << " ERROR: For FOM Interaction Parameter '" << interaction_fom_name
-             << "'. Unexpected NULL ATTRIBUTES pointer." << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "For FOM Interaction Parameter '" << interaction_fom_name
+             << "'. Unexpected nullptr ATTRIBUTES pointer.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Make a copy.
@@ -214,29 +207,27 @@ void Parameter::initialize(
    // Initialize the element encoders including a fixed record encoder.
    initialize_element_encoder( address, attr );
 
-   if ( this->encoder == NULL ) {
+   if ( this->encoder == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Parameter::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL encoder for Trick variable '"
+      errmsg << "Unexpected nullptr encoder for Trick variable '"
              << attr->name << "' with an 'rti_encoding' value of "
-             << rti_encoding << "." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << rti_encoding << ".\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_9_TRACE, DEBUG_SOURCE_PARAMETER ) ) {
       string param_handle_string;
       StringUtilities::to_string( param_handle_string, this->param_handle );
       ostringstream msg;
-      msg << "Parameter::initialize():" << __LINE__ << endl
-          << "========================================================" << endl
-          << "  Encoder:" << endl
-          << "  interaction_FOM_name:'" << interaction_FOM_name << "'" << endl
-          << "  FOM_name:'" << get_FOM_name() << "'" << endl
-          << "  trick_name:'" << get_trick_name() << "'" << endl
-          << "  ParameterHandle:" << param_handle_string << endl
-          << "  rti_encoding:" << rti_encoding << endl
-          << "  received:" << ( is_received() ? "Yes" : "No" ) << endl;
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      msg << "\n========================================================\n"
+          << "  Encoder:\n"
+          << "  interaction_FOM_name:'" << interaction_FOM_name << "'\n"
+          << "  FOM_name:'" << get_FOM_name() << "'\n"
+          << "  trick_name:'" << get_trick_name() << "'\n"
+          << "  ParameterHandle:" << param_handle_string << "\n"
+          << "  rti_encoding:" << rti_encoding << "\n"
+          << "  received:" << ( is_received() ? "Yes" : "No" ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 
@@ -250,11 +241,10 @@ VariableLengthData &Parameter::encode()
       string err_details;
       StringUtilities::to_string( err_details, e.what() );
       ostringstream errmsg;
-      errmsg << "Parameter::encode():" << __LINE__
-             << " ERROR: Unexpected error encoding HLA data for Trick variable '"
+      errmsg << "Unexpected error encoding HLA data for Trick variable '"
              << get_trick_name() << "' and FOM name '"
-             << get_FOM_name() << "' with error: " << err_details << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << get_FOM_name() << "' with " << err_details << "\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    return encoder->data;
@@ -269,18 +259,21 @@ bool Parameter::decode(
       string err_details;
       StringUtilities::to_string( err_details, e.what() );
       ostringstream errmsg;
-      errmsg << "Parameter::decode():" << __LINE__
-             << " ERROR: Unexpected error decoding HLA data for Trick variable '"
+      errmsg << "Unexpected error decoding HLA data for Trick variable '"
              << get_trick_name() << "' and FOM name '"
-             << get_FOM_name() << "' with error: " << err_details << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << get_FOM_name() << "' with " << err_details << "\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    update_after_decode();
 
    if ( DebugHandler::show( DEBUG_LEVEL_7_TRACE, DEBUG_SOURCE_ATTRIBUTE ) ) {
-      message_publish( MSG_NORMAL, "Parameter::decode():%d Decoded '%s' (trick_name '%s') from attribute map.\n",
-                       __LINE__, get_FOM_name().c_str(), get_trick_name().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Decoded '" )
+                                      .append( get_FOM_name() )
+                                      .append( "' (trick_name '" )
+                                      .append( get_trick_name() )
+                                      .append( "') from attribute map.\n" ) );
    }
 
    // Mark the attribute value as received and changed.

@@ -38,8 +38,8 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/OpaqueBuffer.hh"
 
-#if !defined( USE_SPACEFOM_ENCODERS )
-#   error QuaternionEncoder is not supported!
+#if !defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
+#   error "QuaternionEncoder is not supported!"
 #else
 
 // SpaceFOM includes.
@@ -87,7 +87,7 @@ class QuaternionEncoder : public TrickHLA::OpaqueBuffer
 
    /*! @brief Encode the quaternion data for sending out. */
    void encode();
-   /*! @brief Decode the quaternion space/time coordinate data. */
+   /*! @brief Decode the quaternion data. */
    void decode();
 
    /*! @brief Get the quaternion data.
@@ -119,5 +119,5 @@ class QuaternionEncoder : public TrickHLA::OpaqueBuffer
 };
 
 } // namespace SpaceFOM
-#endif // USE_SPACEFOM_ENCODERS
+#endif // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
 #endif /* SPACEFOM_QUATERNION_ENCODER_HH */

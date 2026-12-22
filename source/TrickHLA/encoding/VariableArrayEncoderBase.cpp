@@ -31,24 +31,24 @@ NASA, Johnson Space Center\n
 
 // System include files.
 #include <cstddef>
-#include <iostream>
-#include <ostream>
 #include <sstream>
-#include <stddef.h>
 #include <string>
+#include <vector>
 
 // Trick include files.
 #include "trick/attributes.h"
-#include "trick/io_alloc.h"
-#include "trick/memorymanager_c_intf.h"
 #include "trick/parameter_types.h"
 
 // TrickHLA include files.
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
+#include "TrickHLA/MemoryServices.hh"
+#include "TrickHLA/MemoryServices_impl.hh" // NOLINT(misc-include-cleaner)
 #include "TrickHLA/encoding/EncoderBase.hh"
 #include "TrickHLA/encoding/VariableArrayEncoderBase.hh"
-#include "TrickHLA/utils/Utilities.hh"
+
+// HLA include files.
+#include "RTI/encoding/DataElement.h" // NOLINT(misc-include-cleaner)
 
 using namespace RTI1516_NAMESPACE;
 using namespace std;
@@ -60,27 +60,26 @@ VariableArrayEncoderBase::VariableArrayEncoderBase(
    string const &name )
    : EncoderBase( name ),
      address( addr ),
-     type( ( attr != NULL ) ? attr->type : TRICK_VOID ),
-     type_name( ( attr != NULL ) ? attr->type_name : "UNSUPPORTED_TYPE" ),
-     var_address( NULL ),
+     type( ( attr != nullptr ) ? attr->type : TRICK_VOID ),
+     type_name( ( attr != nullptr ) ? attr->type_name : "UNSUPPORTED_TYPE" ),
+     type_size( ( attr != nullptr ) ? MemoryServices::get_sizeof_type( attr->type_name ) : 0 ),
+     var_address( nullptr ),
      var_element_count( 0 ),
      data_elements()
 {
-   if ( this->address == NULL ) {
+   if ( this->address == nullptr ) {
       ostringstream errmsg;
-      errmsg << "VariableArrayEncoderBase::VariableArrayEncoderBase():" << __LINE__
-             << " ERROR: The variable address is NULL for variable '"
+      errmsg << "The variable address is nullptr for variable '"
              << data_name << "'. Please make sure the Trick variable"
              << " is allocated memory by the Trick Memory Manager.\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
-   if ( attr == NULL ) {
+   if ( attr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "VariableArrayEncoderBase::VariableArrayEncoderBase():" << __LINE__
-             << " ERROR: Unexpected NULL Trick attributes. Please make sure the"
+      errmsg << "Unexpected nullptr Trick attributes. Please make sure the"
              << " variable is allocated memory by the Trick Memory Manager.\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 
@@ -91,7 +90,7 @@ VariableArrayEncoderBase::VariableArrayEncoderBase(
    this->is_dynamic_array_flag = is_array() && ( attr->index[attr->num_index - 1].size == 0 );
 
    if ( is_static_in_size() ) {
-      this->var_element_count = Utilities::get_static_var_element_count( attr );
+      this->var_element_count = MemoryServices::get_static_var_element_count( attr );
    } else {
       // Dynamic variable array size calculation.
       calculate_var_element_count();
@@ -102,7 +101,7 @@ VariableArrayEncoderBase::~VariableArrayEncoderBase()
 {
    while ( !data_elements.empty() ) {
       delete data_elements.back();
-      data_elements.back() = NULL;
+      data_elements.back() = nullptr;
       data_elements.pop_back();
    }
 }
@@ -121,7 +120,7 @@ size_t VariableArrayEncoderBase::get_data_size()
 {
    size_t byte_count = 0;
 
-   if ( address != NULL ) {
+   if ( address != nullptr ) {
       calculate_var_element_count();
 
       switch ( type ) {
@@ -138,18 +137,17 @@ size_t VariableArrayEncoderBase::get_data_size()
          }
          case TRICK_WSTRING: {
             if ( is_dynamic_array() ) {
-               size_t const   wchar_size = sizeof( wchar_t );
                wstring const *wstr_array = *static_cast< std::wstring ** >( address );
                for ( size_t i = 0; i < var_element_count; ++i ) {
-                  byte_count += ( wchar_size * wstr_array[i].size() ); // cppcheck-suppress [useStlAlgorithm]
+                  byte_count += sizeof( wchar_t ) * wstr_array[i].size(); // cppcheck-suppress [useStlAlgorithm]
                }
             } else {
-               byte_count = var_element_count;
+               byte_count = sizeof( wchar_t ) * var_element_count;
             }
             break;
          }
          default: {
-            byte_count = var_element_count;
+            byte_count = type_size * var_element_count;
             break;
          }
       }
@@ -166,19 +164,9 @@ void VariableArrayEncoderBase::calculate_var_element_count()
       // Remember the actual Trick variable address.
       var_address = *static_cast< void ** >( address );
 
-      // Dynamic array is a pointer so check for NULL.
-      if ( var_address != NULL ) {
-
-         // get_size returns the number of elements in the dynamic array.
-         int num_items = get_size( var_address );
-         if ( num_items <= 0 ) {
-            // Get the allocation info that contains the variable address.
-            ALLOC_INFO const *alloc_info = get_alloc_info_of( var_address );
-            if ( alloc_info != NULL ) {
-               num_items = alloc_info->num;
-            }
-         }
-         this->var_element_count = ( num_items >= 0 ) ? num_items : 0;
+      // Dynamic array is a pointer so check for nullptr.
+      if ( var_address != nullptr ) {
+         this->var_element_count = MemoryServices::get_size( var_address );
       } else {
          this->var_element_count = 0;
       }
@@ -192,24 +180,24 @@ void VariableArrayEncoderBase::resize_trick_var(
    if ( is_dynamic_array()
         && ( new_size > 0 )
         && ( ( new_size != var_element_count )
-             || ( *( static_cast< void ** >( address ) ) == NULL ) ) ) {
+             || ( *( static_cast< void ** >( address ) ) == nullptr ) ) ) {
 
       if ( ( type == TRICK_STRING ) || ( type == TRICK_WSTRING ) ) {
-         // TMM_resize_array_1d_a does not support std::string or std::wstring
+         // MemoryServices::resize_array does not support std::string or std::wstring
          // so reallocate a new array and delete the old one.
-         if ( *( static_cast< void ** >( address ) ) != NULL ) {
-            TMM_delete_var_a( *( static_cast< void ** >( address ) ) );
+         if ( *( static_cast< void ** >( address ) ) != nullptr ) {
+            MemoryServices::delete_var( *( static_cast< void ** >( address ) ) );
          }
          *( static_cast< void ** >( address ) ) =
-            static_cast< void * >( TMM_declare_var_1d( type_name.c_str(), (int)new_size ) );
+            static_cast< void * >( MemoryServices::declare_var( type_name.c_str(), new_size ) );
       } else {
-         if ( *( static_cast< void ** >( address ) ) == NULL ) {
+         if ( *( static_cast< void ** >( address ) ) == nullptr ) {
             *( static_cast< void ** >( address ) ) =
-               static_cast< void * >( TMM_declare_var_1d( type_name.c_str(), (int)new_size ) );
+               static_cast< void * >( MemoryServices::declare_var( type_name.c_str(), new_size ) );
          } else {
             *( static_cast< void ** >( address ) ) =
-               static_cast< void * >( TMM_resize_array_1d_a(
-                  *( static_cast< void ** >( address ) ), (int)new_size ) );
+               static_cast< void * >( MemoryServices::resize_array(
+                  *( static_cast< void ** >( address ) ), new_size ) );
          }
       }
 
@@ -217,15 +205,14 @@ void VariableArrayEncoderBase::resize_trick_var(
       this->var_address       = *static_cast< void ** >( address );
       this->var_element_count = new_size;
 
-      if ( *static_cast< void ** >( address ) == NULL ) {
+      if ( *static_cast< void ** >( address ) == nullptr ) {
          ostringstream errmsg;
-         errmsg << "VariableArrayEncoderBase::resize_trick_var():" << __LINE__
-                << " ERROR: Could not allocate memory for Trick variable"
+         errmsg << "Could not allocate memory for Trick variable"
                 << " '" << data_name << "' of Trick determined type (name:'"
                 << trickTypeCharString( type, type_name.c_str() )
                 << "', type:" << type << ") for user defined type '"
                 << type_name << "' for " << new_size << " elements!\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
    }
 }

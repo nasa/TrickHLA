@@ -24,15 +24,22 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{../../../source/SpaceFOM/QuaternionData.cpp}
 @trick_link_dependency{FrameDynamics.cpp}
 
+@revs_title
 @revs_begin
 @rev_entry{ Edwin Z. Crues, NASA ER7, NExSyS, October 2023, --, SpaceFOM support and testing. }
 @revs_end
 
 */
 
+// System includes.
+#include <iosfwd> // NOLINT(misc-include-cleaner)
+
 // Trick includes.
 #include "trick/Integrator.hh"
 #include "trick/vector_macros.h"
+
+// SpaceFOM includes.
+#include "SpaceFOM/SpaceTimeCoordinateData.hh"
 
 // Model includes.
 #include "FrameDynamics/include/FrameDynamics.hh"

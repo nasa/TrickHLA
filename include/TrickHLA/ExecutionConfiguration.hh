@@ -38,7 +38,6 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstdint>
-#include <string>
 
 // TrickHLA includes.
 #include "TrickHLA/ExecutionConfigurationBase.hh"
@@ -46,7 +45,7 @@ NASA, Johnson Space Center\n
 namespace TrickHLA
 {
 
-class ExecutionConfiguration : public TrickHLA::ExecutionConfigurationBase
+class ExecutionConfiguration : public ExecutionConfigurationBase
 {
 
    // Let the Trick input processor access protected and private data.
@@ -63,10 +62,10 @@ class ExecutionConfiguration : public TrickHLA::ExecutionConfigurationBase
    double  run_duration;           ///< @trick_units{s}  The run duration of the simulation.
    int64_t run_duration_base_time; ///< @trick_units{us} The run duration in base HLA Logical Time.
 
-   int         num_federates;      ///< @trick_units{--} Number of required federates.
-   std::string required_federates; ///< @trick_units{--} Comma-separated list of required federates.
+   int          num_federates;      ///< @trick_units{--} Number of required federates.
+   std::wstring required_federates; ///< @trick_units{--} Comma-separated list of required federates.
 
-   std::string owner; ///< @trick_units{--} Federate's name publishing the object.
+   std::wstring owner; ///< @trick_units{--} Federate's name publishing the object.
 
   public:
    // Public constructors and destructors.
@@ -76,26 +75,23 @@ class ExecutionConfiguration : public TrickHLA::ExecutionConfigurationBase
     *  @param s_define_name Full path name in the S_define for this ExecutionConfiguration instance. */
    explicit ExecutionConfiguration( std::string const &s_define_name );
    /*! @brief Pure virtual destructor for the TrickHLA ExecutionConfiguration class. */
-   virtual ~ExecutionConfiguration();
+   virtual ~ExecutionConfiguration() override;
 
    // Default data.
    /*! @brief Sets up the attributes for the ExCO using default values.
     *  These can be overridden in the input file. */
-   virtual void configure_attributes();
+   virtual void configure_attributes() override;
 
    /*! @brief Configure the execution configuration object. */
-   virtual void configure();
+   virtual void configure() override;
 
    // From the TrickHLA::Packing class.
-   virtual void pack();
-   virtual void unpack();
+   virtual void pack() override;
+   virtual void unpack() override;
 
    // Execution configuration specific functions.
-   /*! @brief Setup the Trick Ref Attributes for the ExecutionConfiguration object.
-    *  @param packing_obj Associated packing object. */
-   virtual void setup_ref_attributes( Packing *packing_obj );
    /*! @brief Print the current Execution Configuration object to the console. */
-   virtual void print_execution_configuration() const;
+   virtual void print_execution_configuration() const override;
 
   private:
    // Do not allow the copy constructor or assignment operator.

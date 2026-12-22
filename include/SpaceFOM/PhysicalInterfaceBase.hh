@@ -45,13 +45,13 @@ NASA, Johnson Space Center\n
 // TrickHLA includes.
 #include "TrickHLA/CompileConfig.hh"
 #include "TrickHLA/Packing.hh"
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
 #   include "TrickHLA/OpaqueBuffer.hh"
 #endif
 
 // SpaceFOM includes.
 #include "SpaceFOM/PhysicalInterfaceData.hh"
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
 #   include "SpaceFOM/QuaternionEncoder.hh"
 #endif
 
@@ -59,7 +59,7 @@ namespace SpaceFOM
 {
 
 class PhysicalInterfaceBase : public TrickHLA::Packing
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
    ,
                               public TrickHLA::OpaqueBuffer
 #endif
@@ -82,8 +82,8 @@ class PhysicalInterfaceBase : public TrickHLA::Packing
 
   public:
    // Public constructors and destructors.
-   PhysicalInterfaceBase();          // Default constructor.
-   virtual ~PhysicalInterfaceBase(); // Destructor.
+   PhysicalInterfaceBase();                   // Default constructor.
+   virtual ~PhysicalInterfaceBase() override; // Destructor.
 
    // Default data.
    /*! @brief Sets up the attributes for a PhysicalInterface using default values.
@@ -99,16 +99,16 @@ class PhysicalInterfaceBase : public TrickHLA::Packing
                              std::string const &sim_obj_name,
                              std::string const &interface_pkg_name,
                              std::string const &interface_fed_name,
-                             TrickHLA::Object  *mngr_object = NULL,
+                             TrickHLA::Object  *mngr_object = nullptr,
                              bool const         publish     = false,
                              bool const         subscribe   = false );
 
    /*! @brief Interface instance initialization routine. */
-   virtual void initialize();
+   virtual void initialize() override;
 
    /*! @brief Initialization callback as part of the TrickHLA::Packing functions.
     *  @param obj Object associated with this packing class. */
-   virtual void initialize_callback( TrickHLA::Object *obj );
+   virtual void initialize_callback( TrickHLA::Object *obj ) override;
 
    // Access functions.
    /*! @brief Set the name of the PhysicalInterface object instance.
@@ -136,11 +136,11 @@ class PhysicalInterfaceBase : public TrickHLA::Packing
 
    // From the TrickHLA::Packing class.
    /*! @brief Called to pack the data before the data is sent to the RTI. */
-   virtual void pack();
+   virtual void pack() override;
 
    // From the TrickHLA::Packing class.
    /*! @brief Called to unpack the data after data is received from the RTI. */
-   virtual void unpack();
+   virtual void unpack() override;
 
    /*! @brief Packs the packing data object from the working data object(s),
     *  @details Called from the pack() function to pack the data from the working
@@ -167,7 +167,7 @@ class PhysicalInterfaceBase : public TrickHLA::Packing
    // SpaceFOM TrickHLAObject data for the PhysicalInterface.
    PhysicalInterfaceData packing_data; ///< @trick_units{--} Physical interface packing data.
 
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
    // Instantiate the attitude quaternion encoder.
    QuaternionEncoder quat_encoder; ///< @trick_units{--} Interface attitude quaternion encoder.
 #endif

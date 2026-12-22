@@ -24,15 +24,15 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{../../../source/SpaceFOM/QuaternionData.cpp}
 @trick_link_dependency{EntityDynamics.cpp}
 
+@revs_title
 @revs_begin
 @rev_entry{ Edwin Z. Crues, NASA ER7, NExSyS, October 2023, --, SpaceFOM support and testing. }
 @revs_end
 
 */
 
-// System includes.
-#include <iostream>
-#include <sstream>
+// System inlcudes.
+#include <string>
 
 // Trick includes.
 #include "trick/Integrator.hh"
@@ -43,6 +43,9 @@ NASA, Johnson Space Center\n
 
 // TrickHLA includes.
 #include "TrickHLA/DebugHandler.hh"
+
+// SpaceFOM includes.
+#include "SpaceFOM/SpaceTimeCoordinateData.hh"
 
 // Model includes.
 #include "EntityDynamics/include/EntityDynamics.hh"
@@ -89,11 +92,7 @@ void EntityDynamics::initialize()
 {
    // Compute the inverse of the inertia matrix.
    if ( dm_invert_symm( I_inv, de_data.inertia ) != TM_SUCCESS ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::PhysicalEntityBase::set_object():" << __LINE__
-             << " ERROR: The initialize() function has already been called\n";
-      // Print message and terminate.
-      TrickHLA::DebugHandler::terminate( errmsg.str() );
+      TrickHLA::DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has already been called\n" );
    }
 
    return;

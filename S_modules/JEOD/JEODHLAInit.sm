@@ -27,7 +27,6 @@
 
 // TrickHLA include files.
 ##include "TrickHLA/Federate.hh"
-##include "TrickHLA/Manager.hh"
 
 // SpaceFOM include files.
 ##include "SpaceFOM/ExecutionControl.hh"
@@ -47,7 +46,6 @@ class JEODHLAInitSimObject : public Trick::SimObject {
                          jeod::TimeManagerInit      & time_manager_init_in,
                          jeod::TimeTAI              & time_tai_in,
                          jeod::TimeTT               & time_tt_in,
-                         TrickHLA::Manager          & thla_mngr,
                          TrickHLA::Federate         & thla_fed,
                          SpaceFOM::ExecutionControl & exec_ctrl,
                          unsigned short               _PRE_INIT  = 9,
@@ -58,8 +56,7 @@ class JEODHLAInitSimObject : public Trick::SimObject {
         time_manager_init( time_manager_init_in ),
         time_tai( time_tai_in ),
         time_tt( time_tt_in ),
-        thla_manager( thla_mngr ),
-        thla_federate( thla_fed ),
+        federate( thla_fed ),
         execution_control( exec_ctrl )
    {
       // Initialize the epoch based on the starting JEOD time.
@@ -70,21 +67,21 @@ class JEODHLAInitSimObject : public Trick::SimObject {
       //--------------------------------------------------------------------
       // NOTE: Initialization phase numbers must be greater than P60 
       // (i.e. P_HLA_INIT) so that the initialization jobs run after the
-      // P60 THLA.manager->initialize() job.
+      // P60 THLA.federate->initialize() job.
       //--------------------------------------------------------------------
 
       // Alternative method: Send and receive all the initialization data.
 
       // Send all the initialization data.
-      P100 ("initialization") thla_manager.send_init_data();
+      P100 ("initialization") federate.send_init_data();
       
       // Wait to receive all the initialization data.
-      P100 ("initialization") thla_manager.receive_init_data();
+      P100 ("initialization") federate.receive_init_data();
       
       // Do some processing here if needed...
       
       // Clear remaining initialization sync-points.
-      P100 ("initialization") thla_manager.clear_init_sync_points();
+      P100 ("initialization") federate.clear_init_sync_points();
 
       //
       // Scheduled jobs.
@@ -117,8 +114,8 @@ class JEODHLAInitSimObject : public Trick::SimObject {
          time_tai.trunc_julian_time = time_tai.initializing_value;
 
          std::cout.precision( 15 );
-         std::cout << "JEODHLAInitSimObject::set_scenario_timeline_epoch():" << __LINE__ << std::endl
-                   << "\tSeconds: " << (time_tai.trunc_julian_time * 86400.0) << std::endl;
+         std::cout << "JEODHLAInitSimObject::set_scenario_timeline_epoch():" << __LINE__ << "\n"
+                   << "\tSeconds: " << (time_tai.trunc_julian_time * 86400.0) << "\n";
       }
       return;
    }
@@ -130,15 +127,15 @@ class JEODHLAInitSimObject : public Trick::SimObject {
       if( execution_control.is_master() ) {
          execution_control.scenario_timeline->set_epoch((tt_time.trunc_julian_time * 86400.0));
          std::cout.precision( 15 );
-         std::cout << "JEODHLAInitSimObject::set_scenario_timeline_epoch():" << __LINE__ << std::endl
-                   << "\tSeconds: " << (time_tt.trunc_julian_time * 86400.0) << std::endl
+         std::cout << "JEODHLAInitSimObject::set_scenario_timeline_epoch():" << __LINE__ << "\n"
+                   << "\tSeconds: " << (time_tt.trunc_julian_time * 86400.0) << "\n"
                    << "\tDate: " << time_tt.calendar_year
                    << "-" << time_tt.calendar_month
                    << "-" << time_tt.calendar_day
                    << "::" << time_tt.calendar_hour
                    << ":" << time_tt.calendar_minute
-                   << ":" << time_tt.calendar_second << std::endl
-                   << std::endl;
+                   << ":" << time_tt.calendar_second << "\n"
+                   << "\n";
       }
       return;
    }
@@ -148,8 +145,7 @@ class JEODHLAInitSimObject : public Trick::SimObject {
    jeod::TimeManagerInit      & time_manager_init;
    jeod::TimeTAI              & time_tai;
    jeod::TimeTT               & time_tt;
-   TrickHLA::Manager          & thla_manager;
-   TrickHLA::Federate         & thla_federate;
+   TrickHLA::Federate         & federate;
    SpaceFOM::ExecutionControl & execution_control;
    
    // Do not allow the implicit copy constructor or assignment operator.

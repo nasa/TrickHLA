@@ -38,9 +38,6 @@ NASA, Johnson Space Center\n
 // Trick includes.
 #include "trick/reference_frame.h"
 
-// TrickHLA includes.
-#include "TrickHLA/RecordElement.hh"
-
 namespace SpaceFOM
 {
 
@@ -75,10 +72,12 @@ class QuaternionData
    QuaternionData &operator=( QuaternionData const &rhs );
 
    /*! @brief Equal comparison operator for QuaternionData class.
+    *  @return True if equal and false if not.
     *  @param rhs Right operand data to compare to. */
    bool operator==( QuaternionData const &rhs );
 
    /*! @brief Not equal comparison operator for QuaternionData class.
+    *  @return False if equal and true if not.
     *  @param rhs Right operand data to compare to. */
    bool operator!=( QuaternionData const &rhs );
 

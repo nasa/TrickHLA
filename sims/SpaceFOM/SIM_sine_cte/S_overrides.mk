@@ -33,3 +33,15 @@ ifdef TSYNC_HOME
       endif
    endif
 endif
+
+all: build_FOM_links
+build_FOM_links:
+	ln -s -fn  ${TRICKHLA_HOME}/FOMs/SpaceFOM/${HLA_FOM_VERSION} FOMs/SpaceFOM
+	ln -s -fn  ${TRICKHLA_HOME}/models/sine/FOMs/${HLA_FOM_VERSION} FOMs/sine
+
+spotless: clean_FOMs
+
+clean_FOMs:
+	@echo "Cleaning up the FOM module links."
+	@cd FOMs; rm -f SpaceFOM sine
+

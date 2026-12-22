@@ -31,7 +31,6 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <ostream>
 #include <sstream>
 #include <string>
 
@@ -56,8 +55,8 @@ LagCompensation::LagCompensation()
  * @job_class{initialization}
  */
 LagCompensation::LagCompensation(
-   string name ) // cppcheck-suppress [passedByValue]
-   : TrickHLA::ObjectCallbackBase( name )
+   string name )                          // cppcheck-suppress [passedByValue]
+   : TrickHLA::ObjectCallbackBase( name ) // NOLINT(performance-unnecessary-value-param)
 {
    return;
 }
@@ -76,10 +75,9 @@ LagCompensation::~LagCompensation()
 void LagCompensation::send_lag_compensation()
 {
    ostringstream errmsg;
-   errmsg << "LagCompensation::send_lag_compensation():" << __LINE__
-          << " ERROR: Your class that extends LagCompensation must implement"
-          << " the 'virtual void send_lag_compensation()' function!" << endl;
-   DebugHandler::terminate( errmsg.str() );
+   errmsg << "Your class that extends LagCompensation must implement"
+          << " the 'virtual void send_lag_compensation()' function!\n";
+   DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
 }
 
 /*!
@@ -88,8 +86,7 @@ void LagCompensation::send_lag_compensation()
 void LagCompensation::receive_lag_compensation()
 {
    ostringstream errmsg;
-   errmsg << "LagCompensation::receive_lag_compensation():" << __LINE__
-          << " ERROR: Your class that extends LagCompensation must implement"
-          << " the 'virtual void receive_lag_compensation()' function!" << endl;
-   DebugHandler::terminate( errmsg.str() );
+   errmsg << "Your class that extends LagCompensation must implement"
+          << " the 'virtual void receive_lag_compensation()' function!\n";
+   DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
 }

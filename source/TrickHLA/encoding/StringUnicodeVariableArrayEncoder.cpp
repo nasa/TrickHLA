@@ -32,7 +32,6 @@ NASA, Johnson Space Center\n
 
 // System include files.
 #include <cstddef>
-#include <ostream>
 #include <sstream>
 #include <string>
 
@@ -56,6 +55,7 @@ NASA, Johnson Space Center\n
 
 // HLA include files.
 #include "RTI/encoding/BasicDataElements.h"
+#include "RTI/encoding/DataElement.h" // NOLINT(misc-include-cleaner)
 #include "RTI/encoding/HLAvariableArray.h"
 
 #if defined( IEEE_1516_2010 )
@@ -74,22 +74,20 @@ StringUnicodeVariableArrayEncoder::StringUnicodeVariableArrayEncoder(
 {
    if ( this->type != TRICK_STRING ) {
       ostringstream errmsg;
-      errmsg << "StringUnicodeVariableArrayEncoder::StringUnicodeVariableArrayEncoder():"
-             << __LINE__ << " ERROR: Trick type for the '" << data_name
+      errmsg << "Trick type for the '" << data_name
              << "' simulation variable (type:" << attr->type_name
              << ") is not the expected type '"
              << trickTypeCharString( TRICK_STRING, "UNSUPPORTED_TYPE" )
              << "'.\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 
    if ( !is_dynamic_array() ) {
       ostringstream errmsg;
-      errmsg << "StringUnicodeVariableArrayEncoder::StringUnicodeVariableArrayEncoder():"
-             << __LINE__ << " ERROR: Trick ref-attributes for '" << data_name
+      errmsg << "Trick ref-attributes for '" << data_name
              << "' the variable must be a dynamic array of 'std::string'!\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 
@@ -150,7 +148,7 @@ void StringUnicodeVariableArrayEncoder::update_after_decode()
 size_t StringUnicodeVariableArrayEncoder::get_data_size()
 {
    size_t byte_count = 0;
-   if ( data_encoder != NULL ) {
+   if ( data_encoder != nullptr ) {
       HLAvariableArray const *array_encoder = dynamic_cast< HLAvariableArray * >( data_encoder );
       size_t const            array_size    = array_encoder->size();
       for ( size_t i = 0; i < array_size; ++i ) {

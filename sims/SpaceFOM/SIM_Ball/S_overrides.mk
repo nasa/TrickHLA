@@ -18,6 +18,10 @@ endif
 TRICK_CFLAGS   += -I.
 TRICK_CXXFLAGS += -I.
 
+#TRICK_USER_LINK_LIBS += -fsanitize=address -fno-omit-frame-pointer
+#TRICK_CFLAGS   += -g -O2 -fsanitize=address -fno-omit-frame-pointer
+#TRICK_CXXFLAGS += -g -O2 -fsanitize=address -fno-omit-frame-pointer
+
 TRICK_DP_FILES = \
  DP_rt_frame.xml\
  DP_rt_timeline_init.xml\
@@ -36,9 +40,18 @@ endif
 
 .PHONY: clean_runs $(RUN_DIRS) DP_Product
 
-spotless: clean_runs clean_DP
+all: build_FOM_links
+build_FOM_links:
+	ln -s -fn  ${TRICKHLA_HOME}/FOMs/SpaceFOM/${HLA_FOM_VERSION} FOMs/SpaceFOM
+	ln -s -fn  ${TRICKHLA_HOME}/models/Ball/FOMs/${HLA_FOM_VERSION}/BallFOM.xml FOMs/BallFOM.xml
+
+spotless: clean_runs clean_DP clean_FOMs
 
 clean_DP: DP_Product
+
+clean_FOMs:
+	@echo "Cleaning up the FOM module links."
+	@cd FOMs; rm -f SpaceFOM BallFOM.xml
 
 DP_Product:
 	@echo "Cleaning up the DP_Product directory: $@"
@@ -48,5 +61,5 @@ clean_runs: $(RUN_DIRS)
 
 $(RUN_DIRS):
 	@echo "Cleaning up run directory: $@"
-	@cd $@; rm -f _init_log.csv chkpnt_* log_* S_job_execution S_run_summary send_hs varserver_log
+	@cd $@; rm -f _init_log.csv chkpnt_* log_* S_job_execution S_run_summary send_hs varserver_log *.feds *.chkpt *.csv *.txt *.md *.tex
 

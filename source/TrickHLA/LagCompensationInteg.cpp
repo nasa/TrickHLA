@@ -28,21 +28,15 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cmath>
-#include <cstddef>
-#include <ostream>
 #include <sstream>
+#include <string>
 
 // Trick includes.
 #include "trick/Integrator.hh"
-#include "trick/message_proto.h"
-#include "trick/message_type.h"
 
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/LagCompensationInteg.hh"
 #include "TrickHLA/Types.hh"
-
-// Uncomment this define if you want additional debug information.
-#define TRICK_HLA_DEBUG_INTEG
 
 using namespace std;
 using namespace TrickHLA;
@@ -51,7 +45,7 @@ using namespace TrickHLA;
  * @job_class{initialization}
  */
 LagCompensationInteg::LagCompensationInteg()
-   : integrator( NULL )
+   : integrator( nullptr )
 {
    return;
 }
@@ -79,10 +73,9 @@ int LagCompensationInteg::integrate(
    // on and off from a setting in the input file.
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_LAG_COMPENSATION ) ) {
       ostringstream msg;
-      msg << "LagCompensationInteg::integrate(): " << __LINE__
-          << " Compensate: t_begin, t_end, dt_go: "
-          << t_begin << ", " << t_end << ", " << dt_go << endl;
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      msg << "Compensate: t_begin, t_end, dt_go: "
+          << t_begin << ", " << t_end << ", " << dt_go << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Propagate the current RefFrame state to the desired time.
@@ -97,11 +90,10 @@ int LagCompensationInteg::integrate(
       // on and off from a setting in the input file.
       if ( DebugHandler::show( DEBUG_LEVEL_6_TRACE, DEBUG_SOURCE_LAG_COMPENSATION ) ) {
          ostringstream msg;
-         msg << "LagCompensationInteg::integrate(): " << __LINE__
-             << "Integ dt, tol, t, dt_go: "
+         msg << "Integ dt, tol, t, dt_go: "
              << this->integ_dt << ", " << this->integ_tol << ", "
-             << integ_t << ", " << dt_go << endl;
-         message_publish( MSG_NORMAL, msg.str().c_str() );
+             << integ_t << ", " << dt_go << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       // Integration inner loop.

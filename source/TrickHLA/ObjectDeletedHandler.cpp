@@ -29,21 +29,20 @@ NASA, Johnson Space Center\n
 
 */
 
-// System includes.
-#include <cstddef>
-
 // TrickHLA includes.
-#include "TrickHLA/Object.hh"
 #include "TrickHLA/ObjectDeletedHandler.hh"
+namespace TrickHLA
+{
+class Object;
+}
 
-using namespace std;
 using namespace TrickHLA;
 
 /*!
  * @job_class{initialization}
  */
 ObjectDeletedHandler::ObjectDeletedHandler() // RETURN: -- None.
-   : object( NULL )
+   : object( nullptr )
 {
    return;
 }

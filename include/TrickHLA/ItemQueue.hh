@@ -36,10 +36,6 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_ITEM_QUEUE_HH
 #define TRICKHLA_ITEM_QUEUE_HH
 
-// System includes.
-#include <cstddef>
-#include <string>
-
 // TrickHLA includes.
 #include "TrickHLA/Item.hh"
 #include "TrickHLA/utils/MutexLock.hh"
@@ -93,7 +89,7 @@ class ItemQueue
 
    /*! @brief Prints the 'head' pointers for all elements in the queue.
     *  @param name Name of the caller. */
-   void dump_linked_list( std::string const &name );
+   void print_linked_list( std::string const &name );
 
    MutexLock mutex; ///< @trick_io{**} Mutex to lock thread over critical code sections.
 

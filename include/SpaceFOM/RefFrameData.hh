@@ -59,11 +59,11 @@ class RefFrameData : public SpaceFOM::RefFrameDataState
 
    // Destructor.
    /*! @brief Destructor for the SpaceFOM RefFrameData class. */
-   virtual ~RefFrameData();
+   virtual ~RefFrameData() override;
 
    /*! @brief Assignment operator for RefFrameData class.
     *  @param rhs Right operand data to copy from. */
-   virtual RefFrameData &operator=( RefFrameData const &rhs );
+   RefFrameData &operator=( RefFrameData const &rhs );
 
    /*! @brief Copy the RefFrameData.
     *  @param source Source RefFrameData to copy from. */
@@ -73,7 +73,7 @@ class RefFrameData : public SpaceFOM::RefFrameDataState
    using RefFrameDataState::copy;
 
    /*! @brief Initialize the RefFrameData. */
-   virtual void initialize();
+   virtual void initialize() override;
 
    // Access functions.
    /*! @brief Access function to set the name for the reference frame.
@@ -108,7 +108,7 @@ class RefFrameData : public SpaceFOM::RefFrameDataState
 
    /*! @brief Compute a new version of this RefFrameData but with respect
     *  to the parent frame of a specified frame.
-    *  @detail This routine is used to chain together frames when going up
+    *  @details This routine is used to chain together frames when going up
     *  the tree.  The output frame is the same frame expressed with respect to
     *  the parent frame of the 'to' frame.
     *  @return True on success, False on failure.
@@ -120,7 +120,7 @@ class RefFrameData : public SpaceFOM::RefFrameDataState
 
    /*! @brief Compute a new version of this RefFrameData but with respect
     *  to the child frame of a specified frame.
-    *  @detail This routine is used to chain together frames when going down
+    *  @details This routine is used to chain together frames when going down
     *  the tree.  The output frame is the same frame expressed with respect to
     *  the child frame of the 'to' frame.
     *  @return True on success, False on failure.
@@ -132,7 +132,7 @@ class RefFrameData : public SpaceFOM::RefFrameDataState
 
    /*! @brief Print out the reference frame data values.
     *  @param stream Output stream. */
-   virtual void print_data( std::ostream &stream = std::cout ) const;
+   virtual void print_data( std::ostream &stream = std::cout ) const override;
 };
 
 } // namespace SpaceFOM

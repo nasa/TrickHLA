@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<java version="17.0.16" class="java.beans.XMLDecoder">
+ <int>10</int>
+ <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentProject">
+  <boolean>true</boolean>
+  <string>SimpleSimConfig</string>
+  <boolean>true</boolean>
+  <boolean>true</boolean>
+  <boolean>true</boolean>
+  <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentDefaults">
+   <object class="java.lang.Enum" id="Sharing0" method="valueOf">
+    <class>se.pitch.vomt2.model.Sharing</class>
+    <string>PUBLISH_SUBSCRIBE</string>
+   </object>
+   <object idref="Sharing0"/>
+   <object class="java.lang.Enum" method="valueOf">
+    <class>se.pitch.vomt2.model.Ownership</class>
+    <string>NO_TRANSFER</string>
+   </object>
+   <object class="java.lang.Enum" id="TransportationType0" method="valueOf">
+    <class>se.pitch.vomt2.model.TransportationType</class>
+    <string>HLA_RELIABLE</string>
+   </object>
+   <object class="java.lang.Enum" id="OrderType0" method="valueOf">
+    <class>se.pitch.vomt2.model.OrderType</class>
+    <string>RECEIVE</string>
+   </object>
+   <object idref="Sharing0"/>
+   <object idref="TransportationType0"/>
+   <object idref="OrderType0"/>
+   <object idref="Sharing0"/>
+  </object>
+  <object class="java.util.ArrayList">
+   <void method="add">
+    <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentModule">
+     <string>MIM</string>
+     <string>HLAstandardMIM.xml</string>
+     <boolean>true</boolean>
+     <boolean>false</boolean>
+     <boolean>true</boolean>
+     <boolean>true</boolean>
+     <object class="java.util.ArrayList"/>
+     <boolean>true</boolean>
+     <boolean>true</boolean>
+     <object class="java.awt.Color">
+      <int>253</int>
+      <int>180</int>
+      <int>98</int>
+      <int>255</int>
+     </object>
+     <object class="java.util.UUID" method="fromString">
+      <string>92f10eed-1b10-4c78-a82d-37db0299fdde</string>
+     </object>
+    </object>
+   </void>
+   <void method="add">
+    <object class="se.pitch.vomt2.model.PersistentProjectHelper$PersistentModule">
+     <string>SimpleSimConfig</string>
+     <string>../HLA4/SimpleSimConfig.xml</string>
+     <boolean>false</boolean>
+     <boolean>false</boolean>
+     <boolean>true</boolean>
+     <boolean>true</boolean>
+     <object class="java.util.ArrayList">
+      <void method="add">
+       <int>0</int>
+      </void>
+     </object>
+     <boolean>false</boolean>
+     <boolean>false</boolean>
+     <object class="java.awt.Color">
+      <int>255</int>
+      <int>255</int>
+      <int>179</int>
+      <int>255</int>
+     </object>
+     <object class="java.util.UUID" method="fromString">
+      <string>02678c43-8890-4c95-83b6-61949d343f26</string>
+     </object>
+    </object>
+   </void>
+  </object>
+  <null/>
+  <null/>
+  <null/>
+  <null/>
+  <null/>
+  <null/>
+  <boolean>false</boolean>
+  <object class="java.util.UUID" method="fromString">
+   <string>5ee9e85c-c31f-4300-a9e2-b928a24098ec</string>
+  </object>
+  <null/>
+ </object>
+</java>

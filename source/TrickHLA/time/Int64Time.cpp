@@ -1,5 +1,5 @@
 /*!
-@file TrickHLA/time/Timeline.cpp
+@file TrickHLA/time/Int64Time.cpp
 @ingroup TrickHLA
 @brief This class represents the HLA time.
 
@@ -31,7 +31,7 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstdint>
-#include <cstring>
+#include <iomanip>
 #include <sstream>
 #include <string>
 
@@ -48,16 +48,14 @@ NASA, Johnson Space Center\n
 #   pragma GCC diagnostic ignored "-Wdeprecated"
 #endif
 
+#include "RTI/VariableLengthData.h"
+#include "RTI/time/HLAinteger64Time.h"
+
 #if defined( IEEE_1516_2025 )
 #   include "RTI/time/LogicalTime.h"
 #else
 #   include "RTI/LogicalTime.h"
-#endif // IEEE_1516_2025
-#include "RTI/VariableLengthData.h"
-#include "RTI/encoding/BasicDataElements.h"
-#include "RTI/time/HLAinteger64Time.h"
 
-#if defined( IEEE_1516_2010 )
 #   pragma GCC diagnostic pop
 #endif
 
@@ -87,7 +85,7 @@ Int64Time::Int64Time(
  * @job_class{initialization}
  */
 Int64Time::Int64Time(
-   LogicalTime const &value )
+   RTI1516_NAMESPACE::LogicalTime const &value )
 {
    set( value );
 }
@@ -96,7 +94,7 @@ Int64Time::Int64Time(
  * @job_class{initialization}
  */
 Int64Time::Int64Time(
-   HLAinteger64Time const &value )
+   RTI1516_NAMESPACE::HLAinteger64Time const &value )
    : hla_time( value )
 {
    return;
@@ -146,7 +144,7 @@ double Int64Time::get_time_in_seconds() const
 string Int64Time::to_string() const
 {
    ostringstream msg;
-   msg << "Int64Time<" << get_time_in_seconds() << ">";
+   msg << "Int64Time<" << setprecision( 18 ) << get_time_in_seconds() << ">";
    return msg.str();
 }
 
@@ -163,7 +161,7 @@ void Int64Time::set(
 }
 
 void Int64Time::set(
-   LogicalTime const &value )
+   RTI1516_NAMESPACE::LogicalTime const &value )
 {
    HLAinteger64Time const &t = dynamic_cast< HLAinteger64Time const & >( value );
 

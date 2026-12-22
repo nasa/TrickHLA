@@ -36,25 +36,26 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
-#include <ostream>
+#include <ostream> // IWYU pragma: keep
 #include <sstream>
 #include <string>
 
 // Trick includes.
-#include "trick/MemoryManager.hh"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // TrickHLA includes.
 #include "TrickHLA/Attribute.hh"
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
 #include "TrickHLA/DebugHandler.hh"
+#include "TrickHLA/MemoryServices.hh"
+#include "TrickHLA/MemoryServices_impl.hh" // NOLINT(misc-include-cleaner)
 #include "TrickHLA/Object.hh"
+#include "TrickHLA/Packing.hh"
 #include "TrickHLA/Types.hh"
 
 // SpaceFOM includes.
 #include "SpaceFOM/RefFrameBase.hh"
+#include "SpaceFOM/RefFrameData.hh"
 #include "SpaceFOM/SpaceTimeCoordinateConfig.hh"
 #include "SpaceFOM/SpaceTimeCoordinateData.hh"
 
@@ -62,23 +63,20 @@ using namespace std;
 using namespace TrickHLA;
 using namespace SpaceFOM;
 
-#define REF_FRAME_PACKING_DEBUG 0
-#define REF_FRAME_PACKING_EXTRA_DEBUG 0
-
 /*!
  * @job_class{initialization}
  */
 RefFrameBase::RefFrameBase()
    : TrickHLA::Packing( "RefFrameBase" ),
-     parent_frame( NULL ),
-     name_attr( NULL ),
-     parent_name_attr( NULL ),
-     state_attr( NULL ),
+     parent_frame( nullptr ),
+     name_attr( nullptr ),
+     parent_name_attr( nullptr ),
+     state_attr( nullptr ),
      packing_data()
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
      ,
      stc_encoder( packing_data.state )
-#endif // USE_SPACEFOM_ENCODERS
+#endif // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
 {
    return;
 }
@@ -106,22 +104,22 @@ void RefFrameBase::base_config(
 {
    string const ref_frame_full_name = sim_obj_name + "." + ref_frame_pkg_name;
 
-   // Make sure that the TrickHLA::Object pointer is not NULL.
-   // If NULL, this it means this object has not been allocated yet.
+   // Make sure that the TrickHLA::Object pointer is not nullptr.
+   // If nullptr, this it means this object has not been allocated yet.
    // If not allocated, there are two options:
    // 1). We are configuring in the input file, which is okay.
    // 2). We are configuring in default_data but forgot to allocate and
    //     assign the associated object in the 'create_connections()' routine.
-   if ( mngr_object == NULL ) {
+   if ( mngr_object == nullptr ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
          ostringstream errmsg;
-         errmsg << "RefFrameBase::base_config() Warning: " << endl
-                << "\tThe TrickHLA::Object associated with object \'" << ref_frame_fed_name << "\' is NULL." << endl
-                << "\tEither of the two things are possible:" << endl
-                << "\t1). We are configuring in the input file, which is okay." << endl
-                << "\t2). We are configuring in default_data but forgot to allocate and" << endl
+         errmsg << "\n"
+                << "\tThe TrickHLA::Object associated with object \'" << ref_frame_fed_name << "\' is nullptr.\n"
+                << "\tEither of the two things are possible:\n"
+                << "\t1). We are configuring in the input file, which is okay.\n"
+                << "\t2). We are configuring in default_data but forgot to allocate and\n"
                 << "\t    assign the associated object in the 'create_connections()' routine.";
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
       return;
    } else {
@@ -133,10 +131,7 @@ void RefFrameBase::base_config(
    if ( !ref_frame_fed_name.empty() ) {
       set_name( ref_frame_fed_name );
    } else {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::RefFrameBase::base_config():" << __LINE__
-             << " ERROR: Unexpected empty federation instance frame name!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected empty federation instance frame name!\n" );
    }
 
    // Determine the publish and subscribe attribute values.
@@ -153,7 +148,7 @@ void RefFrameBase::base_config(
    object->packing             = this;
    // Allocate the attributes for the RefFrameBase HLA object.
    object->attr_count = 3;
-   object->attributes = static_cast< TrickHLA::Attribute * >( trick_MM->declare_var( "TrickHLA::Attribute", object->attr_count ) );
+   object->attributes = MemoryServices::declare_var( object->attributes, object->attr_count );
 
    //
    // Specify the Reference Frame attributes.
@@ -174,7 +169,7 @@ void RefFrameBase::base_config(
    object->attributes[1].locally_owned = create;
    object->attributes[1].rti_encoding  = TrickHLA::ENCODING_UNICODE_STRING;
 
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
    object->attributes[2].FOM_name      = "state";
    object->attributes[2].trick_name    = ref_frame_full_name + string( ".stc_encoder.buffer" );
    object->attributes[2].config        = TrickHLA::CONFIG_INITIALIZE_AND_CYCLIC;
@@ -208,19 +203,15 @@ void RefFrameBase::initialize()
    if ( this->packing_data.name.empty() ) {
       ostringstream errmsg;
 
-      string const trick_name = ( name_attr != NULL ) ? name_attr->get_trick_name() : "";
-      string const fom_name   = ( name_attr != NULL ) ? name_attr->get_FOM_name() : "";
+      string const trick_name = ( name_attr != nullptr ) ? name_attr->get_trick_name() : "";
+      string const fom_name   = ( name_attr != nullptr ) ? name_attr->get_FOM_name() : "";
 
-      errmsg << "SpaceFOM::RefFrameBase::initialize():" << __LINE__
-             << " ERROR: For RefFrame object '"
-             << ( ( object != NULL ) ? object->get_name() : "" )
+      errmsg << "For RefFrame object '"
+             << ( ( object != nullptr ) ? object->get_name() : "" )
              << "' with Attribute Trick name '" << trick_name
              << "' and FOM name '" << fom_name
-             << "', detected unexpected NULL federation instance name!"
-             << endl;
-
-      // Print message and terminate.
-      DebugHandler::terminate( errmsg.str() );
+             << "', detected unexpected nullptr federation instance name!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Should have federation instance parent frame name or empty name for root.
@@ -231,18 +222,16 @@ void RefFrameBase::initialize()
 
          ostringstream errmsg;
 
-         string const trick_name = ( name_attr != NULL ) ? name_attr->get_trick_name() : "";
-         string const fom_name   = ( name_attr != NULL ) ? name_attr->get_FOM_name() : "";
+         string const trick_name = ( name_attr != nullptr ) ? name_attr->get_trick_name() : "";
+         string const fom_name   = ( name_attr != nullptr ) ? name_attr->get_FOM_name() : "";
 
-         errmsg << "SpaceFOM::RefFrameBase::initialize():" << __LINE__
-                << " WARNING: For RefFrame '" << this->packing_data.name
-                << "' and object '" << ( ( object != NULL ) ? object->get_name() : "" )
+         errmsg << "For RefFrame '" << this->packing_data.name
+                << "' and object '" << ( ( object != nullptr ) ? object->get_name() : "" )
                 << "' with Attribute Trick name '" << trick_name
                 << "' and FOM name '" << fom_name
                 << "', detected unexpected empty federation instance parent frame name!"
-                << endl;
-
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+                << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
 
       // Mark as root reference frame.
@@ -256,30 +245,26 @@ void RefFrameBase::initialize()
 
    // Check to see if the parent reference frame has been set if this frame
    // is NOT the root frame.
-   if ( !this->packing_data.parent_name.empty() && ( this->parent_frame == NULL ) ) {
+   if ( !this->packing_data.parent_name.empty() && ( this->parent_frame == nullptr ) ) {
       ostringstream errmsg;
 
-      string const trick_name = ( name_attr != NULL ) ? name_attr->get_trick_name() : "";
-      string const fom_name   = ( name_attr != NULL ) ? name_attr->get_FOM_name() : "";
+      string const trick_name = ( name_attr != nullptr ) ? name_attr->get_trick_name() : "";
+      string const fom_name   = ( name_attr != nullptr ) ? name_attr->get_FOM_name() : "";
 
-      errmsg << "SpaceFOM::RefFrameBase::initialize():" << __LINE__
-             << " ERROR: For RefFrame object '"
-             << ( ( object != NULL ) ? object->get_name() : "" )
+      errmsg << "For RefFrame object '"
+             << ( ( object != nullptr ) ? object->get_name() : "" )
              << "' with Attribute Trick name '" << trick_name
              << "' and FOM name '" << fom_name
-             << "', detected unexpected NULL parent frame reference!" << endl;
-
-      // Print message and terminate.
-      DebugHandler::terminate( errmsg.str() );
+             << "', detected unexpected nullptr parent frame reference!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Associate the instantiated Manager object with this packing object.
-   if ( this->object == NULL ) {
+   if ( this->object == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::RefFrameBase::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL THLAManager object for ReferenceFrame \""
-             << this->packing_data.name << "\"!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Unexpected nullptr THLAManager object for ReferenceFrame '"
+             << this->packing_data.name << "'!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Initialize from the initial state of the working data.
@@ -323,14 +308,12 @@ void RefFrameBase::initialize_callback(
 /*!
  * @job_class{initialization}
  */
-void RefFrameBase::set_name( std::string const &new_name )
+void RefFrameBase::set_name(
+   std::string const &new_name )
 {
    // Check for initialization.
    if ( initialized ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::RefFrameBase::set_name():" << __LINE__
-             << " ERROR: The initialize() function has already been called" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has already been called\n" );
    }
 
    // Set the names.
@@ -343,14 +326,12 @@ void RefFrameBase::set_name( std::string const &new_name )
 /*!
  * @job_class{initialization}
  */
-void RefFrameBase::set_parent_name( std::string const &name )
+void RefFrameBase::set_parent_name(
+   std::string const &name )
 {
    // Check for initialization.
    if ( initialized ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::RefFrameBase::set_parent_name():" << __LINE__
-             << " ERROR: The initialize() function has already been called" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has already been called\n" );
    }
 
    // Set the parent frame name appropriately.
@@ -367,14 +348,12 @@ void RefFrameBase::set_parent_name( std::string const &name )
 /*!
  * @job_class{initialization}
  */
-void RefFrameBase::set_parent_frame( RefFrameBase *pframe_ptr )
+void RefFrameBase::set_parent_frame(
+   RefFrameBase *pframe_ptr )
 {
    // Check for initialization.
    if ( initialized ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::RefFrameBase::set_parent_frame():" << __LINE__
-             << " ERROR: The initialize() function has already been called" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has already been called\n" );
    }
 
    // Set the parent frame reference pointer.
@@ -382,7 +361,7 @@ void RefFrameBase::set_parent_frame( RefFrameBase *pframe_ptr )
    this->parent       = pframe_ptr;
 
    // Set the parent frame name.
-   if ( this->parent_frame != NULL ) {
+   if ( this->parent_frame != nullptr ) {
       set_parent_name( this->parent_frame->packing_data.name );
    } else {
       set_parent_name( "" );
@@ -394,13 +373,14 @@ void RefFrameBase::set_parent_frame( RefFrameBase *pframe_ptr )
 /*!
  * @job_class{initialization}
  */
-bool RefFrameBase::set_root( bool root_status )
+bool RefFrameBase::set_root(
+   bool root_status )
 {
    // If setting as root reference frame.
    if ( root_status ) {
 
       // Check to make sure predicates are satisfied.
-      if ( this->parent_frame == NULL ) {
+      if ( this->parent_frame == nullptr ) {
 
          // Check to make sure the parent name is empty.
          if ( this->packing_data.parent_name.empty() ) {
@@ -423,7 +403,7 @@ bool RefFrameBase::set_root( bool root_status )
       // If setting is NOT a root reference frame.
 
       // Check to make sure predicates are satisfied.
-      if ( this->parent_frame != NULL ) {
+      if ( this->parent_frame != nullptr ) {
 
          // Check for empty parent name string.
          if ( this->packing_data.parent_name.empty() ) {
@@ -436,7 +416,7 @@ bool RefFrameBase::set_root( bool root_status )
          }
 
       } else {
-         // Parent frame is NULL.  Automatic fail.
+         // Parent frame is nullptr.  Automatic fail.
 
          // Note that we DO NOT change the is_root_node state.
          return ( false );
@@ -452,33 +432,25 @@ bool RefFrameBase::set_root( bool root_status )
 void RefFrameBase::publish()
 {
    if ( this->initialized ) {
-      ostringstream errmsg;
-      errmsg << "RefFrameBase::publish():" << __LINE__
-             << " WARNING: Ignoring, reference frame already initialized!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Ignoring, reference frame already initialized!\n", MSG_WARNING );
    } else {
-      if ( object == NULL ) {
-         ostringstream errmsg;
-         errmsg << "RefFrameBase::publish():" << __LINE__
-                << " ERROR: Unexpected NULL Object reference!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+      if ( object == nullptr ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr Object reference!\n" );
          return;
       }
-      if ( object->attributes == NULL ) {
+      if ( object->attributes == nullptr ) {
          ostringstream errmsg;
-         errmsg << "RefFrameBase::publish():" << __LINE__
-                << " ERROR: For Object '" << object->get_name()
-                << "', unexpected NULL object attribute reference!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         errmsg << "For Object '" << object->get_name()
+                << "', unexpected nullptr object attribute reference!\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return;
       }
       if ( object->attr_count <= 0 ) {
          ostringstream errmsg;
-         errmsg << "RefFrameBase::publish():" << __LINE__
-                << " ERROR: For Object '" << object->get_name()
+         errmsg << "For Object '" << object->get_name()
                 << "', unexpected non-zero object attribute count ("
-                << object->attr_count << ")" << endl;
-         DebugHandler::terminate( errmsg.str() );
+                << object->attr_count << ")\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return;
       }
 
@@ -499,33 +471,25 @@ void RefFrameBase::publish()
 void RefFrameBase::subscribe()
 {
    if ( this->initialized ) {
-      ostringstream errmsg;
-      errmsg << "RefFrameBase::subscribe():" << __LINE__
-             << " WARNING: Ignoring, reference frame already initialized!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Ignoring, reference frame already initialized!\n", MSG_WARNING );
    } else {
-      if ( object == NULL ) {
-         ostringstream errmsg;
-         errmsg << "RefFrameBase::subscribe():" << __LINE__
-                << " ERROR: Unexpected NULL Object reference!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+      if ( object == nullptr ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr Object reference!\n" );
          return;
       }
-      if ( object->attributes == NULL ) {
+      if ( object->attributes == nullptr ) {
          ostringstream errmsg;
-         errmsg << "RefFrameBase::subscribe():" << __LINE__
-                << " ERROR: For Object '" << object->get_name()
-                << "', unexpected NULL object attribute reference!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         errmsg << "For Object '" << object->get_name()
+                << "', unexpected nullptr object attribute reference!\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return;
       }
       if ( object->attr_count <= 0 ) {
          ostringstream errmsg;
-         errmsg << "RefFrameBase::subscribe():" << __LINE__
-                << " ERROR: For Object '" << object->get_name()
+         errmsg << "For Object '" << object->get_name()
                 << "', unexpected non-zero object attribute count ("
-                << object->attr_count << ")" << endl;
-         DebugHandler::terminate( errmsg.str() );
+                << object->attr_count << ")\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return;
       }
 
@@ -547,31 +511,28 @@ void RefFrameBase::pack()
 {
    // Check for initialization.
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "RefFrameBase::pack():" << __LINE__
+
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
-             << " ERROR: The initialize() function has not been called!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
 #else
-             << " WARNING: The initialize() function has not been called!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n", MSG_WARNING );
 #endif
    }
 
    // Check for latency/lag compensation.
-   if ( this->object->lag_comp == NULL ) {
+   if ( this->object->lag_comp == nullptr ) {
       pack_from_working_data();
    }
 
    // Print out debug information if desired.
    if ( debug ) {
       ostringstream msg;
-      msg << "RefFrameBase::pack():" << __LINE__ << endl;
+      msg << "\n";
       print_data( msg );
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
    // Encode the data into the buffer.
    stc_encoder.encode();
 #endif
@@ -585,18 +546,15 @@ void RefFrameBase::pack()
 void RefFrameBase::unpack()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "RefFrameBase::unpack():" << __LINE__
+
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
-             << " ERROR: The initialize() function has not been called!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
 #else
-             << " WARNING: The initialize() function has not been called!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n", MSG_WARNING );
 #endif
    }
 
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
    // Use the HLA encoder helpers to decode the PhysicalEntity fixed record.
    stc_encoder.decode();
 #endif
@@ -607,9 +565,9 @@ void RefFrameBase::unpack()
    // Print out debug information if desired.
    if ( debug ) {
       ostringstream msg;
-      msg << "RefFrameBase::unpack():" << __LINE__ << endl;
+      msg << "\n";
       print_data( msg );
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    return;
@@ -618,15 +576,16 @@ void RefFrameBase::unpack()
 /*!
  * @job_class{scheduled}
  */
-void RefFrameBase::print_data( std::ostream &stream ) const
+void RefFrameBase::print_data(
+   std::ostream &stream ) const
 {
    // Set the print precision.
    stream.precision( 15 );
 
-   stream << "         Object-Name: '" << object->get_name() << "'" << endl;
-   stream << "                time: " << packing_data.state.time << endl;
+   stream << "         Object-Name: '" << object->get_name() << "'\n";
+   stream << "                time: " << packing_data.state.time << "\n";
    packing_data.print_data( stream );
-   stream << endl;
+   stream << "\n";
 
    return;
 }

@@ -88,14 +88,13 @@ class LRTreeBase
    /*! @brief Destructor. */
    virtual ~LRTreeBase();
 
-   /*! @brief Add a reference frame to the tree.
-    *  @details Add a node to the tree.
+   /*! @brief Add a node to the tree.
     *  @param node_ptr Pointer to the node to add.
     *  @return Success or failure of the add. */
    virtual bool add_node( LRTreeNodeBase *node_ptr );
 
    /*! @brief Iterate through the nodes and build a consistent tree.
-    *  @return True on success, false otherwise. */
+    *  @return True on success, calls terminate otherwise. */
    virtual bool build_tree();
 
    /*! @brief Check for consistency of the tree.
@@ -131,17 +130,17 @@ class LRTreeBase
    virtual LRTreeNodeBase *get_root_node() { return ( root_node_ptr ); }
 
    /*! @brief Find a node in the tree.
-    *  @return Tree node instance if found, NULL otherwise.
+    *  @return Tree node instance if found, nullptr otherwise.
     *  @param node_id ID of the node to check for. */
    LRTreeNodeBase *find_node( std::size_t const node_id );
 
    /*! @brief Find a node in the tree.
-    *  @return Tree node instance if found, NULL otherwise.
+    *  @return Tree node instance if found, nullptr otherwise.
     *  @param name Name of the node to check for. */
    LRTreeNodeBase *find_node( char const *name );
 
    /*! @brief Find a node in the tree.
-    *  @return Tree node instance if found, NULL otherwise.
+    *  @return Tree node instance if found, nullptr otherwise.
     *  @param name Name of the node to check for. */
    LRTreeNodeBase *find_node( std::string const &name );
 
@@ -151,7 +150,7 @@ class LRTreeBase
 
    /*! @brief Print out the path between two LRTree nodes.
     *  @param start  Starting node for path.
-    *  @paran end    Ending node for path.
+    *  @param end    Ending node for path.
     *  @param stream Output stream. */
    virtual void print_path( LRTreeNodeBase &start,
                             LRTreeNodeBase &end,
@@ -159,7 +158,7 @@ class LRTreeBase
 
    /*! @brief Print out the path between two LRTree nodes.
     *  @param start  Starting node for path.
-    *  @paran end    Ending node for path.
+    *  @param end    Ending node for path.
     *  @param stream Output stream. */
    virtual void print_path( std::size_t   start,
                             std::size_t   end,
@@ -188,40 +187,40 @@ class LRTreeBase
    virtual void print_paths( std::ostream &stream = std::cout ) const;
 
    /*! @brief Find the root node in the list of nodes in the tree.
-    *  @return Instance of the root node, else NULL if error. */
+    *  @return Instance of the root node, else nullptr if error. */
    virtual LRTreeNodeBase *find_root();
 
    /*! @brief Check to insure that a node is not in a cyclic branch.
-    *  @return True if acyclic, false otherwise.
+    *  @return True if cyclic, false otherwise.
     *  @param node Reference to a node in the tree. */
    virtual bool is_cyclic( LRTreeNodeBase const *node );
 
    /*! @brief Build up a path from a node to the tree root.
-    *  @return Allocated LRTreeNodeVector path from node to root.
+    *  @return Allocated LRTreeNodeVector path from node to root, nullptr if not found.
     *  @param node_id ID of node in the tree. */
    virtual LRTreeNodeVector *get_path_to_root( std::size_t const node_id );
 
    /*! @brief Build up a path from a node to the tree root.
-    *  @return Allocated LRTreeNodeVector path from node to root.
+    *  @return Allocated LRTreeNodeVector path from node to root, nullptr if not found.
     *  @param node Reference to a node in the tree. */
    virtual LRTreeNodeVector *get_path_to_root( LRTreeNodeBase const *node );
 
    /*! @brief Find the path from the local node to the wrt node in the tree.
-    *  @return Allocated LRTreeNodeVector path from local node to wrt node.
+    *  @return Allocated LRTreeNodeVector path from local node to wrt node, nullptr if not found.
     *  @param local ID of local node.
     *  @param wrt ID of with-respect-to (wrt) node*/
    virtual LRTreeNodeVector *find_path( std::size_t const local,
                                         std::size_t const wrt );
 
    /*! @brief Find the path from the local node to the wrt node in the tree.
-    *  @return Allocated LRTreeNodeVector path from local node to wrt node.
+    *  @return Allocated LRTreeNodeVector path from local node to wrt node, nullptr if not found.
     *  @param local Instance of local node.
     *  @param wrt Instance of with-respect-to (wrt) node*/
    virtual LRTreeNodeVector *find_path( LRTreeNodeBase const *local,
                                         LRTreeNodeBase const *wrt );
 
    /*! @brief Find the common node on a path up from the local node and up from the wrt node.
-    *  @return Reference to the instance of the common node.
+    *  @return Reference to the instance of the common node, nullptr if not found.
     *  @param local ID of local node.
     *  @param wrt ID of with-respect-to (wrt) node*/
    virtual LRTreeNodeBase *find_common_node( std::size_t const local,

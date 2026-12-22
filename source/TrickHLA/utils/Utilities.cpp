@@ -28,15 +28,16 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
+#include <ctime>
 #include <string>
-#include <time.h>
+#include <time.h> // IWYU pragma: keep
+// IWYU pragma: no_include <_time.h>
 
 // Trick includes.
-#include "trick/attributes.h"
 #include "trick/trick_byteswap.h"
 
 // TrickHLA includes.
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
 #include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/Version.hh"
@@ -44,7 +45,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/utils/Utilities.hh"
 
 // HLA include files.
-#include "RTI/RTI1516.h"
+#include "RTI/RTI1516.h" // IWYU pragma: keep
 
 // For a Mac, add support for the FPU control word value at program start.
 #if defined( FPU_CW_PROTECTION ) && defined( __APPLE__ ) && ( defined( __i386__ ) || defined( __x86_64__ ) )
@@ -53,29 +54,6 @@ fpu_control_t __fpu_control;
 
 using namespace std;
 using namespace TrickHLA;
-
-size_t Utilities::get_static_var_element_count(
-   ATTRIBUTES *attr )
-{
-   size_t count = 0;
-
-   if ( attr != NULL ) {
-      bool const is_array        = ( attr->num_index > 0 );
-      bool const is_static_array = is_array && ( attr->index[attr->num_index - 1].size != 0 );
-
-      if ( !is_array || is_static_array ) {
-         // The user variable is either a primitive type or a static
-         // multi-dimension array.
-         count = 1;
-         for ( int i = 0; i < attr->num_index; ++i ) {
-            if ( attr->index[i].size > 0 ) {
-               count *= attr->index[i].size;
-            }
-         }
-      }
-   }
-   return count;
-}
 
 bool Utilities::is_transmission_byteswap(
    EncodingEnum const rti_encoding )
@@ -102,7 +80,7 @@ short Utilities::byteswap_short(
          out[1] = in[0];
          break;
       }
-      case 4: {
+      case 4: { // cppcheck-suppress [unreachableSwitchCase]
          out[0] = in[3];
          out[1] = in[2];
          out[2] = in[1];
@@ -136,7 +114,7 @@ unsigned short Utilities::byteswap_unsigned_short(
          out[1] = in[0];
          break;
       }
-      case 4: {
+      case 4: { // cppcheck-suppress [unreachableSwitchCase]
          out[0] = in[3];
          out[1] = in[2];
          out[2] = in[1];
@@ -223,7 +201,7 @@ long Utilities::byteswap_long(
 
    // sizeof(long) >= sizeof(int)
    switch ( size ) {
-      case 4: {
+      case 4: { // cppcheck-suppress [unreachableSwitchCase]
          out[0] = in[3];
          out[1] = in[2];
          out[2] = in[1];
@@ -263,7 +241,7 @@ unsigned long Utilities::byteswap_unsigned_long(
 
    // sizeof(long) >= sizeof(int)
    switch ( size ) {
-      case 4: {
+      case 4: { // cppcheck-suppress [unreachableSwitchCase]
          out[0] = in[3];
          out[1] = in[2];
          out[2] = in[1];
@@ -377,7 +355,7 @@ float Utilities::byteswap_float(
          out[3] = in[0];
          break;
       }
-      case 8: {
+      case 8: { // cppcheck-suppress [unreachableSwitchCase]
          out[0] = in[7];
          out[1] = in[6];
          out[2] = in[5];
@@ -463,7 +441,7 @@ int Utilities::micro_sleep(
       sleep_time.tv_sec  = 0;
       sleep_time.tv_nsec = 0;
    }
-   return nanosleep( &sleep_time, NULL ); // NOLINT
+   return nanosleep( &sleep_time, nullptr ); // NOLINT
 }
 
 string const Utilities::get_version()

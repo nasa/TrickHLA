@@ -38,12 +38,9 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_INTERACTION_HANDLER_HH
 #define TRICKHLA_INTERACTION_HANDLER_HH
 
-// System includes.
-#include <string>
-
 // TrickHLA includes.
+#include "TrickHLA/CheckpointConversionBase.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
-#include "TrickHLA/Interaction.hh"
 #include "TrickHLA/Parameter.hh"
 #include "TrickHLA/time/Int64Interval.hh"
 #include "TrickHLA/time/Int64Time.hh"
@@ -72,7 +69,7 @@ namespace TrickHLA
 // helps to limit issues with recursive includes.
 class Interaction;
 
-class InteractionHandler
+class InteractionHandler : public CheckpointConversionBase
 {
    // Let the Trick input processor access protected and private data.
    // InputProcessor is really just a marker class (does not really
@@ -91,7 +88,7 @@ class InteractionHandler
    /*! @brief Default constructor for the TrickHLA InteractionHandler class. */
    InteractionHandler();
    /*! @brief Destructor for the TrickHLA InteractionHandler class. */
-   virtual ~InteractionHandler();
+   virtual ~InteractionHandler() override;
 
   public:
    // Initialize the Interaction handler.
@@ -166,6 +163,27 @@ class InteractionHandler
    /*! @brief Called when the interaction is received from the RTI.
     *  @param the_user_supplied_tag Users tag. */
    virtual void receive_interaction( RTI1516_NAMESPACE::VariableLengthData const &the_user_supplied_tag );
+
+   //
+   // CheckpointConversionBase Interface.
+   //
+   /*! @brief Convert data to a form Trick can checkpoint. */
+   virtual void convert_data_before_checkpoint() override
+   {
+      return;
+   }
+
+   /*! @brief Restore data structures after loading a Trick checkpoint. */
+   virtual void restore_data_after_checkpoint() override
+   {
+      return;
+   }
+
+   /*! @brief Clear/release the memory used for the conversion data for the checkpoint. */
+   virtual void free_converted_data_for_checkpoint() override
+   {
+      return;
+   }
 
   protected:
    bool         initialized; ///< @trick_units{--} Initialization status flag.

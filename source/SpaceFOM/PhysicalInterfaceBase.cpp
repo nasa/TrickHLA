@@ -31,29 +31,30 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
-#include <ostream>
+#include <ostream> // IWYU pragma: keep
 #include <sstream>
 #include <string>
 
 // Trick includes.
-#include "trick/MemoryManager.hh"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 #include "trick/reference_frame.h"
 #include "trick/vector_macros.h"
 
 // TrickHLA includes.
 #include "TrickHLA/Attribute.hh"
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
 #include "TrickHLA/DebugHandler.hh"
+#include "TrickHLA/MemoryServices.hh"
+#include "TrickHLA/MemoryServices_impl.hh" // NOLINT(misc-include-cleaner)
 #include "TrickHLA/Object.hh"
+#include "TrickHLA/Packing.hh"
 #include "TrickHLA/Types.hh"
 
 // SpaceFOM includes.
 #include "SpaceFOM/PhysicalInterfaceBase.hh"
+#include "SpaceFOM/PhysicalInterfaceData.hh"
 #include "SpaceFOM/QuaternionData.hh"
-#if !defined( USE_SPACEFOM_ENCODERS )
+#if !defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
 #   include "SpaceFOM/QuaternionConfig.hh"
 #endif
 
@@ -67,11 +68,11 @@ using namespace SpaceFOM;
 PhysicalInterfaceBase::PhysicalInterfaceBase() // RETURN: -- None.
    : TrickHLA::Packing( "PhysicalInterfaceBase" ),
      debug( false ),
-     name_attr( NULL ),
-     parent_attr( NULL ),
-     position_attr( NULL ),
-     attitude_attr( NULL )
-#if defined( USE_SPACEFOM_ENCODERS )
+     name_attr( nullptr ),
+     parent_attr( nullptr ),
+     position_attr( nullptr ),
+     attitude_attr( nullptr )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
      ,
      quat_encoder( packing_data.attitude )
 #endif
@@ -85,9 +86,9 @@ PhysicalInterfaceBase::PhysicalInterfaceBase() // RETURN: -- None.
 PhysicalInterfaceBase::~PhysicalInterfaceBase() // RETURN: -- None.
 {
    initialized   = false;
-   name_attr     = NULL;
-   position_attr = NULL;
-   attitude_attr = NULL;
+   name_attr     = nullptr;
+   position_attr = nullptr;
+   attitude_attr = nullptr;
 }
 
 /*!
@@ -105,22 +106,23 @@ void PhysicalInterfaceBase::base_config(
 {
    string const interface_full_name_str = sim_obj_name + "." + interface_pkg_name;
 
-   // Make sure that the TrickHLA::Object pointer is not NULL.
-   // If NULL, this it means this object has not been allocated yet.
+   // Make sure that the TrickHLA::Object pointer is not nullptr.
+   // If nullptr, this it means this object has not been allocated yet.
    // If not allocated, there are two options:
    // 1). We are configuring in the input file, which is okay.
    // 2). We are configuring in default_data but forgot to allocate and
    //     assign the associated object in the 'create_connections()' routine.
-   if ( mngr_object == NULL ) {
+   if ( mngr_object == nullptr ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
          ostringstream errmsg;
-         errmsg << "PhysicalInterfaceBase::base_config() Warning: " << endl
-                << "\tThe TrickHLA::Object associated with object \'" << interface_fed_name << "\' is NULL." << endl
-                << "\tEither of the two things are possible:" << endl
-                << "\t1). We are configuring in the input file, which is okay." << endl
-                << "\t2). We are configuring in default_data but forgot to allocate and" << endl
+         errmsg << "\n"
+                << "\tThe TrickHLA::Object associated with object \'"
+                << interface_fed_name << "\' is nullptr.\n"
+                << "\tEither of the two things are possible:\n"
+                << "\t1). We are configuring in the input file, which is okay.\n"
+                << "\t2). We are configuring in default_data but forgot to allocate and\n"
                 << "\t    assign the associated object in the 'create_connections()' routine.";
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
       return;
    } else {
@@ -138,7 +140,7 @@ void PhysicalInterfaceBase::base_config(
    object->packing             = this;
    // Allocate the attributes for the PhysicalInterface HLA object.
    object->attr_count = 9;
-   object->attributes = static_cast< TrickHLA::Attribute * >( trick_MM->declare_var( "TrickHLA::Attribute", object->attr_count ) );
+   object->attributes = MemoryServices::declare_var( object->attributes, object->attr_count );
 
    bool const publish_attr   = create || publish;
    bool const subscribe_attr = !create || subscribe;
@@ -170,7 +172,7 @@ void PhysicalInterfaceBase::base_config(
    object->attributes[2].locally_owned = create;
    object->attributes[2].rti_encoding  = TrickHLA::ENCODING_LITTLE_ENDIAN;
 
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
    object->attributes[3].FOM_name      = "attitude";
    object->attributes[3].trick_name    = interface_full_name_str + string( ".quat_encoder.buffer" );
    object->attributes[3].config        = TrickHLA::CONFIG_INITIALIZE_AND_CYCLIC;
@@ -190,7 +192,7 @@ void PhysicalInterfaceBase::base_config(
       publish_attr,
       subscribe_attr,
       create );
-#endif // USE_SPACEFOM_ENCODERS
+#endif // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
 
    return;
 }
@@ -200,31 +202,22 @@ void PhysicalInterfaceBase::base_config(
  */
 void PhysicalInterfaceBase::initialize()
 {
-   // Check for a NULL object pointer.
-   if ( this->object == NULL ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::PhysicalInterfaceBase::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL TrickHLA Object pointer!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+   // Check for a nullptr object pointer.
+   if ( this->object == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr TrickHLA Object pointer!\n" );
       return;
    }
 
    // Must have interface instance name.
    if ( this->object->create_HLA_instance
         && this->packing_data.name.empty() ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::PhysicalInterfaceBase::initialize():" << __LINE__
-             << " ERROR: Unexpected empty interface name!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected empty interface name!\n" );
    }
 
    // Should have interface parent specified if creating this interface.
    if ( this->object->create_HLA_instance
         && this->packing_data.parent_name.empty() ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::PhysicalInterfaceBase::initialize():" << __LINE__
-             << " WARNING: Unexpected empty interface parent!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected empty interface parent!\n", MSG_WARNING );
    }
 
    // Mark this as initialized.
@@ -266,15 +259,11 @@ void PhysicalInterfaceBase::initialize_callback(
 /*!
  * @job_class{initialization}
  */
-void PhysicalInterfaceBase::set_name( std::string const &new_name )
+void PhysicalInterfaceBase::set_name(
+   std::string const &new_name )
 {
-   if ( this->object != NULL
-        && this->object->create_HLA_instance
-        && new_name.empty() ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::PhysicalInterfaceBase::set_name():" << __LINE__
-             << " WARNING: Unexpected empty interface name!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+   if ( this->object != nullptr && this->object->create_HLA_instance && new_name.empty() ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected empty interface name!\n", MSG_WARNING );
    }
    this->packing_data.name = new_name;
    return;
@@ -283,15 +272,13 @@ void PhysicalInterfaceBase::set_name( std::string const &new_name )
 /*!
  * @job_class{initialization}
  */
-void PhysicalInterfaceBase::set_parent( std::string const &new_parent_name )
+void PhysicalInterfaceBase::set_parent(
+   std::string const &new_parent_name )
 {
-   if ( this->object != NULL
+   if ( this->object != nullptr
         && this->object->create_HLA_instance
         && new_parent_name.empty() ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::PhysicalInterfaceBase::set_parent():" << __LINE__
-             << " WARNING: Unexpected empty parent name!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected empty parent name!\n", MSG_WARNING );
    }
    this->packing_data.parent_name = new_parent_name;
 
@@ -302,31 +289,28 @@ void PhysicalInterfaceBase::pack()
 {
    // Check for initialization.
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "PhysicalInterfaceBase::pack():" << __LINE__
+
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
-             << " ERROR: The initialize() function has not been called!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
 #else
-             << " WARNING: The initialize() function has not been called!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n", MSG_WARNING );
 #endif
    }
 
    // Check for latency/lag compensation.
-   if ( this->object->lag_comp == NULL ) {
+   if ( this->object->lag_comp == nullptr ) {
       pack_from_working_data();
    }
 
    // Print out debug information if desired.
    if ( debug ) {
       ostringstream msg;
-      msg << "PhysicalInterfaceBase::pack():" << __LINE__ << endl;
+      msg << "\n";
       print_data( msg );
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
    // Encode the data into the buffer.
    quat_encoder.encode();
 #endif
@@ -337,18 +321,15 @@ void PhysicalInterfaceBase::pack()
 void PhysicalInterfaceBase::unpack()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "PhysicalInterfaceBase::unpack():" << __LINE__
+
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
-             << " ERROR: The initialize() function has not been called!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
 #else
-             << " WARNING: The initialize() function has not been called!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n", MSG_WARNING );
 #endif
    }
 
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
    // Use the HLA encoder helpers to decode the PhysicalInterface fixed record.
    quat_encoder.decode();
 #endif
@@ -359,9 +340,9 @@ void PhysicalInterfaceBase::unpack()
    // Print out debug information if desired.
    if ( debug ) {
       ostringstream msg;
-      msg << "PhysicalInterfaceBase::unpack():" << __LINE__ << endl;
+      msg << "\n";
       print_data( msg );
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    return;
@@ -370,7 +351,8 @@ void PhysicalInterfaceBase::unpack()
 /*!
  * @job_class{scheduled}
  */
-void PhysicalInterfaceBase::print_data( std::ostream &stream ) const
+void PhysicalInterfaceBase::print_data(
+   std::ostream &stream ) const
 {
    double euler_angles[3];
 
@@ -380,22 +362,22 @@ void PhysicalInterfaceBase::print_data( std::ostream &stream ) const
    // Set the print precision.
    stream.precision( 15 );
 
-   stream << "        Object-Name: '" << object->get_name() << "'" << endl
-          << "               name: '" << packing_data.name << "'" << endl
-          << "             parent: '" << packing_data.parent_name << "'" << endl
+   stream << "        Object-Name: '" << object->get_name() << "'\n"
+          << "               name: '" << packing_data.name << "'\n"
+          << "             parent: '" << packing_data.parent_name << "'\n"
           << "           position: "
           << "\t" << packing_data.position[0] << ", "
           << "\t\t" << packing_data.position[1] << ", "
-          << "\t\t" << packing_data.position[2] << endl
+          << "\t\t" << packing_data.position[2] << "\n"
           << "     attitude (s,v): "
           << "\t" << packing_data.attitude.scalar << "; "
           << "\t\t" << packing_data.attitude.vector[0] << ", "
           << "\t\t" << packing_data.attitude.vector[1] << ", "
-          << "\t\t" << packing_data.attitude.vector[2] << endl
+          << "\t\t" << packing_data.attitude.vector[2] << "\n"
           << "attitude (RPY){deg}: "
           << "\t" << euler_angles[0] << ", "
           << "\t\t" << euler_angles[1] << ", "
-          << "\t\t" << euler_angles[2] << endl
-          << endl;
+          << "\t\t" << euler_angles[2] << "\n"
+          << "\n";
    return;
 }

@@ -30,21 +30,21 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstring>
-#include <ostream>
 #include <sstream>
+#include <string>
 
 // Trick includes.
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // SpaceFOM includes.
 #include "SpaceFOM/RefFrameBase.hh"
 #include "SpaceFOM/RefFrameConditionalBase.hh"
+#include "SpaceFOM/RefFrameData.hh"
+#include "SpaceFOM/SpaceTimeCoordinateData.hh"
 
 // TrickHLA includes.
 #include "TrickHLA/Attribute.hh"
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
 #include "TrickHLA/Conditional.hh"
 #include "TrickHLA/DebugHandler.hh"
 
@@ -61,9 +61,9 @@ RefFrameConditionalBase::RefFrameConditionalBase(
      debug( false ),
      frame( frame_ref ),
      prev_data(),
-     name_attr( NULL ),
-     parent_name_attr( NULL ),
-     state_attr( NULL )
+     name_attr( nullptr ),
+     parent_name_attr( nullptr ),
+     state_attr( nullptr )
 {
    return;
 }
@@ -124,14 +124,11 @@ bool RefFrameConditionalBase::should_send(
    TrickHLA::Attribute *attr )
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "RefFrameConditionalBase::should_send():" << __LINE__
+
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
-             << " ERROR: The initialize() function has not been called!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
 #else
-             << " WARNING: The initialize() function has not been called!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n", MSG_WARNING );
 #endif
    }
 
@@ -146,11 +143,7 @@ bool RefFrameConditionalBase::should_send(
 
       // A reference frame must have a none empty name.
       if ( frame.packing_data.name.empty() ) {
-         ostringstream errmsg;
-         errmsg << "RefFrameConditionalBase::should_send():" << __LINE__
-                << " ERROR: Unexpected NULL Name for RefFrame!" << endl;
-         // Print message and terminate.
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr Name for RefFrame!\n" );
       }
 
       if ( frame.packing_data.name != prev_data.name ) {
@@ -180,13 +173,10 @@ bool RefFrameConditionalBase::should_send(
       }
 
    } else {
-
       ostringstream errmsg;
-      errmsg << "RefFrameConditionalBase::should_send("
-             << attr->get_FOM_name() << "):" << __LINE__
-             << "ERROR: Could not find the data for the specified FOM attribute!"
-             << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Could not find the data for the FOM attribute '"
+             << attr->get_FOM_name() << "'!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    return send_attr;

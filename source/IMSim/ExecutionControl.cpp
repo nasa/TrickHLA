@@ -4,7 +4,7 @@
 @brief This class provides and abstract base class as the base implementation
 for managing mode transitions.
 
-@copyright Copyright 2019 United States Government as represented by the
+@copyright Copyright 2026 United States Government as represented by the
 Administrator of the National Aeronautics and Space Administration.
 No copyright is claimed in the United States under Title 17, U.S. Code.
 All Other Rights Reserved.
@@ -17,8 +17,10 @@ NASA, Johnson Space Center\n
 
 @tldh
 @trick_link_dependency{../TrickHLA/DebugHandler.cpp}
+@trick_link_dependency{../TrickHLA/ExecutionControlBase.cpp}
 @trick_link_dependency{../TrickHLA/Federate.cpp}
-@trick_link_dependency{../TrickHLA/Manager.cpp}
+@trick_link_dependency{../TrickHLA/ObjectServices.cpp}
+@trick_link_dependency{../TrickHLA/SaveRestoreServices.cpp}
 @trick_link_dependency{../TrickHLA/SyncPoint.cpp}
 @trick_link_dependency{../TrickHLA/SyncPointTimed.cpp}
 @trick_link_dependency{../TrickHLA/SyncPointManagerBase.cpp}
@@ -35,7 +37,8 @@ NASA, Johnson Space Center\n
 @revs_begin
 @rev_entry{Edwin Z. Crues, NASA ER7, TrickHLA, Jan 2019, --, IMSim support and testing.}
 @rev_entry{Edwin Z. Crues, NASA ER7, TrickHLA, June 2019, --, Version 3 rewrite.}
-@rev_entry{Dan Dexter, NASA ER6, TrickHLA, July 2024, --, Refactor to use sync-point manager.}
+@rev_entry{Dan Dexter, NASA ER6, TrickHLA, July 2024, --, Refactor to use sync-point object_service.}
+@rev_entry{Edwin Z. Crues, NASA ER7, TrickHLA, May 2026, --, Reformulation for SaveRestore state machine architecture.}
 @revs_end
 
 */
@@ -50,28 +53,26 @@ NASA, Johnson Space Center\n
 #include <ostream>
 #include <set>
 #include <sstream>
-#include <string.h> // NOLINT
 #include <string>
 
 // Trick includes.
 #include "trick/Executive.hh"
-#include "trick/MemoryManager.hh"
 #include "trick/attributes.h"
-#include "trick/exec_proto.h"
 #include "trick/exec_proto.hh"
-#include "trick/memorymanager_c_intf.h"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // TrickHLA includes.
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/ExecutionConfigurationBase.hh"
+#include "TrickHLA/ExecutionControlBase.hh"
 #include "TrickHLA/Federate.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/InteractionItem.hh"
-#include "TrickHLA/Manager.hh"
+#include "TrickHLA/MemoryServices.hh"
 #include "TrickHLA/Object.hh"
+#include "TrickHLA/ObjectServices.hh"
 #include "TrickHLA/Parameter.hh"
+#include "TrickHLA/SaveRestoreServices.hh"
 #include "TrickHLA/SyncPointManagerBase.hh"
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/time/CTETimelineBase.hh"
@@ -122,7 +123,7 @@ std::string const ExecutionControl::type = "IMSim";
 extern "C" {
 #endif
 // C based model includes.
-extern ATTRIBUTES attrIMSim__FreezeInteractionHandler[];
+extern ATTRIBUTES attrIMSim__FreezeInteractionHandler[]; // NOLINT(bugprone-reserved-identifier)
 #ifdef __cplusplus
 }
 #endif
@@ -140,11 +141,14 @@ ExecutionControl::ExecutionControl(
    : TrickHLA::ExecutionControlBase( imsim_config ),
      pending_mtr( IMSim::MTR_UNINITIALIZED ),
      freeze_inter_count( 0 ),
-     freeze_interaction( NULL ),
+     freeze_interaction( nullptr ),
      freeze_scenario_times(),
      scenario_time_epoch( 0.0 ),
      current_execution_mode( TrickHLA::EXECUTION_CONTROL_UNINITIALIZED ),
      next_execution_mode( TrickHLA::EXECUTION_CONTROL_UNINITIALIZED ),
+     save_sync_point( false ),
+     announce_save( false ),
+     rejoining_federate( false ),
      restore_determined( false ),
      restore_federate( false )
 {
@@ -184,19 +188,17 @@ ExecutionControl::~ExecutionControl()
    clear_mode_values();
 
    // Free up the allocated Freeze Interaction.
-   if ( freeze_interaction != NULL ) {
-      if ( freeze_interaction->get_handler() != NULL ) {
-         if ( trick_MM->delete_var( static_cast< void * >( freeze_interaction->get_handler() ) ) ) {
-            message_publish( MSG_WARNING, "IMSim::ExecutionControl::~ExecutionControl():%d WARNING failed to delete Trick Memory for 'freeze_interaction->get_handler()'\n",
-                             __LINE__ );
+   if ( freeze_interaction != nullptr ) {
+      if ( freeze_interaction->get_handler() != nullptr ) {
+         if ( !MemoryServices::delete_var( freeze_interaction->get_handler() ) ) {
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to delete memory for 'freeze_interaction->get_handler()'\n", MSG_WARNING );
          }
-         freeze_interaction->set_handler( NULL );
+         freeze_interaction->set_handler( nullptr );
       }
-      if ( trick_MM->delete_var( static_cast< void * >( freeze_interaction ) ) ) {
-         message_publish( MSG_WARNING, "IMSim::ExecutionControl::~ExecutionControl():%d WARNING failed to delete Trick Memory for 'freeze_interaction'\n",
-                          __LINE__ );
+      if ( !MemoryServices::delete_var( freeze_interaction ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to delete memory for 'freeze_interaction'\n", MSG_WARNING );
       }
-      freeze_interaction = NULL;
+      freeze_interaction = nullptr;
       freeze_inter_count = 0;
    }
 }
@@ -204,13 +206,22 @@ ExecutionControl::~ExecutionControl()
 ExecutionConfiguration *ExecutionControl::get_execution_configuration()
 {
    ExecutionConfiguration *ExCO = dynamic_cast< ExecutionConfiguration * >( ExecutionControlBase::get_execution_configuration() );
-   if ( ExCO == NULL ) {
-      ostringstream errmsg;
-      errmsg << "IMSim::ExecutionControl::get_execution_configuration():" << __LINE__
-             << " ERROR: Execution Configuration base is not an IMSim::ExecutionConfiguration instance." << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( ExCO == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Execution Configuration base is not an IMSim::ExecutionConfiguration instance.\n" );
    }
    return ( ExCO );
+}
+
+/*!
+ * @job_class{default_data}
+ */
+void ExecutionControl::setup(
+   TrickHLA::Federate &fed )
+{
+   // Call the ExecutionControlBase method first.
+   ExecutionControlBase::setup( fed );
+
+   return;
 }
 
 /*!
@@ -224,9 +235,8 @@ void ExecutionControl::initialize()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
       ostringstream msg;
-      msg << "IMSim::ExecutionControl::initialize():" << __LINE__
-          << " Initialization-Scheme:'" << get_type() << "'" << endl;
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      msg << "Initialization-Scheme:'" << get_type() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // FIXME: This is not consistent with the IMSim design document.
@@ -235,15 +245,16 @@ void ExecutionControl::initialize()
    this->use_preset_master = false;
 
    // FIXME: We won't know this until we try to create the federation execution.
-   // If this is the Master federate, then it must support Time
+   // If this is the Master Federate, then it must support Time
    // Management and be both Time Regulating and Time Constrained.
    if ( is_master() ) {
-      this->federate->time_management  = true;
-      this->federate->time_regulating  = true;
-      this->federate->time_constrained = true;
+      TimeManagementServices *time_management_service = federate->get_time_management_service();
+      time_management_service->time_management        = true;
+      time_management_service->time_regulating        = true;
+      time_management_service->time_constrained       = true;
 
       // The software frame is set from the Least Common Time Step.
-      // For the Master federate the Trick simulation software frame must
+      // For the Master Federate the Trick simulation software frame must
       // match the Least Common Time Step (LCTS).
       double const software_frame_time = Int64BaseTime::to_seconds( this->least_common_time_step );
       exec_set_software_frame( software_frame_time );
@@ -257,21 +268,18 @@ void ExecutionControl::initialize()
    /*
       if ( !is_master_preset() ) {
          ostringstream errmsg;
-         errmsg << "IMSim::ExecutionControl::initialize():" << __LINE__
-                << " WARNING: Only a preset master is supported. Make sure to set"
+         errmsg << "Only a preset master is supported. Make sure to set"
                 << " 'THLA.federate.use_preset_master = true' in your input.py file."
-                << " Setting use_preset_master to true!" << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+                << " Setting use_preset_master to true!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
          this->use_preset_master = true;
       }
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
          if ( is_master() ) {
-            message_publish( MSG_NORMAL, "IMSim::ExecutionControl::initialize():%d\n    I AM THE PRESET MASTER\n",
-                     __LINE__ );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n    THIS IS THE PRESET MASTER FEDERATE\n" );
          } else {
-            message_publish( MSG_NORMAL, "IMSim::ExecutionControl::initialize():%d\n    I AM NOT THE PRESET MASTER\n",
-                     __LINE__ );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n    THIS IS NOT THE PRESET MASTER FEDERATE\n" );
          }
       }
    */
@@ -285,8 +293,7 @@ void ExecutionControl::initialize()
 void ExecutionControl::pre_multi_phase_init_processes()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-      message_publish( MSG_NORMAL, "IMSim::ExecutionControl::pre_multi_phase_init_processes():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
    // Reset the sim-config required flag to make it required.
@@ -301,11 +308,12 @@ void ExecutionControl::pre_multi_phase_init_processes()
 
    // Setup all the Trick Ref-Attributes for the user specified objects,
    // attributes, interactions and parameters.
-   manager->setup_all_ref_attributes();
+   object_service->setup_object_ref_attributes();
+   interaction_service->setup_interaction_ref_attributes();
 
    // Add the IMSim initialization and user multiphase initialization
    // sync-points now that the ExecutionConfiguration has been initialized
-   // in the call to the setup_all_ref_attributes() function. We do this
+   // in the call to the setup_object_ref_attributes() function. We do this
    // here so that we can handle the RTI callbacks that use them.
    add_initialization_sync_points();
 
@@ -327,22 +335,18 @@ void ExecutionControl::pre_multi_phase_init_processes()
       execution_configuration->set_master( is_master() );
    }
 
-   // The Master federate must have a padding time set.
+   // The Master Federate must have a padding time set.
    if ( is_master() && ( get_time_padding() <= 0.0 ) ) {
       ostringstream errmsg;
-      errmsg << "IMSim::ExecutionControl::pre_multi_phase_init_processes():" << __LINE__
-             << " ERROR: For this Master federate, the time padding ("
-             << get_time_padding() << " seconds) must be greater than zero!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "For this Master Federate, the time padding ("
+             << get_time_padding() << " seconds) must be greater than zero!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 
    // Verify the federate time constraints.
    if ( !federate->verify_time_constraints() ) {
-      ostringstream errmsg;
-      errmsg << "IMSim::ExecutionControl::pre_multi_phase_init_processes():" << __LINE__
-             << " ERROR: Time constraints verification failed!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Time constraints verification failed!\n" );
       return;
    }
 
@@ -351,19 +355,17 @@ void ExecutionControl::pre_multi_phase_init_processes()
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
       if ( is_master() ) {
-         message_publish( MSG_NORMAL, "IMSim::ExecutionControl::pre_multi_phase_init_processes():%d\n    I AM THE MASTER\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n    THIS IS THE MASTER FEDERATE\n" );
       } else {
-         message_publish( MSG_NORMAL, "IMSim::ExecutionControl::pre_multi_phase_init_processes():%d\n    I AM NOT THE MASTER\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n    THIS IS NOT THE MASTER FEDERATE\n" );
       }
    }
 
    // Save restore_file_name before it gets wiped out with the loading of the checkpoint file...
-   char const *tRestoreName = NULL;
-   if ( !federate->restore_file_name.empty() ) {
+   char const *tRestoreName = nullptr;
+   if ( !save_restore_service->restore_file_name.empty() ) {
       // we don't want this to get wiped out when trick clears memory for load checkpoint, so don't allocate with TMM
-      tRestoreName = strdup( federate->restore_file_name.c_str() ); // NOLINT
+      tRestoreName = strdup( save_restore_service->restore_file_name.c_str() ); // NOLINT
    }
 
    // Initialize the MOM interface handles.
@@ -375,39 +377,36 @@ void ExecutionControl::pre_multi_phase_init_processes()
 
       // if you want to restore from a check point, force the loading of the
       // checkpoint file here...
-      if ( federate->restore_federation ) {
-         if ( ( tRestoreName != NULL ) && ( *tRestoreName != '\0' ) ) {
+      if ( save_restore_service->restore_federation ) {
+         if ( ( tRestoreName != nullptr ) && ( *tRestoreName != '\0' ) ) {
 
             // make sure that we have a valid absolute path to the files.
-            federate->check_HLA_save_directory();
+            save_restore_service->check_HLA_save_directory();
 
-            // signal the MASTER federate to track all federates who join,
+            // signal the Master Federate to track all federates who join,
             // looking for anyone who is not required.
-            federate->set_restore_is_imminent();
+            save_restore_service->restore_set_state( THLARestoreProcessEnum::RESTORE_ACTIVATE );
 
             // read the required federates data from external file, replacing
             // the contents of 'known_feds'.
-            federate->read_running_feds_file( tRestoreName );
+            save_restore_service->read_known_federates_from_file( tRestoreName );
 
             if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-               message_publish( MSG_NORMAL, "IMSim::ExecutionControl::pre_multi_phase_init_processes():%d \
-You indicated that you want a restore => I AM THE MASTER <= \
-Waiting for the required federates to join.\n",
-                                __LINE__ );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                            "You indicated that you want a restore => Master Federate <= Waiting for the required federates to join.\n" );
             }
             // Make sure only the required federates have joined the federation.
             string return_string;
             return_string = federate->wait_for_required_federates_to_join();
             if ( !return_string.empty() ) {
                ostringstream errmsg;
-               errmsg << "IMSim::ExecutionControl::pre_multi_phase_init_processes():" << __LINE__
-                      << " ERROR: " << return_string << endl;
-               DebugHandler::terminate( errmsg.str() );
+               errmsg << return_string << "\n";
+               DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                return;
             }
 
-            // Load the MASTER federate from the checkpoint file...
-            federate->restore_checkpoint( tRestoreName );
+            // Load the Master Federate from the checkpoint file...
+            save_restore_service->restore_checkpoint( tRestoreName );
 
             //
             // Even though the multiphase initialization document does not tell
@@ -427,64 +426,60 @@ Waiting for the required federates to join.\n",
             // re-registering all objects and this may lead to strange and
             // unexpected results in the restored federation...
             //
-            federate->copy_running_feds_into_known_feds();
+            save_restore_service->copy_running_feds_into_known_feds();
 
             if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-               message_publish( MSG_NORMAL, "IMSim::ExecutionControl::pre_multi_phase_init_processes():%d \
-You indicated that you want a restore => I AM THE MASTER <= \
-initiating restore request for '%s' with the RTI.\n",
-                                __LINE__, tRestoreName );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                            "You indicated that you want a restore => THIS IS THE MASTER FEDERATE <= initiating restore request for '%s' with the RTI.\n" );
             }
             // request federation restore from RTI
-            federate->initiate_restore_announce( tRestoreName );
+            wstring tRestoreName_wstr;
+            StringUtilities::to_wstring( tRestoreName_wstr, tRestoreName );
+            save_restore_service->initiate_restore_announce( tRestoreName_wstr );
 
             // wait for the success / failure response from the RTI
-            federate->wait_for_restore_request_callback();
+            save_restore_service->wait_for_restore_request_callback();
 
-            if ( federate->has_restore_request_failed() ) {
+            if ( save_restore_service->has_restore_request_failed() ) {
                ostringstream errmsg;
-               errmsg << "IMSim::ExecutionControl::pre_multi_phase_init_processes():"
-                      << __LINE__
-                      << " ERROR: You indicated that you wanted to restore a "
-                      << "checkpoint => I AM THE MASTER <= RTI rejected the "
+               errmsg << "You indicated that you wanted to restore a "
+                      << "checkpoint => THIS IS THE MASTER FEDERATE <= RTI rejected the "
                       << "restore request!!!! Make sure that you are restoring "
                       << "the federates from an identical federation save set."
-                      << endl
+                      << "\n"
                       << "      See IEEE 1516.1-2010, Section 4.18 for "
                       << "further info for the reasons why the RTI would reject"
-                      << " the federation restore request..." << endl;
-               DebugHandler::terminate( errmsg.str() );
+                      << " the federation restore request...\n";
+               DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                return;
             }
 
             // Wait for RTI to inform us that the federation restore has
             // begun before informing the RTI that we are done.
-            federate->wait_for_federation_restore_begun();
+            save_restore_service->wait_for_federation_restore_begun();
 
             // Wait for RTI to inform us that the federation restore has
             // begun before informing the RTI that we are done.
-            federate->wait_until_federation_is_ready_to_restore();
+            save_restore_service->wait_until_federation_is_ready_to_restore();
 
-            // Signal RTI that the MASTER federate has already been loaded
+            // Signal RTI that the Master Federate has already been loaded
             // (above).
-            federate->inform_RTI_of_restore_completion();
+            save_restore_service->inform_RTI_of_restore_completion();
 
             // Wait until we get a callback to inform us that the federation
-            // restore is complete. if a non-NULL string is returned, there was
+            // restore is complete. if a non-nullptr string is returned, there was
             // an error so take appropriate action.
-            string const tStr = federate->wait_for_federation_restore_to_complete();
+            string tStr = save_restore_service->wait_for_federation_restore_to_complete();
             if ( tStr.length() ) {
-               federate->wait_for_federation_restore_failed_callback_to_complete();
+               save_restore_service->wait_for_federation_restore_failed_callback_to_complete();
 
                ostringstream errmsg;
-               errmsg << "IMSim::ExecutionControl::pre_multi_phase_init_processes():"
-                      << __LINE__
-                      << " ERROR: You indicated that you wanted to restore a "
-                      << "checkpoint => I AM THE MASTER <= "
-                      << "wait_for_federation_restore_to_complete() failed!!!" << endl;
-               errmsg << endl
+               errmsg << "You indicated that you wanted to restore a "
+                      << "checkpoint => THIS IS THE MASTER FEDERATE <= "
+                      << "wait_for_federation_restore_to_complete() failed!!!\n"
+                      << "\n"
                       << tStr;
-               DebugHandler::terminate( errmsg.str() );
+               DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                return;
             }
 
@@ -498,8 +493,8 @@ initiating restore request for '%s' with the RTI.\n",
                if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
                   string label_str;
                   StringUtilities::to_string( label_str, IMSim::STARTUP_SYNC_POINT );
-                  message_publish( MSG_NORMAL, "IMSim::ExecutionControl::pre_multi_phase_init_processes():%d Label: '%s'\n",
-                                   __LINE__, label_str.c_str() );
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                               string( "Label: '" ).append( label_str ).append( "'\n" ) );
                }
             }
             register_sync_point( IMSim::STARTUP_SYNC_POINT );
@@ -508,10 +503,10 @@ initiating restore request for '%s' with the RTI.\n",
             wait_for_sync_point_announced( IMSim::STARTUP_SYNC_POINT );
 
             // Restart myself...
-            manager->restart_initialization();
+            federate->restart_initialization();
 
             // Restart the checkpoint...
-            federate->restart_checkpoint();
+            save_restore_service->restart_checkpoint();
 
             // Achieve the "STARTUP" sync-point and wait for the
             // federation synchronize on it.
@@ -519,61 +514,62 @@ initiating restore request for '%s' with the RTI.\n",
 
             if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
                if ( is_late_joiner() ) {
-                  message_publish( MSG_NORMAL, "IMSim::ExecutionControl::pre_multi_phase_init_processes():%d\n\t\
-=> I AM THE MASTER ** originally a late joining federate ** <= Federation restore is complete\n    \
-Simulation has started and is now running...\n",
-                                   __LINE__ );
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                               "\n    => THIS IS THE MASTER FEDERATE ** originally a late joining federate ** <= Federation restore is complete\n    Simulation has started and is now running...\n" );
                } else {
-                  message_publish( MSG_NORMAL, "IMSim::ExecutionControl::pre_multi_phase_init_processes():%d\n    \
-=> I AM THE MASTER <= Federation restore is complete\n\t\
-Simulation has started and is now running...\n",
-                                   __LINE__ );
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                               "\n\t=> THIS IS THE MASTER FEDERATE <= Federation restore is complete\n\tSimulation has started and is now running...\n" );
                }
             }
 
-            federate->set_federate_has_begun_execution();
+            // FIXME: This probably isn't correct even with the new code.
+            current_execution_control_mode = EXECUTION_CONTROL_RUNNING;
+            save_restore_service->check_HLA_save_directory();
+
          } else {
             ostringstream errmsg;
-            errmsg << "IMSim::ExecutionControl::pre_multi_phase_init_processes():" << __LINE__
-                   << " ERROR: You indicated that you wanted to restore a checkpoint"
-                   << " => I AM THE MASTER <= but you failed to specify the"
-                   << "  checkpoint FILE NAME!" << endl;
-            DebugHandler::terminate( errmsg.str() );
+            errmsg << "You indicated that you wanted to restore a checkpoint"
+                   << " => THIS IS THE MASTER FEDERATE <= but you failed to specify the"
+                   << " checkpoint FILE NAME!\n";
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             return;
          }
       } else { // MASTER but restore was not specified
 
+         RTI1516_NAMESPACE::FederateHandleSet joined_federate_handles;
+
          // Setup all the RTI handles for the objects, attributes and interaction
          // parameters.
-         manager->setup_all_RTI_handles(); // NOLINT
+         object_service->setup_object_RTI_handles();           // NOLINT
+         interaction_service->setup_interaction_RTI_handles(); // NOLINT
 
          // Make sure all required federates have joined the federation.
          federate->wait_for_required_federates_to_join();
 
+         // Get the list of joined federates.
+         federate->get_joined_federate_handle_set( joined_federate_handles );
+
          // Register the initialization synchronization points used to control
          // the IMSim startup process.
-         register_sync_point( IMSim::SIM_CONFIG_SYNC_POINT,
-                              federate->get_joined_federate_handles() );
-         register_sync_point( IMSim::INITIALIZE_SYNC_POINT,
-                              federate->get_joined_federate_handles() );
-         register_sync_point( IMSim::STARTUP_SYNC_POINT,
-                              federate->get_joined_federate_handles() );
+         register_sync_point( IMSim::SIM_CONFIG_SYNC_POINT, joined_federate_handles );
+         register_sync_point( IMSim::INITIALIZE_SYNC_POINT, joined_federate_handles );
+         register_sync_point( IMSim::STARTUP_SYNC_POINT, joined_federate_handles );
 
          // Register all the user defined multiphase initialization
          // synchronization points just for the joined federates.
          register_all_sync_points( TrickHLA::MULTIPHASE_INIT_SYNC_POINT_LIST,
-                                   federate->get_joined_federate_handles() );
+                                   joined_federate_handles );
 
-         // Call publish_and_subscribe AFTER we've initialized the manager,
+         // Call publish_and_subscribe AFTER we've initialized the
          // federate, and FedAmb.
-         manager->publish_and_subscribe();
+         federate->publish_and_subscribe();
 
          // Reserve "SimConfig" object instance name.
          execution_configuration->reserve_object_name_with_RTI();
 
          // Reserve the RTI object instance names with the RTI, but only for
          // the objects that are locally owned.
-         manager->reserve_object_names_with_RTI();
+         object_service->reserve_object_names_with_RTI();
 
          // Wait for success or failure for the "SimConfig" name reservation.
          execution_configuration->wait_for_object_name_reservation();
@@ -582,19 +578,19 @@ Simulation has started and is now running...\n",
          // locally owned objects. Calling this function will block until all
          // the object instances names for the locally owned objects have been
          // reserved.
-         manager->wait_for_reservation_of_object_names();
+         object_service->wait_for_reservation_of_object_names();
 
          // Creates an RTI object instance and registers it with the RTI, but
          // only for the objects that we create.
-         manager->register_objects_with_RTI();
+         object_service->register_objects_with_RTI();
 
          // Setup the preferred order for all object attributes and interactions.
-         manager->setup_preferred_order_with_RTI();
+         object_service->setup_preferred_order_with_RTI();
 
          // Waits on the registration of all the required RTI object instances
          // with the RTI. Calling this function will block until all the
          // required object instances in the Federation have been registered.
-         manager->wait_for_registration_of_required_objects();
+         object_service->wait_for_registration_of_required_objects();
 
          // Wait for the "sim_config", "initialize", and "startup" sync-points
          // to be announced.
@@ -627,16 +623,17 @@ Simulation has started and is now running...\n",
       if ( determine_if_late_joining_or_restoring_federate() == TrickHLA::FEDERATE_JOIN_RESTORING ) {
 
          // make sure that we have a valid absolute path to the files.
-         federate->check_HLA_save_directory();
+         save_restore_service->check_HLA_save_directory();
 
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-            message_publish( MSG_NORMAL, "IMSim::ExecutionControl::pre_multi_phase_init_processes():%d \
-You indicated that you want a restore => I AM NOT THE MASTER <= \
-loading of the federate from the checkpoint file '%s'.\n",
-                             __LINE__, tRestoreName );
+            ostringstream msg;
+            msg << "You indicated that you want a restore => THIS IS NOT THE MASTER"
+                << " FEDERATE <= loading of the federate from the checkpoint file '"
+                << tRestoreName << "'.\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
-         string const restore_name = ( tRestoreName != NULL ) ? tRestoreName : "";
-         federate->restore_checkpoint( restore_name );
+         string const restore_name = ( tRestoreName != nullptr ) ? tRestoreName : "";
+         save_restore_service->restore_checkpoint( restore_name );
 
          //
          // Even though the multiphase initialization document does not tell
@@ -656,35 +653,31 @@ loading of the federate from the checkpoint file '%s'.\n",
          // re-registering all objects and this may lead to strange and
          // unexpected results in the restored federation...
          //
-         federate->copy_running_feds_into_known_feds();
+         save_restore_service->copy_running_feds_into_known_feds();
 
          // wait for RTI to inform us that the federation restore has
          // begun before informing the RTI that we are done.
-         federate->wait_for_federation_restore_begun();
+         save_restore_service->wait_for_federation_restore_begun();
 
          // wait for RTI to inform us that the federation restore has
          // begun before informing the RTI that we are done.
-         federate->wait_until_federation_is_ready_to_restore();
+         save_restore_service->wait_until_federation_is_ready_to_restore();
 
          // signal RTI that we are done loading.
-         federate->inform_RTI_of_restore_completion();
+         save_restore_service->inform_RTI_of_restore_completion();
 
          // wait until we get a callback to inform us that the federation
          // restore is complete...
-         string const tStr = federate->wait_for_federation_restore_to_complete();
+         string tStr = save_restore_service->wait_for_federation_restore_to_complete();
          if ( tStr.length() ) {
-            federate->wait_for_federation_restore_failed_callback_to_complete();
+            save_restore_service->wait_for_federation_restore_failed_callback_to_complete();
 
             ostringstream errmsg;
-            errmsg << "IMSim::ExecutionControl::pre_multi_phase_init_processes():"
-                   << __LINE__
-                   << " ERROR: You indicated that you wanted to restore a "
-                   << "checkpoint => I AM THE NOT MASTER <= "
-                   << "wait_for_federation_restore_to_complete() failed!!!"
-                   << endl
-                   << endl
+            errmsg << "You indicated that you wanted to restore a "
+                   << "checkpoint => THIS IS NOT THE MASTER FEDERATE <= "
+                   << "wait_for_federation_restore_to_complete() failed!!!\n\n"
                    << tStr;
-            DebugHandler::terminate( errmsg.str() );
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             return;
          }
 
@@ -692,10 +685,10 @@ loading of the federate from the checkpoint file '%s'.\n",
          wait_for_sync_point_announced( IMSim::STARTUP_SYNC_POINT );
 
          // restart myself...
-         manager->restart_initialization();
+         federate->restart_initialization();
 
          // restart the federate...
-         federate->restart_checkpoint();
+         save_restore_service->restart_checkpoint();
 
          // Achieve the "STARTUP" sync-point and wait for the federation
          // to be synchronized on it.
@@ -703,56 +696,56 @@ loading of the federate from the checkpoint file '%s'.\n",
 
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
             if ( is_late_joiner() ) {
-               message_publish( MSG_NORMAL, "IMSim::ExecutionControl::pre_multi_phase_init_processes():%d\n\t\
-=> I AM NOT THE MASTER ** originally late joining federate ** <= Federation restore is complete\n    \
-Simulation has started and is now running...\n",
-                                __LINE__ );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                            "\n\t=> THIS IS NOT THE MASTER FEDERATE ** originally late joining federate ** <= Federation restore is complete\n\tSimulation has started and is now running...\n" );
             } else {
-               message_publish( MSG_NORMAL, "IMSim::ExecutionControl::pre_multi_phase_init_processes2():%d\n    \
-=> I AM NOT THE MASTER <= Federation restore is complete\n    \
-Simulation has started and is now running...\n",
-                                __LINE__ );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                            "\n\t=> THIS IS NOT THE MASTER FEDERATE <= Federation restore is complete\n\tSimulation has started and is now running...\n" );
             }
          }
 
-         federate->set_federate_has_begun_execution();
-      } else { // non-MASTER federate; not restoring a checkpoint
+         // FIXME: This probably isn't correct even with the new code.
+         current_execution_control_mode = EXECUTION_CONTROL_RUNNING;
+         save_restore_service->check_HLA_save_directory();
+
+      } else { // non-Master Federate; not restoring a checkpoint
 
          // Setup all the RTI handles for the objects, attributes and interaction
          // parameters.
-         manager->setup_all_RTI_handles();
+         object_service->setup_object_RTI_handles();
+         interaction_service->setup_interaction_RTI_handles();
 
-         if ( !manager->is_late_joining_federate() ) {
-            //**** Non-Master federate that is Not late in joining the ****
+         if ( !federate->is_late_joining_federate() ) {
+            //**** Non-Master Federate that is Not late in joining the ****
             //**** federation, so it can participate in the multiphase ****
             //**** initialization process                              ****
 
-            // Call publish_and_subscribe AFTER we've initialized the manager,
+            // Call publish_and_subscribe AFTER we've initialized the
             // federate, and FedAmb.
-            manager->publish_and_subscribe();
+            federate->publish_and_subscribe();
 
             // Reserve the RTI object instance names with the RTI, but only for
             // the objects that are locally owned.
-            manager->reserve_object_names_with_RTI();
+            object_service->reserve_object_names_with_RTI();
 
             // Waits on the reservation of the RTI object instance names for the
             // locally owned objects. Calling this function will block until all
             // the object instances names for the locally owned objects have been
             // reserved.
-            manager->wait_for_reservation_of_object_names();
+            object_service->wait_for_reservation_of_object_names();
 
             // Creates an RTI object instance and registers it with the RTI, but
             // only for the objects that are locally owned.
-            manager->register_objects_with_RTI();
+            object_service->register_objects_with_RTI();
 
             // Setup the preferred order for all object attributes and interactions.
-            manager->setup_preferred_order_with_RTI();
+            object_service->setup_preferred_order_with_RTI();
 
             // Waits on the registration of all the required RTI object
             // instances with the RTI. Calling this function will block until
             // all the required object instances in the Federation have been
             // registered.
-            manager->wait_for_registration_of_required_objects();
+            object_service->wait_for_registration_of_required_objects();
 
             // Wait for the "sim_config", "initialize", and "startup" sync-points
             // to be announced.
@@ -774,12 +767,11 @@ Simulation has started and is now running...\n",
          } else {
             //**** Late Joining Federate. ****
 
-            if ( !federate->is_time_management_enabled() ) {
+            if ( !federate->get_time_management_service()->is_time_management_enabled() ) {
                ostringstream errmsg;
-               errmsg << "IMSim::ExecutionControl::pre_multi_phase_init_processes():" << __LINE__
-                      << " ERROR: Late joining federates that do not use HLA"
-                      << " time management are not supported yet!" << endl;
-               DebugHandler::terminate( errmsg.str() );
+               errmsg << "Late joining federates that do not use HLA"
+                      << " time management are not supported yet!\n";
+               DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                return;
             }
 
@@ -792,24 +784,24 @@ Simulation has started and is now running...\n",
             execution_configuration->wait_for_registration();
 
             // Request a simulation configuration object update.
-            manager->request_data_update( execution_configuration->get_name() );
+            object_service->request_data_update( execution_configuration->get_name() );
 
             // Wait for the "Simulation Configuration" object attribute reflection.
             execution_configuration->wait_for_update();
 
-            // Call publish_and_subscribe AFTER we've initialized the manager,
+            // Call publish_and_subscribe AFTER we've initialized the
             // federate, and FedAmb.
-            manager->publish_and_subscribe();
+            federate->publish_and_subscribe();
 
             // Wait for all objects to be discovered, if necessary.
-            manager->wait_for_discovery_of_objects();
+            object_service->wait_for_discovery_of_objects();
 
             // If this is a rejoining federate, re-aquire ownership of its attributes.
-            if ( manager->is_this_a_rejoining_federate() ) {
+            if ( is_this_a_rejoining_federate() ) {
 
                // Force ownership restore from other federate(s) and wait for
                // the ownership to complete before proceeding.
-               manager->pull_ownership_upon_rejoin();
+               object_service->pull_ownership_upon_rejoin();
             } else {
 
                // Federate is not rejoining the federation. proceed with reserving
@@ -817,27 +809,27 @@ Simulation has started and is now running...\n",
 
                // Reserve the RTI object instance names with the RTI, but only for
                // the objects that are locally owned.
-               manager->reserve_object_names_with_RTI();
+               object_service->reserve_object_names_with_RTI();
 
                // Waits on the reservation of the RTI object instance names for the
                // locally owned objects. Calling this function will block until all
                // the object instances names for the locally owned objects have been
                // reserved.
-               manager->wait_for_reservation_of_object_names();
+               object_service->wait_for_reservation_of_object_names();
 
                // Creates an RTI object instance and registers it with the RTI, but
                // only for the objects that are locally owned.
-               manager->register_objects_with_RTI();
+               object_service->register_objects_with_RTI();
             }
 
             // Setup the preferred order for all object attributes and interactions.
-            manager->setup_preferred_order_with_RTI();
+            object_service->setup_preferred_order_with_RTI();
 
             // Waits on the registration of all the required RTI object
             // instances with the RTI. Calling this function will block until
             // all the required object instances in the Federation have been
             // registered.
-            manager->wait_for_registration_of_required_objects();
+            object_service->wait_for_registration_of_required_objects();
          }
       }
    }
@@ -848,7 +840,7 @@ Simulation has started and is now running...\n",
  */
 FederateJoinConstraintsEnum ExecutionControl::determine_if_late_joining_or_restoring_federate()
 {
-   SleepTimeout print_timer( federate->wait_status_time );
+   SleepTimeout print_timer;
    SleepTimeout sleep_timer;
 
    // Block until we have determined if we are a late joining federate.
@@ -875,8 +867,8 @@ FederateJoinConstraintsEnum ExecutionControl::determine_if_late_joining_or_resto
 
       // when we receive the signal to restore, set the flag.
       if ( !late_joiner_determined
-           && federate->has_restore_been_announced()
-           && federate->is_start_to_restore() ) {
+           && save_restore_service->has_restore_been_announced()
+           && save_restore_service->is_start_to_restore() ) {
          set_restore_determined( true );
          set_restore_federate( true );
       }
@@ -898,20 +890,18 @@ FederateJoinConstraintsEnum ExecutionControl::determine_if_late_joining_or_resto
                sleep_timer.reset();
                if ( !federate->is_execution_member() ) {
                   ostringstream errmsg;
-                  errmsg << "IMSim::ExecutionControl::determine_if_late_joining_or_restoring_federate_IMSim():" << __LINE__
-                         << " ERROR: Unexpectedly the Federate is no longer an execution member."
+                  errmsg << "Unexpectedly the Federate is no longer an execution member."
                          << " This means we are either not connected to the"
                          << " RTI or we are no longer joined to the federation"
                          << " execution because someone forced our resignation at"
-                         << " the Central RTI Component (CRC) level!" << endl;
-                  DebugHandler::terminate( errmsg.str() );
+                         << " the Central RTI Component (CRC) level!\n";
+                  DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                }
             }
 
             if ( print_timer.timeout( wallclock_time ) ) {
                print_timer.reset();
-               message_publish( MSG_NORMAL, "IMSim::ExecutionControl::determine_if_late_joining_or_restoring_federate_IMSim():%d Waiting...\n",
-                                __LINE__ );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Waiting...\n" );
             }
          }
       }
@@ -920,24 +910,21 @@ FederateJoinConstraintsEnum ExecutionControl::determine_if_late_joining_or_resto
    if ( late_joiner_determined ) {
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-         message_publish( MSG_NORMAL, "IMSim::ExecutionControl::determine_if_late_joining_or_restoring_federate_IMSim():%d Late Joining Federate:%s\n",
-                          __LINE__, ( is_late_joiner() ? "Yes" : "No" ) );
+         ostringstream msg;
+         msg << "Late Joining Federate:" << ( is_late_joiner() ? "Yes" : "No" ) << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
       return TrickHLA::FEDERATE_JOIN_LATE;
 
    } else if ( is_restore_determined() ) {
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-         message_publish( MSG_NORMAL, "IMSim::ExecutionControl::determine_if_late_joining_or_restoring_federate_IMSim():%d Restoring the Federate!\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Restoring the Federate!\n" );
       }
       return TrickHLA::FEDERATE_JOIN_RESTORING;
 
    } else {
-      ostringstream errmsg;
-      errmsg << "IMSim::ExecutionControl::determine_if_late_joining_or_restoring_federate_IMSim():"
-             << __LINE__ << " ERROR: Failed to determine if late joiner or restore federate!!!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Failed to determine if late joiner or restore federate!\n" );
    }
 
    return TrickHLA::FEDERATE_JOIN_EARLY_OR_LATE;
@@ -950,7 +937,6 @@ FederateJoinConstraintsEnum ExecutionControl::determine_if_late_joining_or_resto
 */
 void ExecutionControl::post_multi_phase_init_processes()
 {
-
    if ( is_master() ) {
       // Let the late joining federates know that we have completed initialization.
       register_sync_point( IMSim::INIT_COMPLETE_SYNC_POINT );
@@ -959,12 +945,12 @@ void ExecutionControl::post_multi_phase_init_processes()
    // When we join the federation, setup the list of current federates.
    // When a federate joins / resigns, this list will be automatically
    // updated by each federate.
-   federate->load_and_print_running_federate_names();
+   federate->update_and_print_joined_federates();
 
    // Setup HLA time management.
    federate->setup_time_management();
 
-   if ( manager->is_late_joining_federate() ) {
+   if ( federate->is_late_joining_federate() ) {
       // Jump to the GALT time, otherwise we will not be in sync with the
       // other federates on the HLA logical timeline.
       federate->time_advance_request_to_GALT();
@@ -1009,12 +995,8 @@ void ExecutionControl::setup_interaction_ref_attributes()
    freeze_interaction = reinterpret_cast< Interaction * >(
       alloc_type( freeze_inter_count, "TrickHLA::Interaction" ) );
 
-   if ( freeze_interaction == NULL ) {
-      ostringstream errmsg;
-      errmsg << "IMSim::ExecutionControl::setup_interaction_ref_attributes():" << __LINE__
-             << " FAILED to allocate enough memory for Interaction specialized"
-             << " to FREEZE the sim!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( freeze_interaction == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Failed to allocate enough memory for Interaction specialized to FREEZE the sim!\n" );
       return;
    }
 
@@ -1022,11 +1004,8 @@ void ExecutionControl::setup_interaction_ref_attributes()
       reinterpret_cast< FreezeInteractionHandler * >(
          alloc_type( 1, "IMSim::FreezeInteractionHandler" ) );
 
-   if ( freeze_handler == NULL ) {
-      ostringstream errmsg;
-      errmsg << "IMSim::ExecutionControl::setup_interaction_ref_attributes():" << __LINE__
-             << " FAILED to allocate enough memory for FreezeInteractionHandler!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( freeze_handler == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Failed to allocate enough memory for FreezeInteractionHandler!\n" );
       return;
    }
 
@@ -1037,20 +1016,16 @@ void ExecutionControl::setup_interaction_ref_attributes()
    // Configure the Freeze interaction handler.
    freeze_interaction->set_handler( freeze_handler );
    freeze_interaction->set_FOM_name( "Freeze" );
-   freeze_interaction->set_publish();
-   freeze_interaction->set_subscribe();
+   freeze_interaction->set_publish( true );
+   freeze_interaction->set_subscribe( true );
 
    // Configure the Parameters.
    freeze_interaction->set_parameter_count( 1 );
    Parameter *tParm = reinterpret_cast< Parameter * >(
       alloc_type( freeze_interaction->get_parameter_count(), "TrickHLA::Parameter" ) );
 
-   if ( tParm == NULL ) {
-      ostringstream errmsg;
-      errmsg << "IMSim::ExecutionControl::setup_interaction_ref_attributes():" << __LINE__
-             << " FAILED to allocate enough memory for the parameters of the"
-             << " FREEZE interaction!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( tParm == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Failed to allocate enough memory for the parameters of the FREEZE interaction!\n" );
       return;
    }
    tParm[0].set_FOM_name( "time" );
@@ -1068,12 +1043,11 @@ void ExecutionControl::setup_interaction_ref_attributes()
    // of the structure.
    ATTRIBUTES *time_attr;
    time_attr = static_cast< ATTRIBUTES * >( malloc( 2 * sizeof( ATTRIBUTES ) ) );
-   if ( time_attr == NULL ) {
+   if ( time_attr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "IMSim::ExecutionControl::setup_interaction_ref_attributes():" << __LINE__
-             << " FAILED to allocate enough memory for the ATTRIBUTES for the"
-             << " 'time' value of the FREEZE interaction!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Failed to allocate enough memory for the ATTRIBUTES for the"
+             << " 'time' value of the FREEZE interaction!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 
@@ -1082,40 +1056,40 @@ void ExecutionControl::setup_interaction_ref_attributes()
    // element as an ending marker of the ATTRIBUTES.
    int attr_index = 0;
 
-   // loop until the current ATTRIBUTES name is a NULL string
+   // loop until the current ATTRIBUTES name is a nullptr string
    while ( strcmp( attrIMSim__FreezeInteractionHandler[attr_index].name, "" ) != 0 ) {
       if ( strcmp( attrIMSim__FreezeInteractionHandler[attr_index].name, "time" ) == 0 ) {
-         memcpy( &time_attr[0], // flawfinder: ignore
-                 &attrIMSim__FreezeInteractionHandler[attr_index],
-                 sizeof( ATTRIBUTES ) );
+         std::memcpy( &time_attr[0], // flawfinder: ignore
+                      &attrIMSim__FreezeInteractionHandler[attr_index],
+                      sizeof( ATTRIBUTES ) );
       }
       ++attr_index;
    }
 
    // Now that we have hit the end of the ATTRIBUTES array, copy the last
    // entry into my time_attr array to make it a valid ATTRIBUTE array.
-   memcpy( &time_attr[1], // flawfinder: ignore
-           &attrIMSim__FreezeInteractionHandler[attr_index],
-           sizeof( ATTRIBUTES ) );
+   std::memcpy( &time_attr[1], // flawfinder: ignore
+                &attrIMSim__FreezeInteractionHandler[attr_index],
+                sizeof( ATTRIBUTES ) );
 
    if ( DebugHandler::show( DEBUG_LEVEL_9_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
       ostringstream msg2;
-      msg2 << "IMSim::ExecutionControl::setup_interaction_ref_attributes():" << __LINE__ << endl
-           << "--------------- Trick REF-Attributes ---------------" << endl
-           << " FOM-Interaction:'" << freeze_interaction->get_FOM_name() << "'" << endl;
-      message_publish( MSG_NORMAL, msg2.str().c_str() );
+      msg2 << "\n"
+           << "--------------- Trick REF-Attributes ---------------\n"
+           << " FOM-Interaction:'" << freeze_interaction->get_FOM_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Initialize the TrickHLA Interaction before we use it.
-   freeze_interaction->initialize( this->manager );
+   freeze_interaction->initialize( this->federate );
 
    if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
       ostringstream msg2;
-      msg2 << "IMSim::ExecutionControl::setup_interaction_ref_attributes():" << __LINE__
+      msg2 << "\n"
            << " FOM-Parameter:'" << tParm[0].get_FOM_name() << "'"
            << " NOTE: This is an auto-generated parameter so there is no"
-           << " associated 'Trick-Name'." << endl;
-      message_publish( MSG_NORMAL, msg2.str().c_str() );
+           << " associated 'Trick-Name'.\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Initialize the TrickHLA Parameter. Since we built the interaction handler
@@ -1133,14 +1107,11 @@ void ExecutionControl::setup_interaction_ref_attributes()
 void ExecutionControl::setup_object_RTI_handles()
 {
    ExecutionConfiguration *ExCO = get_execution_configuration();
-   if ( ExCO == NULL ) {
-      ostringstream errmsg;
-      errmsg << "IMSim::ExecutionControl::setup_object_RTI_handles():" << __LINE__
-             << " ERROR: Unexpected NULL SimConfig!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( ExCO == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr SimConfig!\n" );
       return;
    }
-   manager->setup_object_RTI_handles( 1, ExCO );
+   object_service->setup_object_RTI_handles( 1, ExCO );
 }
 
 /*!
@@ -1148,17 +1119,15 @@ void ExecutionControl::setup_object_RTI_handles()
  */
 void ExecutionControl::setup_interaction_RTI_handles()
 {
-   // Ask the manager to setup the Freeze interaction RTI handles.
-   manager->setup_interaction_RTI_handles( 1, freeze_interaction );
-
-   return;
+   // Ask the object_service to setup the Freeze interaction RTI handles.
+   interaction_service->setup_interaction_RTI_handles( 1, freeze_interaction );
 }
 
 /*! Add initialization synchronization points to regulate startup. */
 void ExecutionControl::add_initialization_sync_points()
 {
    // Add the IMSim initialization synchronization points used for startup
-   // regulation to the sync-point manager.
+   // regulation to the sync-point object_service.
    add_sync_point( IMSim::SIM_CONFIG_SYNC_POINT, IMSim::IMSIM_SYNC_POINT_LIST );
    add_sync_point( IMSim::INITIALIZE_SYNC_POINT, IMSim::IMSIM_SYNC_POINT_LIST );
    add_sync_point( IMSim::STARTUP_SYNC_POINT, IMSim::IMSIM_SYNC_POINT_LIST );
@@ -1190,24 +1159,53 @@ void ExecutionControl::sync_point_announced(
       string init_complete_sp_label;
       StringUtilities::to_string( init_complete_sp_label, IMSim::INIT_COMPLETE_SYNC_POINT );
       ostringstream errmsg;
-      errmsg << "IMSim::ExecutionControl::sync_point_announced():" << __LINE__
-             << " ERROR: All multiphase initialization sync-points were not"
+      errmsg << "All multiphase initialization sync-points were not"
              << " synchronized by the time the '" << init_complete_sp_label
              << "' sync-point label was announced. Make sure all federates"
              << " are configured to use all the multiphase initialization"
              << " sync-points. The state of the multiphase initialization"
-             << " sync-points configured for this federate:" << endl
-             << to_string( TrickHLA::MULTIPHASE_INIT_SYNC_POINT_LIST ) << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " sync-points configured for this federate:\n"
+             << to_string( TrickHLA::MULTIPHASE_INIT_SYNC_POINT_LIST ) << "\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
+
+   // Check for the case when the SyncPoint is FEDSAVE_SYNC_POINT.
+   if ( label.compare( IMSim::FEDSAVE_SYNC_POINT ) == 0 ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
+         string save_sp_label;
+         StringUtilities::to_string( save_sp_label, IMSim::FEDSAVE_SYNC_POINT );
+         ostringstream const msg2;
+         msg2 << save_sp_label << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
+      }
+      // Acieve the Save synchronization point.
+      achieve_sync_point( IMSim::FEDSAVE_SYNC_POINT );
+   }
+}
+
+/*!
+ * @job_class{scheduled}
+ */
+void ExecutionControl::sync_point_federation_synchronized(
+   wstring const &label )
+{
+   // Call the SyncPointManagerBase method.
+   SyncPointManagerBase::sync_point_federation_synchronized( label );
+
+   // Check for the case when the SYncPoint is FEDSAVE_SYNC_POINT.
+   if ( label.compare( IMSim::FEDSAVE_SYNC_POINT ) == 0 ) {
+      save_sync_point = true;
+   }
+
+   return;
 }
 
 void ExecutionControl::publish()
 {
-   // Check to see if we are the Master federate.
+   // Check to see if we are the Master Federate.
    if ( is_master() ) {
-      // Publish the simulation configuration if we are the master federate.
+      // Publish the simulation configuration if we are the Master Federate.
       execution_configuration->publish_object_attributes();
 
       // Publish the freeze_interactions.
@@ -1220,7 +1218,7 @@ void ExecutionControl::publish()
 void ExecutionControl::unpublish()
 {
    if ( is_master() ) {
-      // Unpublish the execution configuration if we are the master federate.
+      // Unpublish the execution configuration if we are the Master Federate.
       execution_configuration->unpublish_all_object_attributes();
 
       // Unpublish all the freeze_interactions.
@@ -1250,10 +1248,10 @@ void ExecutionControl::unpublish()
 void ExecutionControl::subscribe()
 {
    if ( !is_master() ) {
-      // Subscribe to the execution configuration if we are not the master federate.
+      // Subscribe to the execution configuration if we are not the Master Federate.
       execution_configuration->subscribe_to_object_attributes();
 
-      // Subscribe to the Freeze interactions if this is not the Master federate.
+      // Subscribe to the Freeze interactions if this is not the Master Federate.
       for ( int n = 0; n < freeze_inter_count; ++n ) {
          freeze_interaction[n].subscribe_to_interaction();
       }
@@ -1263,7 +1261,7 @@ void ExecutionControl::subscribe()
 void ExecutionControl::unsubscribe()
 {
    if ( !is_master() ) {
-      // Unsubscribe from the execution configuration if we are NOT the Master federate.
+      // Unsubscribe from the execution configuration if we are NOT the Master Federate.
       execution_configuration->unsubscribe_all_object_attributes();
 
       // Unsubscribe from all the freeze_interactions.
@@ -1313,11 +1311,13 @@ bool ExecutionControl::receive_interaction(
             if ( received_as_TSO ) {
                Int64Time _time;
                _time.set( theTime );
-               message_publish( MSG_NORMAL, "IMSim::ExecutionControl::receive_interaction(FREEZE):%d ID:%s, HLA-time:%G\n",
-                                __LINE__, handle.c_str(), _time.get_time_in_seconds() );
+               ostringstream msg;
+               msg << "Handle:" << handle << ", HLA-time:" << _time.get_time_in_seconds() << " seconds\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             } else {
-               message_publish( MSG_NORMAL, "IMSim::ExecutionControl::receive_interaction(FREEZE):%d ID:%s\n",
-                                __LINE__, handle.c_str() );
+               ostringstream msg;
+               msg << "Handle:" << handle << "\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
          }
 
@@ -1433,12 +1433,9 @@ void ExecutionControl::set_next_execution_control_mode(
    TrickHLA::ExecutionControlEnum exec_control )
 {
 
-   // This should only be called by the Master federate.
+   // This should only be called by the Master Federate.
    if ( !is_master() ) {
-      ostringstream errmsg;
-      errmsg << "IMSim::ExecutionControl::set_next_execution_mode():" << __LINE__
-             << " ERROR: This should only be called by the Master federate!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "This should only be called by the Master Federate!\n" );
       return;
    }
 
@@ -1475,7 +1472,7 @@ void ExecutionControl::set_next_execution_control_mode(
          // Set the next mode times.
          this->next_mode_scenario_time = get_scenario_time(); // Immediate
          this->next_mode_cte_time      = get_cte_time();
-         if ( this->next_mode_cte_time > -std::numeric_limits< double >::max() ) {
+         if ( this->next_mode_cte_time > std::numeric_limits< double >::lowest() ) {
             this->next_mode_cte_time = this->next_mode_cte_time + get_time_padding(); // Some time in the future.
          }
          break;
@@ -1489,7 +1486,7 @@ void ExecutionControl::set_next_execution_control_mode(
          // Set the next mode times.
          this->next_mode_scenario_time = get_scenario_time() + this->time_padding; // Some time in the future.
          this->next_mode_cte_time      = get_cte_time();
-         if ( this->next_mode_cte_time > -std::numeric_limits< double >::max() ) {
+         if ( this->next_mode_cte_time > std::numeric_limits< double >::lowest() ) {
             this->next_mode_cte_time = this->next_mode_cte_time + get_time_padding(); // Some time in the future.
          }
 
@@ -1513,10 +1510,8 @@ void ExecutionControl::set_next_execution_control_mode(
          this->requested_execution_control_mode = TrickHLA::EXECUTION_CONTROL_UNINITIALIZED;
          if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
             ostringstream errmsg;
-            errmsg << "IMSim::ExecutionControl::set_next_execution_mode():"
-                   << __LINE__ << " WARNING: Unknown execution mode value: "
-                   << exec_control << endl;
-            message_publish( MSG_WARNING, errmsg.str().c_str() );
+            errmsg << "Unknown execution mode value: " << exec_control << "\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
          }
          break;
       }
@@ -1530,23 +1525,21 @@ bool ExecutionControl::check_mode_transition_request()
       return false;
    }
 
-   // Only the Master federate receives and processes Mode Transition Requests.
+   // Only the Master Federate receives and processes Mode Transition Requests.
    if ( !is_master() ) {
       ostringstream errmsg;
-      errmsg << "IMSim::ExecutionControl::check_mode_transition_request():"
-             << __LINE__ << " WARNING: Received Mode Transition Request and not Master: "
-             << mtr_enum_to_string( this->pending_mtr ) << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      errmsg << "Received Mode Transition Request and not Master: "
+             << mtr_enum_to_string( this->pending_mtr ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       return false;
    }
 
    // First check to see if this is a valid MTR.
    if ( !is_mtr_valid( this->pending_mtr ) ) {
       ostringstream errmsg;
-      errmsg << "IMSim::ExecutionControl::check_mode_transition_request():"
-             << __LINE__ << " WARNING: Invalid Mode Transition Request: "
-             << mtr_enum_to_string( this->pending_mtr ) << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      errmsg << "Invalid Mode Transition Request: "
+             << mtr_enum_to_string( this->pending_mtr ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       return false;
    }
 
@@ -1574,26 +1567,25 @@ bool ExecutionControl::process_mode_transition_request()
    // Print diagnostic message if appropriate.
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
       ostringstream msg;
-      msg << "=============================================================" << endl
-          << "IMSim::ExecutionControl::process_mode_transition_request()" << endl
-          << "\t current_scenario_time:     " << setprecision( 18 ) << scenario_timeline->get_time() << endl
-          << "\t scenario_time_epoch:       " << setprecision( 18 ) << scenario_timeline->get_epoch() << endl
-          << "\t scenario_time_epoch(ExCO): " << setprecision( 18 ) << scenario_time_epoch << endl
-          << "\t scenario_time_sim_offset:  " << setprecision( 18 ) << scenario_timeline->get_sim_offset() << endl
-          << "\t Current HLA grant time:    " << federate->get_granted_time().get_time_in_seconds() << endl
-          << "\t Current HLA request time:  " << federate->get_requested_time().get_time_in_seconds() << endl
-          << "\t current_sim_time:          " << setprecision( 18 ) << sim_timeline->get_time() << endl
-          << "\t simulation_time_epoch:     " << setprecision( 18 ) << sim_timeline->get_epoch() << endl;
+      msg << "\n"
+          << "\t current_scenario_time:     " << setprecision( 18 ) << scenario_timeline->get_time() << "\n"
+          << "\t scenario_time_epoch:       " << setprecision( 18 ) << scenario_timeline->get_epoch() << "\n"
+          << "\t scenario_time_epoch(ExCO): " << setprecision( 18 ) << scenario_time_epoch << "\n"
+          << "\t scenario_time_sim_offset:  " << setprecision( 18 ) << scenario_timeline->get_sim_offset() << "\n"
+          << "\t Current HLA grant time:    " << federate->get_granted_time().get_time_in_seconds() << "\n"
+          << "\t Current HLA request time:  " << federate->get_requested_time().get_time_in_seconds() << "\n"
+          << "\t current_sim_time:          " << setprecision( 18 ) << sim_timeline->get_time() << "\n"
+          << "\t simulation_time_epoch:     " << setprecision( 18 ) << sim_timeline->get_epoch() << "\n";
       if ( does_cte_timeline_exist() ) {
-         msg << "\t current_CTE_time:          " << setprecision( 18 ) << cte_timeline->get_time() << endl
-             << "\t CTE_time_epoch:            " << setprecision( 18 ) << cte_timeline->get_epoch() << endl;
+         msg << "\t current_CTE_time:          " << setprecision( 18 ) << cte_timeline->get_time() << "\n"
+             << "\t CTE_time_epoch:            " << setprecision( 18 ) << cte_timeline->get_epoch() << "\n";
       }
-      msg << "\t next_mode_scenario_time:   " << setprecision( 18 ) << next_mode_scenario_time << endl
-          << "\t next_mode_cte_time:        " << setprecision( 18 ) << next_mode_cte_time << endl
-          << "\t scenario_freeze_time:      " << setprecision( 18 ) << scenario_freeze_time << endl
-          << "\t simulation_freeze_time:    " << setprecision( 18 ) << simulation_freeze_time << endl
-          << "=============================================================" << endl;
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      msg << "\t next_mode_scenario_time:   " << setprecision( 18 ) << next_mode_scenario_time << "\n"
+          << "\t next_mode_cte_time:        " << setprecision( 18 ) << next_mode_cte_time << "\n"
+          << "\t scenario_freeze_time:      " << setprecision( 18 ) << scenario_freeze_time << "\n"
+          << "\t simulation_freeze_time:    " << setprecision( 18 ) << simulation_freeze_time << "\n"
+          << "=============================================================\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Check Mode Transition Request.
@@ -1634,7 +1626,19 @@ bool ExecutionControl::process_mode_transition_request()
             freeze_mode_announce();
 
             // Tell Trick to go into freeze at the appointed time.
-            the_exec->freeze( this->simulation_freeze_time );
+            // If the freeze time is in the past then we need to freeze now.
+            if ( get_simulation_freeze_time() > the_exec->get_sim_time() ) {
+               the_exec->freeze( get_simulation_freeze_time() );
+            } else {
+               if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
+                  ostringstream errmsg;
+                  errmsg << "IMSim::ExecutionControl::process_mode_transition_request():" << __LINE__
+                         << " The freeze time " << setprecision( 18 ) << get_simulation_freeze_time()
+                         << " seconds, is unexpectedly in the past!\n";
+                  message_publish( MSG_WARNING, errmsg.str().c_str() );
+               }
+               the_exec->freeze();
+            }
 
             // The freeze transition logic will be done just before entering
             // Freeze. This is done in the TrickHLA::Federate::freeze_init()
@@ -1684,14 +1688,13 @@ bool ExecutionControl::process_execution_control_updates()
       return false;
    }
 
-   // The Master federate should never have to process ExCO updates.
+   // The Master Federate should never have to process ExCO updates.
    if ( is_master() ) {
       ostringstream errmsg;
-      errmsg << "IMSim::ExecutionControl::process_execution_control_updates():"
-             << __LINE__ << " WARNING: Master receive an ExCO update: "
+      errmsg << "Master receive an ExCO update: "
              << execution_control_enum_to_string( this->requested_execution_control_mode )
-             << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+             << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 
       // Return that no mode changes occurred.
       return false;
@@ -1704,13 +1707,12 @@ bool ExecutionControl::process_execution_control_updates()
    // Check for consistency between ExecutionControl and ExCO.
    if ( exco_cem != execution_control_enum_to_int16( this->current_execution_control_mode ) ) {
       ostringstream errmsg;
-      errmsg << "IMSim::ExecutionControl::process_execution_control_updates():"
-             << __LINE__ << " WARNING: Current execution mode mismatch between ExecutionControl ("
+      errmsg << "Current execution mode mismatch between ExecutionControl ("
              << execution_control_enum_to_string( this->current_execution_control_mode )
              << ") and the ExCO current execution mode ("
              << execution_mode_enum_to_string( exco_cem )
-             << ")!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+             << ")!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    }
 
    // Check for change in execution mode.
@@ -1736,10 +1738,9 @@ bool ExecutionControl::process_execution_control_updates()
       }
       default: {
          ostringstream errmsg;
-         errmsg << "IMSim::ExecutionControl::process_execution_control_updates():"
-                << __LINE__ << " WARNING: Invalid ExCO next execution mode: "
-                << execution_mode_enum_to_string( exco_nem ) << "!" << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         errmsg << "Invalid ExCO next execution mode: "
+                << execution_mode_enum_to_string( exco_nem ) << "!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 
          // Return that no mode changes occurred.
          return false;
@@ -1771,13 +1772,12 @@ bool ExecutionControl::process_execution_control_updates()
 
          } else {
             ostringstream errmsg;
-            errmsg << "IMSim::ExecutionControl::process_execution_control_updates():"
-                   << __LINE__ << " WARNING: Execution mode mismatch between current mode ("
+            errmsg << "Execution mode mismatch between current mode ("
                    << execution_control_enum_to_string( this->current_execution_control_mode )
                    << ") and the requested execution mode ("
                    << execution_control_enum_to_string( this->requested_execution_control_mode )
-                   << ")!" << endl;
-            message_publish( MSG_WARNING, errmsg.str().c_str() );
+                   << ")!\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 
             // Return that no mode changes occurred.
             return false;
@@ -1830,13 +1830,12 @@ bool ExecutionControl::process_execution_control_updates()
             }
             default: {
                ostringstream errmsg;
-               errmsg << "IMSim::ExecutionControl::process_execution_control_updates():"
-                      << __LINE__ << " WARNING: Execution mode mismatch between current mode ("
+               errmsg << "Execution mode mismatch between current mode ("
                       << execution_control_enum_to_string( this->current_execution_control_mode )
                       << ") and the requested execution mode ("
                       << execution_control_enum_to_string( this->requested_execution_control_mode )
-                      << ")!" << endl;
-               message_publish( MSG_WARNING, errmsg.str().c_str() );
+                      << ")!\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 
                // Return that no mode changes occurred.
                return false;
@@ -1851,13 +1850,12 @@ bool ExecutionControl::process_execution_control_updates()
             case TrickHLA::EXECUTION_CONTROL_SHUTDOWN: {
                // Print out a diagnostic warning message.
                ostringstream errmsg;
-               errmsg << "IMSim::ExecutionControl::process_execution_control_updates():"
-                      << __LINE__ << " WARNING: Execution mode mismatch between current mode ("
+               errmsg << "Execution mode mismatch between current mode ("
                       << execution_control_enum_to_string( this->current_execution_control_mode )
                       << ") and the requested execution mode ("
                       << execution_control_enum_to_string( this->requested_execution_control_mode )
-                      << ")!" << endl;
-               message_publish( MSG_WARNING, errmsg.str().c_str() );
+                      << ")!\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 
                // Mark the current execution mode as SHUTDOWN.
                this->current_execution_control_mode = TrickHLA::EXECUTION_CONTROL_SHUTDOWN;
@@ -1873,30 +1871,42 @@ bool ExecutionControl::process_execution_control_updates()
                // Print diagnostic message if appropriate.
                if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
                   ostringstream msg;
-                  msg << "ExecutionControl::process_execution_control_updates():" << __LINE__ << endl
-                      << "\t current_scenario_time:     " << setprecision( 18 ) << scenario_timeline->get_time() << endl
-                      << "\t scenario_time_epoch:       " << setprecision( 18 ) << scenario_timeline->get_epoch() << endl
-                      << "\t scenario_time_epoch(ExCO): " << setprecision( 18 ) << scenario_time_epoch << endl
-                      << "\t scenario_time_sim_offset:  " << setprecision( 18 ) << scenario_timeline->get_sim_offset() << endl
-                      << "\t current_sim_time:          " << setprecision( 18 ) << sim_timeline->get_time() << endl
-                      << "\t simulation_time_epoch:     " << setprecision( 18 ) << sim_timeline->get_epoch() << endl;
+                  msg << "\n"
+                      << "\t current_scenario_time:     " << setprecision( 18 ) << scenario_timeline->get_time() << "\n"
+                      << "\t scenario_time_epoch:       " << setprecision( 18 ) << scenario_timeline->get_epoch() << "\n"
+                      << "\t scenario_time_epoch(ExCO): " << setprecision( 18 ) << scenario_time_epoch << "\n"
+                      << "\t scenario_time_sim_offset:  " << setprecision( 18 ) << scenario_timeline->get_sim_offset() << "\n"
+                      << "\t current_sim_time:          " << setprecision( 18 ) << sim_timeline->get_time() << "\n"
+                      << "\t simulation_time_epoch:     " << setprecision( 18 ) << sim_timeline->get_epoch() << "\n";
                   if ( does_cte_timeline_exist() ) {
-                     msg << "\t current_CTE_time:          " << setprecision( 18 ) << cte_timeline->get_time() << endl
-                         << "\t CTE_time_epoch:            " << setprecision( 18 ) << cte_timeline->get_epoch() << endl;
+                     msg << "\t current_CTE_time:          " << setprecision( 18 ) << cte_timeline->get_time() << "\n"
+                         << "\t CTE_time_epoch:            " << setprecision( 18 ) << cte_timeline->get_epoch() << "\n";
                   }
-                  msg << "\t next_mode_scenario_time:   " << setprecision( 18 ) << next_mode_scenario_time << endl
-                      << "\t next_mode_cte_time:        " << setprecision( 18 ) << next_mode_cte_time << endl
-                      << "\t scenario_freeze_time:      " << setprecision( 18 ) << scenario_freeze_time << endl
-                      << "\t simulation_freeze_time:    " << setprecision( 18 ) << simulation_freeze_time << endl
-                      << "=============================================================" << endl;
-                  message_publish( MSG_NORMAL, msg.str().c_str() );
+                  msg << "\t next_mode_scenario_time:   " << setprecision( 18 ) << next_mode_scenario_time << "\n"
+                      << "\t next_mode_cte_time:        " << setprecision( 18 ) << next_mode_cte_time << "\n"
+                      << "\t scenario_freeze_time:      " << setprecision( 18 ) << scenario_freeze_time << "\n"
+                      << "\t simulation_freeze_time:    " << setprecision( 18 ) << simulation_freeze_time << "\n"
+                      << "=============================================================\n";
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
                }
 
                // Announce the pending freeze.
                freeze_mode_announce();
 
                // Tell Trick to go into freeze at the appointed time.
-               the_exec->freeze( this->simulation_freeze_time );
+               // If the freeze time is in the past then we need to freeze now.
+               if ( get_simulation_freeze_time() > the_exec->get_sim_time() ) {
+                  the_exec->freeze( get_simulation_freeze_time() );
+               } else {
+                  if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
+                     ostringstream errmsg;
+                     errmsg << "IMSim::ExecutionControl::process_execution_control_updates():" << __LINE__
+                            << " The freeze time " << setprecision( 18 ) << get_simulation_freeze_time()
+                            << " seconds, is unexpectedly in the past!\n";
+                     message_publish( MSG_WARNING, errmsg.str().c_str() );
+                  }
+                  the_exec->freeze();
+               }
 
                // The freeze transition logic will be done just before entering
                // Freeze. This is done in the TrickHLA::Federate::freeze_init()
@@ -1905,13 +1915,12 @@ bool ExecutionControl::process_execution_control_updates()
             }
             default: {
                ostringstream errmsg;
-               errmsg << "IMSim::ExecutionControl::process_execution_control_updates():"
-                      << __LINE__ << " WARNING: Execution mode mismatch between current mode ("
+               errmsg << "Execution mode mismatch between current mode ("
                       << execution_control_enum_to_string( this->current_execution_control_mode )
                       << ") and the requested execution mode ("
                       << execution_control_enum_to_string( this->requested_execution_control_mode )
-                      << ")!" << endl;
-               message_publish( MSG_WARNING, errmsg.str().c_str() );
+                      << ")!\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 
                // Return that no mode changes occurred.
                return false;
@@ -1945,13 +1954,12 @@ bool ExecutionControl::process_execution_control_updates()
             }
             default: {
                ostringstream errmsg;
-               errmsg << "IMSim::ExecutionControl::process_execution_control_updates():"
-                      << __LINE__ << " WARNING: Execution mode mismatch between current mode ("
+               errmsg << "Execution mode mismatch between current mode ("
                       << execution_control_enum_to_string( this->current_execution_control_mode )
                       << ") and the requested execution mode ("
                       << execution_control_enum_to_string( this->requested_execution_control_mode )
-                      << ")!" << endl;
-               message_publish( MSG_WARNING, errmsg.str().c_str() );
+                      << ")!\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 
                // Return that no mode changes occurred.
                return false;
@@ -1965,11 +1973,10 @@ bool ExecutionControl::process_execution_control_updates()
 
          // Once in SHUTDOWN, we cannot do anything else.
          ostringstream errmsg;
-         errmsg << "IMSim::ExecutionControl::process_execution_control_updates():"
-                << __LINE__ << " WARNING: Shutting down but received mode transition: "
+         errmsg << "Shutting down but received mode transition: "
                 << execution_control_enum_to_string( this->requested_execution_control_mode )
-                << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+                << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 
          // Return that no mode changes occurred.
          return false;
@@ -1990,7 +1997,7 @@ bool ExecutionControl::run_mode_transition()
 
    RTIambassador          *RTI_amb  = federate->get_RTI_ambassador();
    ExecutionConfiguration *ExCO     = get_execution_configuration();
-   SyncPoint              *sync_pnt = NULL;
+   SyncPoint              *sync_pnt = nullptr;
 
      // Register the 'mtr_run' sync-point.
      if ( is_master() ) {
@@ -2000,11 +2007,8 @@ bool ExecutionControl::run_mode_transition()
      }
 
      // Make sure that we have a valid sync-point.
-     if ( sync_pnt == NULL ) {
-        ostringstream errmsg;
-        errmsg << "IMSim::ExecutionControl::run_mode_transition():" << __LINE__
-               << " ERROR: The 'mtr_run' sync-point was not found!" << endl;
-        DebugHandler::terminate( errmsg.str() );
+     if ( sync_pnt == nullptr ) {
+        DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The 'mtr_run' sync-point was not found!\n" );
         return;
      } else {
 
@@ -2026,7 +2030,7 @@ bool ExecutionControl::run_mode_transition()
 
            double go_to_run_time;
 
-           // The Master federate updates the ExCO with the CTE got-to-run time.
+           // The Master Federate updates the ExCO with the CTE got-to-run time.
            if ( is_master() ) {
 
               go_to_run_time = this->next_mode_cte_time;
@@ -2055,8 +2059,9 @@ bool ExecutionControl::run_mode_transition()
               diff = go_to_run_time - get_cte_time();
               if ( fmod( diff, 1.0 ) == 0.0 ) {
                  if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-                    message_publish( MSG_NORMAL, "IMSim::ExecutionControl::run_mode_transition():%d Going to run in %G seconds.\n",
-                             __LINE__, diff );
+                    ostringstream msg;
+                    msg << "Going to run in " << diff << " seconds.\n";
+                    DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
                  }
               }
            }
@@ -2065,8 +2070,11 @@ bool ExecutionControl::run_mode_transition()
            if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
               double curr_cte_time = get_cte_time();
               diff                 = curr_cte_time - go_to_run_time;
-              message_publish( MSG_NORMAL, "IMSim::ExecutionControl::run_mode_transition():%d\n  Going to run at CTE time %.18G seconds.\n  Current CTE time %.18G seconds.\n  Difference: %.9lf seconds.\n",
-                       __LINE__, go_to_run_time, curr_cte_time, diff );
+              ostringstream msg;
+              msg << "Going to run at CTE time " << go_to_run_time
+                  << " seconds.\n  Current CTE time " << curr_cte_time
+                  << " seconds.\n  Difference: " << diff << " seconds.\n",
+              DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
            }
         }
      }
@@ -2091,10 +2099,7 @@ bool ExecutionControl::freeze_mode_transition()
 
    // Make sure that we have a valid sync-point.
    if ( !contains_sync_point( SpaceFOM::MTR_FREEZE_SYNC_POINT ) ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::freeze_mode_transition():" << __LINE__
-             << " ERROR: The 'mtr_freeze' sync-point was not found!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The 'mtr_freeze' sync-point was not found!\n" );
       return;
    } else {
 
@@ -2114,7 +2119,7 @@ bool ExecutionControl::freeze_mode_transition()
 void ExecutionControl::shutdown_mode_announce()
 {
 
-   // Only the Master federate will ever announce a shutdown.
+   // Only the Master Federate will ever announce a shutdown.
    if ( !is_master() ) {
       return;
    }
@@ -2141,7 +2146,7 @@ void ExecutionControl::shutdown_mode_announce()
 void ExecutionControl::shutdown_mode_transition()
 {
 
-   // Only the Master federate has any IMSim tasks for shutdown.
+   // Only the Master Federate has any IMSim tasks for shutdown.
    if ( !is_master() ) {
       return;
    }
@@ -2176,17 +2181,17 @@ void ExecutionControl::enter_freeze()
          double freeze_scenario_time = -DBL_MAX; // freeze immediately
 
          if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-            message_publish( MSG_NORMAL,
-                             "IMSim::ExecutionControl::enter_freeze():%d announce_freeze:%s, freeze_federation:%s, freeze_scenario_time:%g\n",
-                             __LINE__, ( is_freeze_announced() ? "Yes" : "No" ),
-                             ( is_freeze_pending() ? "Yes" : "No" ),
-                             freeze_scenario_time );
+            ostringstream msg;
+            msg << "announce_freeze:" << ( is_freeze_announced() ? "Yes" : "No" )
+                << ", freeze_federation:" << ( is_freeze_pending() ? "Yes" : "No" )
+                << ", freeze_scenario_time:" << freeze_scenario_time << "\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
 
          trigger_freeze_interaction( freeze_scenario_time );
 
          set_freeze_pending( true ); // TEMP
-         // TEMP   federate->un_freeze(); // will freeze again for real when we hit the freeze interaction time
+         // TEMP   federate->goto_run(); // will freeze again for real when we hit the freeze interaction time
       }
    }
 }
@@ -2229,8 +2234,7 @@ void ExecutionControl::check_pause( double const check_pause_delta )
 
    if ( is_freeze_pending() ) {
       if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-         message_publish( MSG_NORMAL, "IMSim::ExecutionControl::check_pause():%d Commanding Trick Executive to FREEZE.\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Commanding Trick Executive to FREEZE.\n" );
       }
       if ( get_sim_time() <= 0.0 ) {
          exec_set_freeze_command( true );
@@ -2254,40 +2258,52 @@ void ExecutionControl::check_pause_at_init(
    double const check_pause_delta )
 {
    // Dispatch to the ExecutionControl method.
-   manager->get_execution_control()->check_pause_at_init( check_pause_delta );
+   federate->get_execution_control()->check_pause_at_init( check_pause_delta );
 }
 
-void ExecutionControl::start_federation_save_at_scenario_time(
-   double        freeze_scenario_time,
-   string const &file_name )
+void ExecutionControl::start_federation_save_at_SST(
+   double         freeze_sst,
+   wstring const &save_label )
 {
-   if ( freeze_interaction->get_handler() != NULL ) {
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-         message_publish( MSG_NORMAL, "IMSim::ExecutionControl::start_federation_save_at_scenario_time(%g, '%s'):%d\n",
-                          freeze_scenario_time, file_name.c_str(), __LINE__ );
-      }
-      federate->set_announce_save();
+   string checkpoint_file_name;
 
-      double new_scenario_time = freeze_scenario_time;
+   // Map the save label to the needed file names.
+   checkpoint_file_name = map_label_to_checkpoint_file_name( save_label ); // cppcheck-suppress [unreadVariable]
+
+   if ( freeze_interaction->get_handler() != nullptr ) {
+
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
+         ostringstream msg;
+         msg << "freeze_sst:" << freeze_sst << ", save_label:'" << save_label << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
+      }
+      set_announce_save();
+
+      double new_scenario_time = freeze_sst;
 
       trigger_freeze_interaction( new_scenario_time );
 
-      federate->initiate_federation_save( file_name );
+      save_restore_service->save_request( save_label );
+
    } else {
+
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-         message_publish( MSG_NORMAL, "IMSim::ExecutionControl::start_federation_save_at_scenario_time(%g, '%s'):%d \
-freeze_interaction's HANLDER is NULL! Request was ignored!\n",
-                          freeze_scenario_time, file_name.c_str(), __LINE__ );
+         ostringstream msg;
+         msg << "freeze_sst:" << freeze_sst << ", save_label:'" << save_label
+             << "' freeze_interaction's HANLDER is nullptr! Request was ignored!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    }
+
+   return;
 }
 
 void ExecutionControl::add_freeze_scenario_time(
    double t )
 {
-   if ( manager->is_late_joining_federate() ) {
+   if ( federate->is_late_joining_federate() ) {
 
-      if ( federate->is_announce_save() ) {
+      if ( is_announce_save() ) {
          freeze_scenario_times.insert( t );
       } else {
          // If we received the interaction, save on the current frame.
@@ -2314,7 +2330,7 @@ void ExecutionControl::trigger_freeze_interaction(
 
 /*!
  *  @details If found, clears the element, registers the FEDSAVE_v2 sync point
- *  with the RTI if we are the master federate and returns true. Otherwise,
+ *  with the RTI if we are the Master Federate and returns true. Otherwise,
  *  when a freeze interaction time was not found, false is returned.
  */
 bool ExecutionControl::check_freeze_time()
@@ -2326,7 +2342,7 @@ bool ExecutionControl::check_freeze_time()
       exec_freeze(); // go to freeze at top of next frame (other federates MUST have their software frame set in input.py file!)
       // If we are to initiate the federation save, register a sync point
       // which must be acknowledged only in freeze mode!!!
-      if ( federate->is_announce_save() ) {
+      if ( is_announce_save() ) {
          register_sync_point( IMSim::FEDSAVE_SYNC_POINT );
          set_freeze_announced( true );
       }
@@ -2385,18 +2401,17 @@ bool ExecutionControl::check_scenario_freeze_time()
                double const freeze_sim_time = curr_sim_time + ( freeze_time - curr_scenario_time );
 
                ostringstream infomsg;
-               infomsg << "IMSim::ExecutionControl::check_scenario_freeze_time():" << __LINE__
-                       << " Going to Trick FREEZE mode immediately:" << endl;
-               if ( federate->is_time_management_enabled() ) {
+               infomsg << " Going to Trick FREEZE mode immediately:\n";
+               if ( federate->get_time_management_service()->is_time_management_enabled() ) {
                   infomsg << "  Granted HLA-time:"
                           << federate->get_granted_time().get_time_in_seconds()
-                          << endl;
+                          << "\n";
                }
-               infomsg << "  Trick sim-time:" << curr_sim_time << endl
-                       << "  Freeze sim-time:" << freeze_sim_time << endl
-                       << "  Current scenario-time:" << curr_scenario_time << endl
-                       << "  Freeze scenario-time:" << freeze_time << endl;
-               message_publish( MSG_NORMAL, infomsg.str().c_str() );
+               infomsg << "  Trick sim-time:" << curr_sim_time << "\n"
+                       << "  Freeze sim-time:" << freeze_sim_time << "\n"
+                       << "  Current scenario-time:" << curr_scenario_time << "\n"
+                       << "  Freeze scenario-time:" << freeze_time << "\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
          }
       }
@@ -2411,23 +2426,28 @@ bool ExecutionControl::check_scenario_freeze_time()
  */
 bool ExecutionControl::is_save_initiated()
 {
+   THLASaveProcessEnum save_state;
+
+   // Get the current Save state.
+   save_state = save_restore_service->save_get_state();
+
    // When user calls start_federation_save, initiate_save_flag is
    // set in federation_synchronized when feds sync to FEDSAVE_v2 sync point
    // if it's not set, we are here because Dump Chkpnt was clicked, so we
    // need to register sync point
-   if ( federate->is_announce_save()
-        && !federate->is_initiate_save_flag()
-        && !federate->is_save_completed() ) {
+   if ( is_announce_save()
+        && ( save_state != THLASaveProcessEnum::SAVE_INITIATED )
+        && ( save_state != THLASaveProcessEnum::SAVE_COMPLETE ) ) {
       register_sync_point( IMSim::FEDSAVE_SYNC_POINT );
 
-      SleepTimeout print_timer( federate->wait_status_time );
+      SleepTimeout print_timer;
       SleepTimeout sleep_timer;
 
-      while ( !federate->is_initiate_save_flag() ) { // wait for federation to be synced
+      while ( !save_sync_point ) { // wait for federation to be synced
 
          sleep_timer.sleep();
 
-         if ( !federate->is_initiate_save_flag() ) {
+         if ( !save_sync_point ) { // cppcheck-suppress [identicalInnerCondition]
 
             // To be more efficient, we get the time once and share it.
             int64_t const wallclock_time = sleep_timer.time();
@@ -2436,21 +2456,19 @@ bool ExecutionControl::is_save_initiated()
                sleep_timer.reset();
                if ( !federate->is_execution_member() ) {
                   ostringstream errmsg;
-                  errmsg << "IMSim::ExecutionControl::setup_checkpoint():" << __LINE__
-                         << " ERROR: Unexpectedly the Federate is no longer an execution"
+                  errmsg << "Unexpectedly the Federate is no longer an execution"
                          << " member. This means we are either not connected to the"
                          << " RTI or we are no longer joined to the federation"
                          << " execution because someone forced our resignation at"
-                         << " the Central RTI Component (CRC) level!" << endl;
-                  DebugHandler::terminate( errmsg.str() );
+                         << " the Central RTI Component (CRC) level!\n";
+                  DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                   return false;
                }
             }
 
             if ( print_timer.timeout( wallclock_time ) ) {
                print_timer.reset();
-               message_publish( MSG_NORMAL, "IMSim::ExecutionControl::setup_checkpoint():%d Waiting '%s'\n",
-                                __LINE__ );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Waiting...\n" );
             }
          }
       }
@@ -2458,16 +2476,27 @@ bool ExecutionControl::is_save_initiated()
    return true;
 }
 
-bool ExecutionControl::perform_save()
+/*!
+ * @details If they have, true is returned if the 'create HLA instance' object
+ * was discovered. If no discoveries took place or if the required
+ * 'create HLA instance' object was not discovered, false is returned.
+ * @job_class{initialization}
+ */
+bool ExecutionControl::is_this_a_rejoining_federate()
 {
-   if ( federate->is_announce_save()
-        && federate->is_initiate_save_flag()
-        && !federate->is_start_to_save() ) {
-      // We are here because user called start_federation_save, so
-      // must force the perform_checkpoint code to execute.
-      federate->set_announce_save( false );
-      return ( true );
+   for ( int n = 0; n < object_service->obj_count; ++n ) {
+      // Was the required 'create_HLA_instance' object found?
+      if ( object_service->objects[n].is_required()
+           && object_service->objects[n].is_create_HLA_instance()
+           && object_service->objects[n].is_instance_handle_valid() ) {
+
+         // Set a flag to indicate that this federate is rejoining the federation
+         this->rejoining_federate = true;
+         return true;
+      }
    }
 
-   return ( false );
+   // Set a flag to indicate that this federate is not rejoining the federation
+   this->rejoining_federate = false;
+   return false;
 }

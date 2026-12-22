@@ -42,20 +42,17 @@ NASA, Johnson Space Center\n
 
 // System include files.
 #include <cstdlib>
-#include <ostream>
 #include <sstream>
 #include <string>
 
 // Trick include files.
+#include "trick/MemoryManager.hh"
 #include "trick/attributes.h"
-#include "trick/memorymanager_c_intf.h"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 #include "trick/parameter_types.h"
 #include "trick/reference.h"
 
 // TrickHLA include files.
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/Types.hh"
@@ -66,12 +63,17 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/encoding/CharOpaqueDataEncoder.hh"
 #include "TrickHLA/encoding/CharRawDataEncoder.hh"
 #include "TrickHLA/encoding/CharUnicodeStringEncoder.hh"
-#include "TrickHLA/encoding/EncoderBase.hh"
 #include "TrickHLA/encoding/EncoderFactory.hh"
 #include "TrickHLA/encoding/Float64ToLogicalTimeEncoder.hh"
 #include "TrickHLA/encoding/StringUnicodeEncoder.hh"
 #include "TrickHLA/encoding/StringUnicodeFixedArrayEncoder.hh"
 #include "TrickHLA/encoding/StringUnicodeVariableArrayEncoder.hh"
+
+// Forward declarations.
+namespace TrickHLA
+{
+class EncoderBase;
+}
 
 using namespace RTI1516_NAMESPACE;
 using namespace std;
@@ -81,21 +83,19 @@ EncoderBase *EncoderFactory::create(
    string const      &trick_name,
    EncodingEnum const hla_encoding )
 {
-   REF2 *ref2 = ref_attributes( trick_name.c_str() );
+   REF2 *ref2 = trick_MM->ref_attributes( trick_name.c_str() );
 
    // Determine if we had an error getting the ref-attributes.
-   if ( ref2 == NULL ) {
+   if ( ref2 == nullptr ) {
       ostringstream errmsg;
-      errmsg << "EncoderFactory::create():" << __LINE__
-             << " ERROR: Could not retrieve Trick ref-attributes for '"
+      errmsg << "Could not retrieve Trick ref-attributes for '"
              << trick_name << "'. Please check your input or modified-data"
              << " files to make sure the object attribute Trick name is"
-             << " correctly specified. If '" << trick_name
-             << "' is an inherited variable then make sure the base class"
-             << " uses either the 'public' or 'protected' access level for"
-             << " the variable.\n";
-      DebugHandler::terminate( errmsg.str() );
-      return NULL;
+             << " correctly specified. If '" << trick_name << "' is an inherited"
+             << " variable then make sure the base class uses either the 'public'"
+             << " or 'protected' access level for the variable.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+      return nullptr;
    }
 
    EncoderBase *encoder = create( ref2->address, ref2->attr, hla_encoding, trick_name );
@@ -111,46 +111,43 @@ EncoderBase *EncoderFactory::create(
    EncodingEnum const hla_encoding,
    string const      &trick_name )
 {
-   if ( attr == NULL ) {
+   if ( attr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "EncoderFactory::create():" << __LINE__
-             << " ERROR: Unexpected NULL Trick attributes. Please make sure the"
+      errmsg << "Unexpected nullptr Trick attributes. Please make sure the"
              << " variable is allocated memory by the Trick Memory Manager.\n";
-      DebugHandler::terminate( errmsg.str() );
-      return NULL;
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+      return nullptr;
    }
 
    string data_name;
    if ( !trick_name.empty() ) {
       // Fully qualified Trick variable name of the form 'SimObjName.var_name'.
       data_name = trick_name;
-   } else if ( attr->name != NULL ) {
+   } else if ( attr->name != nullptr ) {
       // Short variable name of the form 'var_name'.
       data_name = attr->name;
    } else {
       data_name = "";
    }
 
-   if ( address == NULL ) {
+   if ( address == nullptr ) {
       ostringstream errmsg;
-      errmsg << "EncoderFactory::create():" << __LINE__
-             << " ERROR: The variable address is NULL for variable '"
+      errmsg << "The variable address is nullptr for variable '"
              << data_name << "'. Please make sure the Trick variable"
              << " is allocated memory by the Trick Memory Manager.\n";
-      DebugHandler::terminate( errmsg.str() );
-      return NULL;
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+      return nullptr;
    }
 
-   EncoderBase *encoder = NULL;
+   EncoderBase *encoder = nullptr;
 
    switch ( attr->type ) {
       case TRICK_VOID: {
          // No type, not supported.
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type 'void', and is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
       case TRICK_CHARACTER: { // NOLINT(bugprone-branch-clone)
@@ -179,13 +176,12 @@ EncoderBase *EncoderFactory::create(
          encoder = create_uint16_encoder( address, attr, hla_encoding, data_name );
 #else
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_HLA_ENCODERS ) ) {
-            ostringstream errmsg;
-            errmsg << "EncoderFactory::create():" << __LINE__
-                   << " WARNING: Trick attributes for the variable '" << data_name
-                   << "' is of type 'unsigned short', but the IEEE 1516-2010"
-                   << " standard does not support encoding unsigned integers."
-                   << " Using int16 encoder instead.\n";
-            message_publish( MSG_WARNING, errmsg.str().c_str() );
+            ostringstream msg;
+            msg << "Trick attributes for the variable '" << data_name
+                << "' is of type 'unsigned short', but the IEEE 1516-2010"
+                << " standard does not support encoding unsigned integers."
+                << " Using int16 encoder instead.\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
          }
          encoder = create_int16_encoder( address, attr, hla_encoding, data_name );
 #endif // IEEE_1516_2025
@@ -202,13 +198,12 @@ EncoderBase *EncoderFactory::create(
          encoder = create_uint32_encoder( address, attr, hla_encoding, data_name );
 #else
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_HLA_ENCODERS ) ) {
-            ostringstream errmsg;
-            errmsg << "EncoderFactory::create():" << __LINE__
-                   << " WARNING: Trick attributes for the variable '" << data_name
-                   << "' is of type 'unsigned int', but the IEEE 1516-2010"
-                   << " standard does not support encoding unsigned integers."
-                   << " Using int32 encoder instead.\n";
-            message_publish( MSG_WARNING, errmsg.str().c_str() );
+            ostringstream msg;
+            msg << "Trick attributes for the variable '" << data_name
+                << "' is of type 'unsigned int', but the IEEE 1516-2010"
+                << " standard does not support encoding unsigned integers."
+                << " Using int32 encoder instead.\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
          }
          encoder = create_int32_encoder( address, attr, hla_encoding, data_name );
 #endif // IEEE_1516_2025
@@ -217,7 +212,7 @@ EncoderBase *EncoderFactory::create(
       case TRICK_LONG: {
          // (long)
          switch ( sizeof( long ) ) {
-            case 4: {
+            case 4: { // cppcheck-suppress [unreachableSwitchCase]
                encoder = create_int32_encoder( address, attr, hla_encoding, data_name );
                break;
             }
@@ -227,12 +222,10 @@ EncoderBase *EncoderFactory::create(
             }
             default: {
                ostringstream errmsg;
-               errmsg << "EncoderFactory::create():" << __LINE__
-                      << " ERROR: Trick attributes for the variable '"
-                      << data_name << "' is of type 'long', but has"
-                      << " an unrecognized size of " << sizeof( long )
-                      << " bytes.\n";
-               DebugHandler::terminate( errmsg.str() );
+               errmsg << "Trick attributes for the variable '" << data_name
+                      << "' is of type 'long', but has an unrecognized size of "
+                      << sizeof( long ) << " bytes.\n";
+               DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                break;
             }
          }
@@ -241,18 +234,17 @@ EncoderBase *EncoderFactory::create(
       case TRICK_UNSIGNED_LONG: {
          // (unsigned long)
          switch ( sizeof( unsigned long ) ) {
-            case 4: {
+            case 4: { // cppcheck-suppress [unreachableSwitchCase]
 #if defined( IEEE_1516_2025 )
                encoder = create_uint32_encoder( address, attr, hla_encoding, data_name );
 #else
                if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_HLA_ENCODERS ) ) {
-                  ostringstream errmsg;
-                  errmsg << "EncoderFactory::create():" << __LINE__
-                         << " WARNING: Trick attributes for the variable '" << data_name
-                         << "' is of type 'unsigned long', but the IEEE 1516-2010"
-                         << " standard does not support encoding unsigned integers."
-                         << " Using int32 encoder instead.\n";
-                  message_publish( MSG_WARNING, errmsg.str().c_str() );
+                  ostringstream msg;
+                  msg << "Trick attributes for the variable '" << data_name
+                      << "' is of type 'unsigned long', but the IEEE 1516-2010"
+                      << " standard does not support encoding unsigned integers."
+                      << " Using int32 encoder instead.\n";
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
                }
                encoder = create_int32_encoder( address, attr, hla_encoding, data_name );
 #endif // IEEE_1516_2025
@@ -263,13 +255,12 @@ EncoderBase *EncoderFactory::create(
                encoder = create_uint64_encoder( address, attr, hla_encoding, data_name );
 #else
                if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_HLA_ENCODERS ) ) {
-                  ostringstream errmsg;
-                  errmsg << "EncoderFactory::create():" << __LINE__
-                         << " WARNING: Trick attributes for the variable '" << data_name
-                         << "' is of type 'unsigned long', but the IEEE 1516-2010"
-                         << " standard does not support encoding unsigned integers."
-                         << " Using int64 encoder instead.\n";
-                  message_publish( MSG_WARNING, errmsg.str().c_str() );
+                  ostringstream msg;
+                  msg << "Trick attributes for the variable '" << data_name
+                      << "' is of type 'unsigned long', but the IEEE 1516-2010"
+                      << " standard does not support encoding unsigned integers."
+                      << " Using int64 encoder instead.\n";
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
                }
                encoder = create_int64_encoder( address, attr, hla_encoding, data_name );
 #endif // IEEE_1516_2025
@@ -277,12 +268,10 @@ EncoderBase *EncoderFactory::create(
             }
             default: {
                ostringstream errmsg;
-               errmsg << "EncoderFactory::create():" << __LINE__
-                      << " ERROR: Trick attributes for the variable '"
-                      << data_name << "' is of type 'unsigned long', but has"
-                      << " an unrecognized size of " << sizeof( unsigned long )
-                      << " bytes.\n";
-               DebugHandler::terminate( errmsg.str() );
+               errmsg << "Trick attributes for the variable '" << data_name
+                      << "' is of type 'unsigned long', but has an unrecognized size of "
+                      << sizeof( unsigned long ) << " bytes.\n";
+               DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                break;
             }
          }
@@ -301,21 +290,18 @@ EncoderBase *EncoderFactory::create(
       case TRICK_BITFIELD: {
          // (signed int : 1), Not supported
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
-                << "' is of type bit-field 'int : 1', and is"
-                << " not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         errmsg << "Trick attributes for the variable '" << data_name
+                << "' is of type bit-field 'int : 1', and is not supported.\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
       case TRICK_UNSIGNED_BITFIELD: {
          // (unsigned int : 1), Not supported
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type bit-field 'unsigned int : 1',"
                 << " and is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
       case TRICK_LONG_LONG: {
@@ -329,13 +315,12 @@ EncoderBase *EncoderFactory::create(
          encoder = create_uint64_encoder( address, attr, hla_encoding, data_name );
 #else
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_HLA_ENCODERS ) ) {
-            ostringstream errmsg;
-            errmsg << "EncoderFactory::create():" << __LINE__
-                   << " WARNING: Trick attributes for the variable '" << data_name
-                   << "' is of type 'unsigned long long', but the IEEE 1516-2010"
-                   << " standard does not support encoding unsigned integers."
-                   << " Using int64 encoder instead.\n";
-            message_publish( MSG_WARNING, errmsg.str().c_str() );
+            ostringstream msg;
+            msg << "Trick attributes for the variable '" << data_name
+                << "' is of type 'unsigned long long', but the IEEE 1516-2010"
+                << " standard does not support encoding unsigned integers."
+                << " Using int64 encoder instead.\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
          }
          encoder = create_int64_encoder( address, attr, hla_encoding, data_name );
 #endif // IEEE_1516_2025
@@ -344,10 +329,9 @@ EncoderBase *EncoderFactory::create(
       case TRICK_FILE_PTR: {
          // (file *), Not supported
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type 'file *', and is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
       case TRICK_BOOLEAN: {
@@ -368,10 +352,9 @@ EncoderBase *EncoderFactory::create(
       case TRICK_VOID_PTR: {
          // An arbitrary address (void *), Not supported
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type 'void *', and is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
       case TRICK_ENUMERATED: {
@@ -382,38 +365,34 @@ EncoderBase *EncoderFactory::create(
       case TRICK_STRUCTURED: {
          // User defined type (struct/class), Not supported
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type 'struct' or class, and is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
       case TRICK_OPAQUE_TYPE: {
          // User defined type (where type details are as yet unknown)
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type 'opaque', and is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
       case TRICK_STL: {
          // stl::type, Not supported
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type 'stl::type', and is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
       default: {
          // Unrecognized types are not supported.
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of unknown type '" << attr->type_name
                 << "', and is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
    }
@@ -461,12 +440,11 @@ EncoderBase *EncoderFactory::create_char_encoder(
             return new CharASCIIStringEncoder( address, attr, data_name );
          } else {
             ostringstream errmsg;
-            errmsg << "EncoderFactory::create_char_encoder():" << __LINE__
-                   << " ERROR: Trick attributes for the variable '" << data_name
+            errmsg << "Trick attributes for the variable '" << data_name
                    << "' is of type 'char' for the specified"
                    << " ENCODING_ASCII_STRING encoding and only a dynamic"
                    << " array of characters (i.e. char *) is supported!\n";
-            DebugHandler::terminate( errmsg.str() );
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          }
          break;
       }
@@ -475,12 +453,11 @@ EncoderBase *EncoderFactory::create_char_encoder(
             return new CharUnicodeStringEncoder( address, attr, data_name );
          } else {
             ostringstream errmsg;
-            errmsg << "EncoderFactory::create_char_encoder():" << __LINE__
-                   << " ERROR: Trick attributes for the variable '" << data_name
+            errmsg << "Trick attributes for the variable '" << data_name
                    << "' is of type 'char' for the specified"
                    << " ENCODING_UNICODE_STRING encoding and only a dynamic"
                    << " array of characters (i.e. char *) is supported!\n";
-            DebugHandler::terminate( errmsg.str() );
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          }
          break;
       }
@@ -489,12 +466,11 @@ EncoderBase *EncoderFactory::create_char_encoder(
             return new CharOpaqueDataEncoder( address, attr, data_name );
          } else {
             ostringstream errmsg;
-            errmsg << "EncoderFactory::create_char_encoder():" << __LINE__
-                   << " ERROR: Trick attributes for the variable '" << data_name
+            errmsg << "Trick attributes for the variable '" << data_name
                    << "' is of type 'char' for the specified"
                    << " ENCODING_OPAQUE_DATA encoding and only a dynamic"
                    << " array of characters (i.e. char *) is supported!\n";
-            DebugHandler::terminate( errmsg.str() );
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          }
          break;
       }
@@ -503,27 +479,25 @@ EncoderBase *EncoderFactory::create_char_encoder(
             return new CharRawDataEncoder( address, attr, data_name );
          } else {
             ostringstream errmsg;
-            errmsg << "EncoderFactory::create_char_encoder():" << __LINE__
-                   << " ERROR: Trick attributes for the variable '" << data_name
+            errmsg << "Trick attributes for the variable '" << data_name
                    << "' is of type 'char' for the specified"
                    << " ENCODING_NONE encoding and only a dynamic"
                    << " array of characters (i.e. char *) is supported!\n";
-            DebugHandler::terminate( errmsg.str() );
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          }
          break;
       }
       default: {
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create_char_encoder():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type 'char', the specified HLA-encoding ("
                 << encoding_enum_to_string( hla_encoding )
                 << ") is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
    }
-   return NULL;
+   return nullptr;
 }
 
 EncoderBase *EncoderFactory::create_string_encoder(
@@ -562,16 +536,15 @@ EncoderBase *EncoderFactory::create_string_encoder(
       }
       default: {
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create_string_encoder():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type 'std::string', the specified HLA-encoding ("
                 << encoding_enum_to_string( hla_encoding )
                 << ") is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
    }
-   return NULL;
+   return nullptr;
 }
 
 EncoderBase *EncoderFactory::create_wchar_encoder(
@@ -598,16 +571,15 @@ EncoderBase *EncoderFactory::create_wchar_encoder(
       }
       default: {
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create_wchar_encoder():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type 'wchar', the specified HLA-encoding ("
                 << encoding_enum_to_string( hla_encoding )
                 << ") is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
    }
-   return NULL;
+   return nullptr;
 }
 
 EncoderBase *EncoderFactory::create_wstring_encoder(
@@ -634,16 +606,15 @@ EncoderBase *EncoderFactory::create_wstring_encoder(
       }
       default: {
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create_wstring_encoder():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type 'std::wstring', the specified HLA-encoding ("
                 << encoding_enum_to_string( hla_encoding )
                 << ") is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
    }
-   return NULL;
+   return nullptr;
 }
 
 EncoderBase *EncoderFactory::create_int16_encoder(
@@ -682,16 +653,15 @@ EncoderBase *EncoderFactory::create_int16_encoder(
       }
       default: {
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create_int16_encoder():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type 'short', the specified HLA-encoding ("
                 << encoding_enum_to_string( hla_encoding )
                 << ") is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
    }
-   return NULL;
+   return nullptr;
 }
 
 EncoderBase *EncoderFactory::create_int32_encoder(
@@ -730,16 +700,15 @@ EncoderBase *EncoderFactory::create_int32_encoder(
       }
       default: {
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create_int32_encoder():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type 'int', the specified HLA-encoding ("
                 << encoding_enum_to_string( hla_encoding )
                 << ") is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
    }
-   return NULL;
+   return nullptr;
 }
 
 EncoderBase *EncoderFactory::create_int64_encoder(
@@ -778,16 +747,15 @@ EncoderBase *EncoderFactory::create_int64_encoder(
       }
       default: {
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create_int64_encoder():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type 'long long', the specified HLA-encoding ("
                 << encoding_enum_to_string( hla_encoding )
                 << ") is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
    }
-   return NULL;
+   return nullptr;
 }
 
 #if defined( IEEE_1516_2025 )
@@ -827,16 +795,15 @@ EncoderBase *EncoderFactory::create_uint16_encoder(
       }
       default: {
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create_uint16_encoder():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type 'unsigned short', the specified HLA-encoding ("
                 << encoding_enum_to_string( hla_encoding )
                 << ") is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
    }
-   return NULL;
+   return nullptr;
 }
 
 EncoderBase *EncoderFactory::create_uint32_encoder(
@@ -875,16 +842,15 @@ EncoderBase *EncoderFactory::create_uint32_encoder(
       }
       default: {
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create_uint32_encoder():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type 'unsigned int', the specified HLA-encoding ("
                 << encoding_enum_to_string( hla_encoding )
                 << ") is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
    }
-   return NULL;
+   return nullptr;
 }
 
 EncoderBase *EncoderFactory::create_uint64_encoder(
@@ -923,16 +889,15 @@ EncoderBase *EncoderFactory::create_uint64_encoder(
       }
       default: {
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create_uint64_encoder():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type 'unsigned long long', the specified"
                 << " hla_encoding (" << encoding_enum_to_string( hla_encoding )
                 << ") is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
    }
-   return NULL;
+   return nullptr;
 }
 #endif // IEEE_1516_2025
 
@@ -972,16 +937,15 @@ EncoderBase *EncoderFactory::create_float32_encoder(
       }
       default: {
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create_float32_encoder():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type 'float', the specified HLA-encoding ("
                 << encoding_enum_to_string( hla_encoding )
                 << ") is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
    }
-   return NULL;
+   return nullptr;
 }
 
 EncoderBase *EncoderFactory::create_float64_encoder(
@@ -1023,28 +987,26 @@ EncoderBase *EncoderFactory::create_float64_encoder(
             return new Float64ToLogicalTimeEncoder( address, attr, data_name );
          } else {
             ostringstream errmsg;
-            errmsg << "EncoderFactory::create_float64_encoder():" << __LINE__
-                   << " ERROR: Trick attributes for the variable '" << data_name
+            errmsg << "Trick attributes for the variable '" << data_name
                    << "' is an array of type 'double', the specified HLA-encoding ("
                    << encoding_enum_to_string( hla_encoding )
                    << ") is only supported for a primitive double value"
                    << " (i.e. not an array).\n";
-            DebugHandler::terminate( errmsg.str() );
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          }
          break;
       }
       default: {
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create_float64_encoder():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type 'double', the specified HLA-encoding ("
                 << encoding_enum_to_string( hla_encoding )
                 << ") is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
    }
-   return NULL;
+   return nullptr;
 }
 
 EncoderBase *EncoderFactory::create_bool_encoder(
@@ -1071,16 +1033,15 @@ EncoderBase *EncoderFactory::create_bool_encoder(
       }
       default: {
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create_bool_encoder():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type 'bool', the specified HLA-encoding ("
                 << encoding_enum_to_string( hla_encoding )
                 << ") is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
    }
-   return NULL;
+   return nullptr;
 }
 
 EncoderBase *EncoderFactory::create_enum_encoder(
@@ -1094,12 +1055,11 @@ EncoderBase *EncoderFactory::create_enum_encoder(
          if ( ( hla_encoding != ENCODING_BYTE )
               && DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_HLA_ENCODERS ) ) {
             ostringstream msg;
-            msg << "EncoderFactory::create_enum_encoder():" << __LINE__
-                << " WARNING: HLA encoding (" << encoding_enum_to_string( hla_encoding )
+            msg << "HLA encoding (" << encoding_enum_to_string( hla_encoding )
                 << ") specified for variable '" << data_name
                 << "' is not appropriate for an enum type. Using ENCODING_BYTE"
                 << " encoding instead.\n";
-            message_publish( MSG_WARNING, msg.str().c_str() );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
          }
          return create_char_encoder( address, attr, ENCODING_BYTE, data_name );
       }
@@ -1114,13 +1074,12 @@ EncoderBase *EncoderFactory::create_enum_encoder(
       }
       default: {
          ostringstream errmsg;
-         errmsg << "EncoderFactory::create_enum_encoder():" << __LINE__
-                << " ERROR: Trick attributes for the variable '" << data_name
+         errmsg << "Trick attributes for the variable '" << data_name
                 << "' is of type TRICK_ENUMERATED (" << attr->type_name
                 << "), but the specified size (" << attr->size
                 << ") is not supported.\n";
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
    }
-   return NULL;
+   return nullptr;
 }

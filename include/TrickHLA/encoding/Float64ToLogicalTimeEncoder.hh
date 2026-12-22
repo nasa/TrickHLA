@@ -1,7 +1,7 @@
 /*!
 @file TrickHLA/encoding/Float64ToLogicalTimeEncoder.hh
 @ingroup TrickHLA
-@brief This class represents the char array ASCII string encoder implementation.
+@brief This class represents the Float64 logical time encoder implementation.
 
 @copyright Copyright 2025 United States Government as represented by the
 Administrator of the National Aeronautics and Space Administration.
@@ -34,10 +34,6 @@ NASA, Johnson Space Center\n
 
 #ifndef TRICKHLA_FLOAT64_TO_LOGICAL_TIME_ENCODER_HH
 #define TRICKHLA_FLOAT64_TO_LOGICAL_TIME_ENCODER_HH
-
-// System includes.
-#include <cstddef>
-#include <string>
 
 // Trick includes.
 #include "trick/attributes.h"
@@ -86,20 +82,22 @@ class Float64ToLogicalTimeEncoder : public VariableArrayEncoderBase
                                 std::string const &name );
 
    /*! @brief Destructor for the TrickHLA Float64ToLogicalTimeEncoder class. */
-   virtual ~Float64ToLogicalTimeEncoder();
+   virtual ~Float64ToLogicalTimeEncoder() override;
 
-   virtual void update_before_encode();
+   virtual void update_before_encode() override;
 
-   virtual void update_after_decode();
+   virtual void update_after_decode() override;
 
-   virtual std::size_t get_data_size()
+   virtual std::size_t get_data_size() override
    {
       return sizeof( time_data );
    }
 
-   virtual std::string to_string()
+   virtual std::string to_string() override
    {
-      return "Float64ToLogicalTimeEncoder[" + data_name + "]";
+      return "Float64ToLogicalTimeEncoder[size:" + std::to_string( var_element_count )
+             + ", bytes:" + std::to_string( get_data_size() )
+             + ", " + data_name + "]";
    }
 
   protected:

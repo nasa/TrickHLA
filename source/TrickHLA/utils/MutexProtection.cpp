@@ -17,6 +17,7 @@ NASA, Johnson Space Center\n
 @tldh
 @trick_link_dependency{MutexLock.cpp}
 @trick_link_dependency{MutexProtection.cpp}
+@trick_link_dependency{../DebugHandler.cpp}
 
 @revs_title
 @revs_begin
@@ -25,13 +26,13 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstdio>
+#include <string>
 
 // Trick includes.
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // TrickHLA includes.
+#include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/utils/MutexLock.hh"
 #include "TrickHLA/utils/MutexProtection.hh"
 
@@ -45,8 +46,8 @@ MutexProtection::MutexProtection(
    : mutex( mutex_lock )
 {
    if ( mutex->lock() != 0 ) {
-      message_publish( MSG_ERROR, "MutexProtection::MutexProtection():%d ERROR Locking the MutexLock!\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Failed to lock the MutexLock!\n", MSG_ERROR );
    }
 }
 
@@ -60,6 +61,6 @@ MutexProtection::~MutexProtection()
    // could be recursive and we must only unlock once per constructor call.
    mutex->unlock();
 
-   // Make sure to NULL the pointer so this class can be reclaimed.
-   this->mutex = NULL;
+   // Make sure to clear the pointer so this class can be reclaimed.
+   this->mutex = nullptr;
 }

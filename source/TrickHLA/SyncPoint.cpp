@@ -27,13 +27,7 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
 #include <string>
-
-// Trick includes.
-#include "trick/MemoryManager.hh"
-#include "trick/message_proto.h"
-#include "trick/message_type.h"
 
 // TrickHLA includes.
 #include "TrickHLA/HLAStandardSupport.hh"
@@ -54,8 +48,7 @@ using namespace TrickHLA;
 SyncPoint::SyncPoint()
    : label(),
      state( TrickHLA::SYNC_PT_STATE_KNOWN ),
-     user_supplied_tag( NULL, 0 ),
-     label_chkpt( NULL )
+     user_supplied_tag( nullptr, 0 )
 {
    return;
 }
@@ -67,8 +60,7 @@ SyncPoint::SyncPoint(
    wstring const &lbl )
    : label( lbl ),
      state( TrickHLA::SYNC_PT_STATE_KNOWN ),
-     user_supplied_tag( NULL, 0 ),
-     label_chkpt( NULL )
+     user_supplied_tag( nullptr, 0 )
 {
    return;
 }
@@ -95,9 +87,21 @@ bool SyncPoint::is_known() const
    return ( this->state == TrickHLA::SYNC_PT_STATE_KNOWN );
 }
 
+void SyncPoint::mark_registered()
+{
+   set_state( TrickHLA::SYNC_PT_STATE_REGISTERED );
+}
+
 bool SyncPoint::is_registered() const
 {
    return ( this->state == TrickHLA::SYNC_PT_STATE_REGISTERED );
+}
+
+void SyncPoint::mark_announced(
+   VariableLengthData const &tag )
+{
+   set_state( TrickHLA::SYNC_PT_STATE_ANNOUNCED );
+   decode_user_supplied_tag( tag );
 }
 
 bool SyncPoint::is_announced() const
@@ -105,9 +109,19 @@ bool SyncPoint::is_announced() const
    return ( this->state == TrickHLA::SYNC_PT_STATE_ANNOUNCED );
 }
 
+void SyncPoint::mark_achieved()
+{
+   set_state( TrickHLA::SYNC_PT_STATE_ACHIEVED );
+}
+
 bool SyncPoint::is_achieved() const
 {
    return ( this->state == TrickHLA::SYNC_PT_STATE_ACHIEVED );
+}
+
+void SyncPoint::mark_synchronized()
+{
+   set_state( TrickHLA::SYNC_PT_STATE_SYNCHRONIZED );
 }
 
 bool SyncPoint::is_synchronized() const
@@ -176,24 +190,18 @@ std::string SyncPoint::to_string()
 
 void SyncPoint::convert_data_before_checkpoint()
 {
-   free_converted_data_for_checkpoint();
-
-   // Checkpointable copy of the label.
-   this->label_chkpt = StringUtilities::mm_strdup_wstring( this->label );
+   // Nothing to do here.
+   return;
 }
 
 void SyncPoint::restore_data_after_checkpoint()
 {
-   // Update the label from the checkpointable c-string.
-   StringUtilities::to_wstring( this->label, this->label_chkpt );
+   // Nothing to do here.
+   return;
 }
 
 void SyncPoint::free_converted_data_for_checkpoint()
 {
-   if ( this->label_chkpt != NULL ) {
-      if ( trick_MM->delete_var( static_cast< void * >( this->label_chkpt ) ) ) {
-         message_publish( MSG_WARNING, "SyncPoint::free_converted_data_for_checkpoint():%d WARNING failed to delete Trick Memory for 'label_chkpt'\n", __LINE__ );
-      }
-      this->label_chkpt = NULL;
-   }
+   // Nothing to do here.
+   return;
 }

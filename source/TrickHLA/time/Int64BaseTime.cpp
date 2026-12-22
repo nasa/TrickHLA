@@ -1,5 +1,5 @@
 /*!
-@file TrickHLA/time/Timeline.cpp
+@file TrickHLA/time/Int64BaseTime.cpp
 @ingroup TrickHLA
 @brief This class represents an integer time for a given base time unit.
 
@@ -29,8 +29,7 @@ NASA, Johnson Space Center\n
 // System includes.
 #include <cmath>
 #include <cstdint>
-#include <cstring>
-#include <ostream>
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -46,6 +45,8 @@ using namespace TrickHLA;
 HLABaseTimeEnum Int64BaseTime::base_unit            = HLA_BASE_TIME_MICROSECONDS;
 std::string     Int64BaseTime::base_unit_string     = "microseconds";
 int64_t         Int64BaseTime::base_time_multiplier = 1000000LL;
+int64_t         Int64BaseTime::time_min             = std::numeric_limits< long long >::min() / base_time_multiplier;
+int64_t         Int64BaseTime::time_max             = std::numeric_limits< long long >::max() / base_time_multiplier;
 
 /*!
  * @brief Default constructor with microsecond base base_unit_string.
@@ -83,20 +84,24 @@ Int64BaseTime::~Int64BaseTime()
    return;
 }
 
-/*! @brief Set the base time resolution multiplier.
- *  @param multiplier The base time multiplier to use. */
+/*!
+ * @brief Set the base time resolution multiplier.
+ * @param multiplier The base time multiplier to use.
+ */
 void Int64BaseTime::set(
    int64_t const multiplier )
 {
    if ( multiplier < 1LL ) {
       ostringstream errmsg;
-      errmsg << "Int64BaseTime::set():" << __LINE__
-             << " ERROR: The base-time multiplier specified (" << multiplier
+      errmsg << "The base-time multiplier specified (" << multiplier
              << ") must be greater than or equal to 1!\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    base_time_multiplier = multiplier;
+
+   time_min = std::numeric_limits< long long >::min() / base_time_multiplier;
+   time_max = std::numeric_limits< long long >::max() / base_time_multiplier;
 
    update_unit_for_multiplier();
 }
@@ -212,14 +217,18 @@ void Int64BaseTime::set(
       }
       default: {
          ostringstream errmsg;
-         errmsg << "Int64BaseTime::set():" << __LINE__
-                << " ERROR: Unknown unit:" << unit << "\n";
-         DebugHandler::terminate( errmsg.str() );
+         errmsg << "Unknown unit:" << unit << "\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
    }
+   time_min = std::numeric_limits< long long >::min() / base_time_multiplier;
+   time_max = std::numeric_limits< long long >::max() / base_time_multiplier;
 }
 
+/*!
+ * @brief Update the unit and unit string for the multiplier.
+ */
 void Int64BaseTime::update_unit_for_multiplier()
 {
    switch ( base_time_multiplier ) {
@@ -320,7 +329,7 @@ void Int64BaseTime::update_unit_for_multiplier()
       }
       default: {
          base_unit        = HLA_BASE_TIME_NOT_DEFINED;
-         base_unit_string = std::to_string( base_time_multiplier ) + " Ticks/second";
+         base_unit_string = std::to_string( base_time_multiplier ) + " Tics/second";
          break;
       }
    }
@@ -445,21 +454,26 @@ bool Int64BaseTime::exceeds_base_time_resolution(
 }
 
 /*!
- * @brief Converts the given floating point time to an integer representing
- *  the time in the HLA Logical base time.
- * @return Time value in the HLA Logical base time.
+ * @brief Converts the given floating point time in seconds to an integer
+ * representing the time in the base-unit set for this class.
+ * @return Time value in the base time.
  * @param time The time in seconds as a floating point double.
  */
 int64_t Int64BaseTime::to_base_time(
    double const time )
 {
+   if ( time <= (double)time_min ) {
+      return std::numeric_limits< long long >::min();
+   } else if ( time >= (double)time_max ) {
+      return std::numeric_limits< long long >::max();
+   }
    return llround( time * base_time_multiplier );
 }
 
 /*!
- * @brief Converts the given integer time to an floating-point time representing seconds.
+ * @brief Converts the given integer time to a floating-point time representing seconds.
  * @return Time value in seconds.
- * @param time_in_base_unit Time value as a 64-bit integer in the base_unit_string specified for this class.
+ * @param time_in_base_unit Time value as a 64-bit integer in the base-unit specified for this class.
  */
 double Int64BaseTime::to_seconds(
    int64_t const time_in_base_unit )

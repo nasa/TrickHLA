@@ -4,7 +4,7 @@
 @brief This class provides and abstract base class as the base implementation
 for managing mode transitions.
 
-@copyright Copyright 2019 United States Government as represented by the
+@copyright Copyright 2026 United States Government as represented by the
 Administrator of the National Aeronautics and Space Administration.
 No copyright is claimed in the United States under Title 17, U.S. Code.
 All Other Rights Reserved.
@@ -20,51 +20,59 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{ExecutionConfigurationBase.cpp}
 @trick_link_dependency{ExecutionControlBase.cpp}
 @trick_link_dependency{Federate.cpp}
-@trick_link_dependency{Manager.cpp}
+@trick_link_dependency{InteractionServices.cpp}
+@trick_link_dependency{Object.cpp}
+@trick_link_dependency{ObjectServices.cpp}
+@trick_link_dependency{ReportingServices.cpp}
 @trick_link_dependency{SaveRestoreServices.cpp}
 @trick_link_dependency{SyncPointManagerBase.cpp}
 @trick_link_dependency{Types.cpp}
 @trick_link_dependency{time/CTETimelineBase.cpp}
 @trick_link_dependency{time/Int64BaseTime.cpp}
+@trick_link_dependency{time/Int64Time.cpp}
 @trick_link_dependency{time/ScenarioTimeline.cpp}
 @trick_link_dependency{time/SimTimeline.cpp}
+@trick_link_dependency{time/TimeManagementServices.cpp}
 @trick_link_dependency{utils/SleepTimeout.cpp}
 
 @revs_title
 @revs_begin
 @rev_entry{Edwin Z. Crues, NASA ER7, TrickHLA, Jan 2019, --, TrickHLA support and testing.}
 @rev_entry{Edwin Z. Crues, NASA ER7, TrickHLA, June 2019, --, Version 3 rewrite.}
+@rev_entry{Edwin Z. Crues, NASA ER7, TrickHLA, May 2026, --, Adjustments for SaveRestore support.}
 @revs_end
 
 */
 
 // System includes.
 #include <cstdint>
-#include <cstring>
 #include <limits>
-#include <ostream>
 #include <sstream>
 #include <string>
 #include <vector>
 
 // Trick includes.
-#include "trick/CheckPointRestart.hh"
-#include "trick/CheckPointRestart_c_intf.hh"
-#include "trick/Clock.hh"
+#include "trick/MemoryManager.hh"
 #include "trick/exec_proto.h"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 #include "trick/sim_mode.h"
 
+namespace Trick
+{
+class Clock;
+}
+
 // TrickHLA includes.
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/ExecutionConfigurationBase.hh"
 #include "TrickHLA/ExecutionControlBase.hh"
 #include "TrickHLA/Federate.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
-#include "TrickHLA/Manager.hh"
+#include "TrickHLA/InteractionServices.hh"
 #include "TrickHLA/Object.hh"
+#include "TrickHLA/ObjectServices.hh"
+#include "TrickHLA/ReportingServices.hh"
 #include "TrickHLA/SaveRestoreServices.hh"
 #include "TrickHLA/SyncPointManagerBase.hh"
 #include "TrickHLA/Types.hh"
@@ -73,9 +81,9 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/time/Int64Time.hh"
 #include "TrickHLA/time/ScenarioTimeline.hh"
 #include "TrickHLA/time/SimTimeline.hh"
+#include "TrickHLA/time/TimeManagementServices.hh"
 #include "TrickHLA/utils/SleepTimeout.hh"
 #include "TrickHLA/utils/StringUtilities.hh"
-#include "TrickHLA/utils/Utilities.hh"
 
 #if defined( IEEE_1516_2010 )
 // C++11 deprecated dynamic exception specifications for a function so we need
@@ -86,28 +94,30 @@ NASA, Johnson Space Center\n
 #endif
 
 // HLA include files.
-#include "RTI/Exception.h"
 #include "RTI/Handle.h"
-#include "RTI/RTIambassador.h"
-#include "RTI/RTIambassadorFactory.h"
 #include "RTI/Typedefs.h"
-#include "RTI/time/HLAinteger64Time.h"
 
-// Access the Trick global objects for CheckPoint restart and the Clock.
-extern Trick::CheckPointRestart *the_cpr;
+#if defined( IEEE_1516_2025 )
+#   include "RTI/time/LogicalTime.h"
+#else
+#   include "RTI/LogicalTime.h"
+#endif
 
-// Access the Trick global objects the Clock.
-extern Trick::Clock *the_clock;
+// Access the Trick global objects:
+extern Trick::MemoryManager *trick_MM;
+extern Trick::Clock         *the_clock;
 
 using namespace RTI1516_NAMESPACE;
 using namespace std;
 using namespace TrickHLA;
 
-// Declare default time lines.
+// Access the default time lines.  These are used to provide working initial
+// timelines by default.  These can be reassigned in either the S_define,
+// default_data, or input file.
 namespace TrickHLA
 {
-SimTimeline      def_sim_timeline;
-ScenarioTimeline def_scenario_timeline( def_sim_timeline );
+extern SimTimeline      def_sim_timeline;
+extern ScenarioTimeline def_scenario_timeline;
 } // namespace TrickHLA
 
 /*!
@@ -115,9 +125,9 @@ ScenarioTimeline def_scenario_timeline( def_sim_timeline );
  */
 ExecutionControlBase::ExecutionControlBase()
    : SyncPointManagerBase(),
-     scenario_timeline( &def_scenario_timeline ),
-     sim_timeline( &def_sim_timeline ),
-     cte_timeline( NULL ),
+     scenario_timeline( &TrickHLA::def_scenario_timeline ),
+     sim_timeline( &TrickHLA::def_sim_timeline ),
+     cte_timeline( nullptr ),
      use_preset_master( false ),
      master( false ),
      multiphase_init_sync_points(),
@@ -125,19 +135,23 @@ ExecutionControlBase::ExecutionControlBase()
      enable_least_common_time_step( false ),
      least_common_time_step_seconds( -1.0 ),
      least_common_time_step( -1 ),
-     execution_configuration( NULL ),
+     execution_configuration( nullptr ),
      mode_transition_requested( false ),
      requested_execution_control_mode( EXECUTION_CONTROL_UNINITIALIZED ),
      current_execution_control_mode( EXECUTION_CONTROL_UNINITIALIZED ),
-     next_mode_scenario_time( -std::numeric_limits< double >::max() ),
-     next_mode_cte_time( -std::numeric_limits< double >::max() ),
+     next_mode_scenario_time( std::numeric_limits< double >::lowest() ),
+     next_mode_cte_time( std::numeric_limits< double >::lowest() ),
      simulation_freeze_time( 0.0 ),
      scenario_freeze_time( 0.0 ),
      announce_freeze( false ),
      freeze_the_federation( false ),
      late_joiner( false ),
      late_joiner_determined( false ),
-     manager( NULL )
+     time_management_service( nullptr ),
+     object_service( nullptr ),
+     interaction_service( nullptr ),
+     save_restore_service( nullptr ),
+     reporting_service( nullptr )
 {
    return;
 }
@@ -148,9 +162,9 @@ ExecutionControlBase::ExecutionControlBase()
 ExecutionControlBase::ExecutionControlBase(
    ExecutionConfigurationBase &exec_config )
    : SyncPointManagerBase(),
-     scenario_timeline( &def_scenario_timeline ),
-     sim_timeline( &def_sim_timeline ),
-     cte_timeline( NULL ),
+     scenario_timeline( &TrickHLA::def_scenario_timeline ),
+     sim_timeline( &TrickHLA::def_sim_timeline ),
+     cte_timeline( nullptr ),
      use_preset_master( false ),
      master( false ),
      multiphase_init_sync_points(),
@@ -162,15 +176,19 @@ ExecutionControlBase::ExecutionControlBase(
      mode_transition_requested( false ),
      requested_execution_control_mode( EXECUTION_CONTROL_UNINITIALIZED ),
      current_execution_control_mode( EXECUTION_CONTROL_UNINITIALIZED ),
-     next_mode_scenario_time( -std::numeric_limits< double >::max() ),
-     next_mode_cte_time( -std::numeric_limits< double >::max() ),
+     next_mode_scenario_time( std::numeric_limits< double >::lowest() ),
+     next_mode_cte_time( std::numeric_limits< double >::lowest() ),
      simulation_freeze_time( 0.0 ),
      scenario_freeze_time( 0.0 ),
      announce_freeze( false ),
      freeze_the_federation( false ),
      late_joiner( false ),
      late_joiner_determined( false ),
-     manager( NULL )
+     time_management_service( nullptr ),
+     object_service( nullptr ),
+     interaction_service( nullptr ),
+     save_restore_service( nullptr ),
+     reporting_service( nullptr )
 {
    return;
 }
@@ -192,47 +210,33 @@ ExecutionControlBase::~ExecutionControlBase()
  * @job_class{default_data}
  */
 void ExecutionControlBase::setup(
-   TrickHLA::Federate                   &fed,
-   TrickHLA::Manager                    &mgr,
-   TrickHLA::ExecutionConfigurationBase &exec_config )
+   TrickHLA::Federate &fed )
 {
    // Set the TrickHLA::Federate instance reference that exists in the
    // SyncPointManagerBase subclass we extended.
    SyncPointManagerBase::setup( &fed );
 
    // Set the TrickHLA::Manager instance reference.
-   this->manager = &mgr;
+   this->object_service = fed.get_object_service();
+
+   // Set the TrickHLA::SaveRestoreServices instance reference.
+   this->save_restore_service = fed.get_save_restore_service();
+
+   // Set the TrickHLA::TimeManagementServices instance reference.
+   this->time_management_service = fed.get_time_management_service();
+
+   // Set the TrickHLA::InteractionServices instance reference.
+   this->interaction_service = fed.get_interaction_service();
+
+   // Set the TrickHLA::ReportingServices instance reference.
+   this->reporting_service = fed.get_reporting_service();
 
    // Set the TrickHLA::ExecutionConfigurationBase instance reference.
-   this->execution_configuration = &exec_config;
-
-   // Setup the TrickHLA::ExecutionConfigurationBase instance.
-   execution_configuration->setup( *this );
-
-   // Configure the default Execution Configuration attributes.
-   execution_configuration->configure_attributes();
-}
-
-/*!
- * \par<b>Assumptions and Limitations:</b>
- * - This assumes that the TrickHLA::ExecutionConfigurationBase instance is
- * set elsewhere.
- *
- * @job_class{default_data}
- */
-void ExecutionControlBase::setup(
-   TrickHLA::Federate &fed,
-   TrickHLA::Manager  &mgr )
-{
-   // Set the TrickHLA::Federate instance reference that exists in the
-   // SyncPointManagerBase subclass we extended.
-   SyncPointManagerBase::setup( &fed );
-
-   // Set the TrickHLA::Manager instance reference.
-   this->manager = &mgr;
+   this->execution_configuration = fed.get_execution_configuration();
 
    // Check to see if the ExecutionConfigurationBase instance is set.
-   if ( this->execution_configuration != NULL ) {
+   // NOTE: This should always be set!!!
+   if ( this->execution_configuration != nullptr ) {
 
       // Setup the TrickHLA::ExecutionConfigurationBase instance.
       execution_configuration->setup( *this );
@@ -240,6 +244,8 @@ void ExecutionControlBase::setup(
       // Configure the default Execution Configuration attributes.
       execution_configuration->configure_attributes();
    }
+
+   return;
 }
 
 /*!
@@ -252,12 +258,11 @@ void ExecutionControlBase::initialize()
 
       if ( cte_timeline != the_clock ) {
          ostringstream errmsg;
-         errmsg << "ExecutionControlBase::initialize():" << __LINE__
-                << " ERROR: The CTE timeline is specified, but it is not"
+         errmsg << "The CTE timeline is specified, but it is not"
                 << " configured as the Trick real time clock! Make sure"
                 << " the CTETimelineBase class constructor is calling"
-                << " real_time_change_clock( this );" << endl;
-         DebugHandler::terminate( errmsg.str() );
+                << " real_time_change_clock( this );\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
 
       // Make sure to update the clock resolution so that it uses the
@@ -290,36 +295,37 @@ void ExecutionControlBase::initialize()
    }
 
    // Verify the time constraints for the federate.
-   if ( ( federate != NULL ) && !federate->verify_time_constraints() ) {
-      ostringstream errmsg;
-      errmsg << "ExecutionControlBase::initialize():" << __LINE__
-             << " ERROR: Time constraints verification failed!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( ( federate != nullptr ) && !federate->time_management_service.verify_time_constraints() ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Time constraints verification failed!\n" );
    }
 
    if ( !does_scenario_timeline_exist() ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-         message_publish( MSG_WARNING, "ExecutionControlBase::initialize():%d WARNING: \
-ExecutionControl 'scenario_timeline' not specified in the input.py file. Using the \
-Trick simulation time as the default scenario-timeline.\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "ExecutionControl 'scenario_timeline' not specified in the input.py file. Using the Trick simulation time as the default scenario-timeline.\n",
+                                      MSG_WARNING );
       }
 
       // Use the simulation timeline as the default scenario timeline.
       scenario_timeline = &def_scenario_timeline;
-      if ( scenario_timeline == NULL ) { // cppcheck-suppress [knownConditionTrueFalse]
-         ostringstream errmsg;
-         errmsg << "ExecutionControlBase::initialize():" << __LINE__
-                << " FAILED to allocate enough memory for ScenarioTimeline class!"
-                << endl;
-         DebugHandler::terminate( errmsg.str() );
+      if ( scenario_timeline == nullptr ) { // cppcheck-suppress [knownConditionTrueFalse]
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Failed to allocate enough memory for ScenarioTimeline class!\n" );
          return;
       }
    }
 
+   // Depending on if Save and Restore is supported, set the intial state.
+   if ( this->is_save_and_restore_supported() ) {
+      this->save_restore_service->save_set_state( THLASaveProcessEnum::SAVE_NONE );
+      this->save_restore_service->restore_set_state( THLARestoreProcessEnum::RESTORE_NONE );
+   } else {
+      this->save_restore_service->save_set_state( THLASaveProcessEnum::SAVE_UNSUPPORTED );
+      this->save_restore_service->restore_set_state( THLARestoreProcessEnum::RESTORE_UNSUPPORTED );
+   }
+
    // Initialize then Configure the ExecutionConfiguration object if present.
-   if ( execution_configuration != NULL ) {
-      execution_configuration->Object::initialize( this->manager );
+   if ( execution_configuration != nullptr ) {
+      execution_configuration->Object::initialize( this->federate );
       execution_configuration->configure();
    }
 }
@@ -350,8 +356,7 @@ void ExecutionControlBase::join_federation_process()
    // a running federation execution that is shutting down. This is an
    // unlikely but possible race condition.
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-      message_publish( MSG_NORMAL, "ExecutionControl::join_federation_process():%d Checking for shutdown\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Checking for shutdown\n" );
    }
    fed->check_for_shutdown_with_termination();
 }
@@ -360,10 +365,10 @@ void ExecutionControlBase::join_federation_process()
 @job_class{initialization}
 */
 bool ExecutionControlBase::object_instance_name_reservation_succeeded(
-   std::wstring const &obj_instance_name )
+   wstring const &obj_instance_name )
 {
    // If ExecutionConfiguration is not set, then there is no match.
-   if ( execution_configuration != NULL ) {
+   if ( execution_configuration != nullptr ) {
 
       // We need the wide-string version of the ExCO name.
       wstring ws_exec_config_name;
@@ -385,8 +390,9 @@ bool ExecutionControlBase::object_instance_name_reservation_succeeded(
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
             string name_str;
             StringUtilities::to_string( name_str, obj_instance_name );
-            message_publish( MSG_NORMAL, "ExecutionControlBase::object_instance_name_reservation_succeeded():%d Name:'%s'\n",
-                             __LINE__, name_str.c_str() );
+            ostringstream msg;
+            msg << "Name:'" << name_str << "'\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
 
          return true;
@@ -399,10 +405,10 @@ bool ExecutionControlBase::object_instance_name_reservation_succeeded(
 @job_class{initialization}
 */
 bool ExecutionControlBase::object_instance_name_reservation_failed(
-   std::wstring const &obj_instance_name )
+   wstring const &obj_instance_name )
 {
    // If ExecutionConfiguration is not set, then there is no match.
-   if ( execution_configuration == NULL ) {
+   if ( execution_configuration == nullptr ) {
       return false;
    }
 
@@ -420,12 +426,10 @@ bool ExecutionControlBase::object_instance_name_reservation_failed(
          set_master( false );
       } else { // If this is the designated preset Master federate, then this is an ERROR.
          ostringstream errmsg;
-         errmsg << "ExecutionControlBase::object_instance_name_reservation_failed:" << __LINE__
-                << " FAILED to reserve the ExecutionConfiguration object instance name: '"
+         errmsg << "Failed to reserve the ExecutionConfiguration object instance name: '"
                 << execution_configuration->get_name()
-                << "'! This conflicts with this being the designated Master federate!"
-                << endl;
-         DebugHandler::terminate( errmsg.str() );
+                << "'! This conflicts with this being the designated Master federate!\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
 
       // We failed to register the ExecutionConfiguration object instance name
@@ -435,8 +439,9 @@ bool ExecutionControlBase::object_instance_name_reservation_failed(
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
          string name_str;
          StringUtilities::to_string( name_str, obj_instance_name );
-         message_publish( MSG_NORMAL, "ExecutionControlBase::object_instance_name_reservation_failed():%d Name:'%s'\n",
-                          __LINE__, name_str.c_str() );
+         ostringstream msg;
+         msg << "Name:'" << name_str << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       // We found a match to return 'true'.
@@ -452,17 +457,16 @@ bool ExecutionControlBase::object_instance_name_reservation_failed(
 void ExecutionControlBase::register_objects_with_RTI()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-      message_publish( MSG_NORMAL, "ExecutionControlBase::register_objects_with_RTI():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
    // Register any ExecutionConfiguration objects.
-   if ( execution_configuration != NULL ) {
+   if ( execution_configuration != nullptr ) {
 
       // Register the execution configuration object.
       execution_configuration->register_object_with_RTI();
 
-      // Place the ExecutionConfiguration object into the Manager's object map.
+      // Place the ExecutionConfiguration object into the ObjectServices's object map.
       add_object_to_map( execution_configuration );
    }
 }
@@ -474,7 +478,7 @@ void ExecutionControlBase::add_object_to_map(
    Object *object )
 {
    // Add the registered ExecutionConfiguration object instance to the map.
-   manager->add_object_to_map( object );
+   object_service->add_object_to_map( object );
 }
 
 /*!
@@ -508,10 +512,9 @@ void ExecutionControlBase::add_multiphase_init_sync_points()
       StringUtilities::to_wstring( ws_label, user_sync_pt_labels[i] );
       if ( contains_sync_point( ws_label ) ) {
          ostringstream errmsg;
-         errmsg << "ExecutionControlBase::add_multiphase_init_sync_points:" << __LINE__
-                << " ERROR: User specified multiphase init sync-point label '"
-                << user_sync_pt_labels[i] << "' already added!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         errmsg << "User specified multiphase init sync-point label '"
+                << user_sync_pt_labels[i] << "' already added!\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       } else {
          add_sync_point( ws_label, TrickHLA::MULTIPHASE_INIT_SYNC_POINT_LIST );
       }
@@ -525,26 +528,18 @@ void ExecutionControlBase::clear_multiphase_init_sync_points()
 {
    // Late joining federates do not get to participate in the multiphase
    // initialization process so just return.
-   if ( manager->is_late_joining_federate() ) {
+   if ( federate->is_late_joining_federate() ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-         message_publish( MSG_NORMAL, "ExecutionControlBase::clear_multiphase_init_sync_points():%d Late \
-joining federate so this call will be ignored.\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Late joining federate so this call will be ignored.\n" );
       }
       return;
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-      message_publish( MSG_NORMAL, "ExecutionControlBase::clear_multiphase_init_sync_points():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
-   // Achieve all the multiphase initialization synchronization points except.
-   achieve_all_multiphase_init_sync_points();
-
-   // Now wait for all the multiphase initialization sync-points to be
-   // synchronized in the federation.
-   wait_for_all_multiphase_init_sync_points();
+   achieve_and_wait_for_all_sync_points_synchronized( TrickHLA::MULTIPHASE_INIT_SYNC_POINT_LIST );
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
       print_sync_points();
@@ -554,21 +549,10 @@ joining federate so this call will be ignored.\n",
 /*!
  * @job_class{initialization}
  */
-void ExecutionControlBase::achieve_all_multiphase_init_sync_points()
+void ExecutionControlBase::set_achieve_init_sync_points_behavior(
+   SyncPtListAchieveBehaviorEnum const behavior )
 {
-   // Iterate through this ExecutionControl's user defined multiphase
-   // initialization synchronization point list and achieve them.
-   achieve_all_sync_points( TrickHLA::MULTIPHASE_INIT_SYNC_POINT_LIST );
-}
-
-/*!
- * @job_class{initialization}
- */
-void ExecutionControlBase::wait_for_all_multiphase_init_sync_points()
-{
-   // Wait for all the user defined multiphase initialization synchronization
-   // points to be achieved.
-   wait_for_all_sync_points_synchronized( TrickHLA::MULTIPHASE_INIT_SYNC_POINT_LIST );
+   set_achieve_sync_point_list_behavior( behavior, TrickHLA::MULTIPHASE_INIT_SYNC_POINT_LIST );
 }
 
 /*!
@@ -576,11 +560,10 @@ void ExecutionControlBase::wait_for_all_multiphase_init_sync_points()
  */
 void ExecutionControlBase::send_execution_configuration()
 {
-   if ( execution_configuration == NULL ) {
+   if ( execution_configuration == nullptr ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-         message_publish( MSG_NORMAL, "ExecutionControlBase::send_execution_configuration():%d This call \
-will be ignored because the Simulation Initialization Scheme does not support it.\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "his call will be ignored because the Simulation Initialization Scheme does not support it.\n" );
       }
       return;
    }
@@ -591,7 +574,7 @@ will be ignored because the Simulation Initialization Scheme does not support it
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-      message_publish( MSG_NORMAL, "ExecutionControlBase::send_ssend_execution_configurationim_config():%d\n", __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
    // Make sure we have at least one piece of ExecutionConfiguration data we can send.
@@ -602,13 +585,12 @@ will be ignored because the Simulation Initialization Scheme does not support it
 
    } else {
       ostringstream errmsg;
-      errmsg << "ExecutionControlBase::send_execution_configuration():" << __LINE__
-             << " ERROR: ExecutionConfiguration"
+      errmsg << "ExecutionConfiguration"
              << " is not configured to send at least one object attribute. Make"
              << " sure at least one ExecutionConfiguration attribute has 'publish = true'"
              << " set. Please check your input or modified-data files to make"
-             << " sure the 'publish' value is correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " sure the 'publish' value is correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 }
 
@@ -617,11 +599,10 @@ will be ignored because the Simulation Initialization Scheme does not support it
  */
 void ExecutionControlBase::receive_execution_configuration()
 {
-   if ( execution_configuration == NULL ) {
+   if ( execution_configuration == nullptr ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-         message_publish( MSG_NORMAL, "ExecutionControlBase::receive_execution_configuration():%d This call \
-will be ignored because the Simulation Initialization Scheme does not support it.\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "This call will be ignored because the Simulation Initialization Scheme does not support it.\n" );
       }
       return;
    }
@@ -632,14 +613,13 @@ will be ignored because the Simulation Initialization Scheme does not support it
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-      message_publish( MSG_NORMAL, "ExecutionControlBase::receive_execution_configuration():%d Waiting...\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Waiting...\n" );
    }
 
    // Make sure we have at least one piece of ExecutionConfiguration data we can receive.
    if ( execution_configuration->any_remotely_owned_subscribed_init_attribute() ) {
 
-      SleepTimeout print_timer( federate->wait_status_time );
+      SleepTimeout print_timer;
       SleepTimeout sleep_timer( THLA_LOW_LATENCY_SLEEP_WAIT_IN_MICROS );
 
       // Wait for the data to arrive.
@@ -659,27 +639,24 @@ will be ignored because the Simulation Initialization Scheme does not support it
                sleep_timer.reset();
                if ( !federate->is_execution_member() ) {
                   ostringstream errmsg;
-                  errmsg << "ExecutionControlBase::receive_execution_configuration():" << __LINE__
-                         << " ERROR: Unexpectedly the Federate is no longer an execution member."
+                  errmsg << "Unexpectedly the Federate is no longer an execution member."
                          << " This means we are either not connected to the"
                          << " RTI or we are no longer joined to the federation"
                          << " execution because someone forced our resignation at"
-                         << " the Central RTI Component (CRC) level!" << endl;
-                  DebugHandler::terminate( errmsg.str() );
+                         << " the Central RTI Component (CRC) level!\n";
+                  DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                }
             }
 
             if ( print_timer.timeout( wallclock_time ) ) {
                print_timer.reset();
-               message_publish( MSG_NORMAL, "ExecutionControlBase::receive_execution_configuration():%d Waiting...\n",
-                                __LINE__ );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Waiting...\n" );
             }
          }
       }
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-         message_publish( MSG_NORMAL, "ExecutionControlBase::receive_execution_configuration():%d Received data.\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Received data.\n" );
       }
 
       // Receive the ExecutionConfiguration data from the master federate.
@@ -687,14 +664,12 @@ will be ignored because the Simulation Initialization Scheme does not support it
 
    } else {
       ostringstream errmsg;
-      errmsg << "ExecutionControlBase::receive_execution_configuration():" << __LINE__
-             << " ERROR: ExecutionConfiguration"
-             << " is not configured to receive at least one object attribute."
-             << " Make sure at least one ExecutionConfiguration attribute has"
-             << " 'subscribe = true' set. Please check your input or modified-data"
-             << " files to make sure the 'subscribe' value is correctly specified."
-             << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "ExecutionConfiguration is not configured to receive at"
+             << " least one object attribute. Make sure at least one"
+             << " ExecutionConfiguration attribute has 'subscribe = true' set."
+             << " Please check your input or modified-data files to make sure"
+             << " the 'subscribe' value is correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 }
 
@@ -705,7 +680,7 @@ void ExecutionControlBase::send_requested_data(
    Int64Time const &update_time )
 {
    // Send the requested data for the ExecutionConfiguration if we have one.
-   if ( execution_configuration != NULL ) {
+   if ( execution_configuration != nullptr ) {
       // Send the data for the execution-configuration.
       execution_configuration->send_requested_data( update_time );
    }
@@ -717,7 +692,7 @@ void ExecutionControlBase::send_requested_data(
 void ExecutionControlBase::receive_cyclic_data()
 {
    // Receive the requested data for the ExecutionConfiguration if we have one.
-   if ( execution_configuration != NULL ) {
+   if ( execution_configuration != nullptr ) {
 
       // Process all the received ExecutionConfiguration data in the
       // buffer/queue, which shows up as changed.
@@ -736,7 +711,7 @@ void ExecutionControlBase::provide_attribute_update(
    AttributeHandleSet const   &theAttributes )
 {
    // If we have an ExecutionConfiguration then provide attribute updates.
-   if ( ( execution_configuration != NULL )
+   if ( ( execution_configuration != nullptr )
         && ( execution_configuration->get_instance_handle() == theObject ) ) {
       execution_configuration->provide_attribute_update( theAttributes );
    }
@@ -749,7 +724,7 @@ Object *ExecutionControlBase::get_trickhla_object(
    string const &obj_instance_name )
 {
    // Check to see if there is and ExecutionConfiguration object.
-   if ( execution_configuration != NULL ) {
+   if ( execution_configuration != nullptr ) {
 
       // Execution Configuration object.
       if ( obj_instance_name == get_execution_configuration()->get_name() ) {
@@ -758,7 +733,7 @@ Object *ExecutionControlBase::get_trickhla_object(
    }
 
    // Default return if we don't have an ExecutionConfiguration match.
-   return ( NULL );
+   return ( nullptr );
 }
 
 /*!
@@ -768,7 +743,7 @@ Object *ExecutionControlBase::get_trickhla_object(
    wstring const &obj_instance_name )
 {
    // Check to see if there is and ExecutionConfiguration object.
-   if ( execution_configuration != NULL ) {
+   if ( execution_configuration != nullptr ) {
 
       // Execution Configuration object.
       wstring ws_obj_name;
@@ -779,7 +754,7 @@ Object *ExecutionControlBase::get_trickhla_object(
    }
 
    // Default return if we don't have an ExecutionConfiguration match.
-   return ( NULL );
+   return ( nullptr );
 }
 
 /*!
@@ -787,10 +762,10 @@ Object *ExecutionControlBase::get_trickhla_object(
  */
 Object *ExecutionControlBase::get_unregistered_object(
    ObjectClassHandle const &theObjectClass,
-   std::wstring const      &theObjectInstanceName )
+   wstring const           &theObjectInstanceName )
 {
    // Check to see if there is and ExecutionConfiguration object.
-   if ( execution_configuration != NULL ) {
+   if ( execution_configuration != nullptr ) {
 
       // Check the execution configuration next.
       if ( ( execution_configuration->get_class_handle() == theObjectClass )
@@ -807,7 +782,7 @@ Object *ExecutionControlBase::get_unregistered_object(
    }
 
    // Default return if we don't have an ExecutionConfiguration match.
-   return ( NULL );
+   return ( nullptr );
 }
 
 /*!
@@ -817,7 +792,7 @@ Object *ExecutionControlBase::get_unregistered_remote_object(
    ObjectClassHandle const &theObjectClass )
 {
    // Check to see if there is and ExecutionConfiguration object.
-   if ( execution_configuration != NULL ) {
+   if ( execution_configuration != nullptr ) {
       // See if we have a match with the ExecutionConfigruation object.
       if ( ( !execution_configuration->is_create_HLA_instance() )
            && ( execution_configuration->get_class_handle() == theObjectClass )
@@ -829,21 +804,23 @@ Object *ExecutionControlBase::get_unregistered_remote_object(
    }
 
    // Default return if we don't have an ExecutionConfiguration match.
-   return ( NULL );
+   return ( nullptr );
 }
 
 bool ExecutionControlBase::mark_object_as_deleted_from_federation(
    ObjectInstanceHandle const &instance_id )
 {
    // Remove the ExecitionControl object if present and the ID matches.
-   if ( execution_configuration != NULL
+   if ( execution_configuration != nullptr
         && ( execution_configuration->get_instance_handle() == instance_id ) ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
          string id_str;
          StringUtilities::to_string( id_str, instance_id );
-         message_publish( MSG_NORMAL, "ExecutionControlBase::mark_object_as_deleted_from_federation():%d Object '%s' Instance-ID:%s Valid-ID:%s\n",
-                          __LINE__, execution_configuration->get_name().c_str(), id_str.c_str(),
-                          ( instance_id.isValid() ? "Yes" : "No" ) );
+         ostringstream msg;
+         msg << "Object '" << execution_configuration->get_name()
+             << "' Instance-ID:" << id_str
+             << " Valid-ID:" << ( instance_id.isValid() ? "Yes" : "No" ) << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
       execution_configuration->remove_object_instance();
       return true;
@@ -857,7 +834,7 @@ bool ExecutionControlBase::mark_object_as_deleted_from_federation(
 void ExecutionControlBase::process_deleted_objects()
 {
    // Process ExecutionConfiguration deletion if we have one.
-   if ( execution_configuration != NULL ) {
+   if ( execution_configuration != nullptr ) {
       if ( execution_configuration->process_object_deleted_from_RTI ) {
          execution_configuration->process_deleted_object();
       }
@@ -872,11 +849,10 @@ double ExecutionControlBase::get_sim_time() const
 
    if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
       ostringstream errmsg;
-      errmsg << "ExecutionControlBase::get_sim_time():" << __LINE__
-             << " WARNING: The simulation timeline has not been set!"
+      errmsg << "The simulation timeline has not been set!"
              << " Please make sure you specify a sim-timeline in your input"
-             << " file. Returning Trick simulation time instead!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+             << " file. Returning Trick simulation time instead!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    }
    return exec_get_sim_time();
 }
@@ -889,11 +865,10 @@ double ExecutionControlBase::get_scenario_time() const
 
    if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
       ostringstream errmsg;
-      errmsg << "ExecutionControlBase::get_scenario_time():" << __LINE__
-             << " WARNING: The scenario timeline has not been set!"
+      errmsg << "The scenario timeline has not been set!"
              << " Please make sure you specify a scenario timeline in your input"
-             << " file. Returning simulation elapsed time instead!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+             << " file. Returning simulation elapsed time instead!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    }
    return get_sim_time();
 }
@@ -901,7 +876,7 @@ double ExecutionControlBase::get_scenario_time() const
 double ExecutionControlBase::get_cte_time() const
 {
    return does_cte_timeline_exist() ? cte_timeline->get_time()
-                                    : -std::numeric_limits< double >::max();
+                                    : std::numeric_limits< double >::lowest();
 }
 
 void ExecutionControlBase::clear_mode_values()
@@ -931,6 +906,12 @@ bool ExecutionControlBase::check_for_shutdown_with_termination()
 
 void ExecutionControlBase::freeze_init()
 {
+   // Reset the process timer.
+   process_timer.reset();
+
+   // Wait while we get an updated joined federate list.
+   federate->wait_for_joined_federates_update();
+
    return;
 }
 
@@ -938,9 +919,10 @@ void ExecutionControlBase::enter_freeze()
 {
    // The default is to do nothing.
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-      message_publish( MSG_NORMAL, "ExecutionControlBase::enter_freeze():%d Freeze Announced:%s, Freeze Pending:%s\n",
-                       __LINE__, ( is_freeze_announced() ? "Yes" : "No" ),
-                       ( is_freeze_pending() ? "Yes" : "No" ) );
+      ostringstream msg;
+      msg << "Freeze Announced:" << ( is_freeze_announced() ? "Yes" : "No" )
+          << ", Freeze Pending:" << ( is_freeze_pending() ? "Yes" : "No" ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 
@@ -956,13 +938,15 @@ void ExecutionControlBase::exit_freeze()
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-parameter"
-void ExecutionControlBase::check_pause( double const check_pause_delta )
+void ExecutionControlBase::check_pause(
+   double const check_pause_delta )
 {
    return;
 }
 #pragma GCC diagnostic pop
 
-void ExecutionControlBase::check_pause_at_init( double const check_pause_delta )
+void ExecutionControlBase::check_pause_at_init(
+   double const check_pause_delta )
 {
    // Dispatch to the ExecutionControl method.
    check_pause( check_pause_delta );
@@ -971,581 +955,888 @@ void ExecutionControlBase::check_pause_at_init( double const check_pause_delta )
    set_freeze_announced( is_master() );
 }
 
-void ExecutionControlBase::set_master( bool master_flag )
+void ExecutionControlBase::set_master(
+   bool master_flag )
 {
    // Don't change the master flag setting if the user has preset a value
    // in the input.py file.
    if ( !is_master_preset() ) {
       this->master = master_flag;
       // Make sure that the Execution Configuration object is set properly.
-      if ( execution_configuration != NULL ) {
+      if ( execution_configuration != nullptr ) {
          execution_configuration->set_master( master_flag );
       }
    }
 }
 
+//-------------------------------------------------------------------------
+// Save and Restore
+//-------------------------------------------------------------------------
+
+/*!
+ *  @job_class{scheduled}
+ *  @details The default behavior is to use the current granted time as the
+ *  Save label.  This can be overridden in any extending ExecutionControl
+ *  class.
+ */
+wstring ExecutionControlBase::generate_save_label()
+{
+   // FIXME: Check for time management to insure that there is a granted time.
+
+   // Get the current HLA Logical Time.
+   int64_t const granted_time = time_management_service->get_granted_time().get_base_time();
+
+   // Formulate the save label based on the Federation Execution name and the
+   // current HLA logical time.
+   std::string const save_label_str = std::to_string( granted_time );
+
+   // Convert the label to a wide string.
+   wstring save_label_wstr;
+   StringUtilities::to_wstring( save_label_wstr, save_label_str );
+
+   // Return the Save label.
+   return ( save_label_wstr );
+}
+
+/*
+ * @job_class{scheduled}
+ */
+std::string const ExecutionControlBase::map_save_label_to_federates_file_name(
+   wstring const &save_label )
+{
+   std::string save_label_str;
+   std::string federates_file_name;
+
+   // Convert the Save label wstring to a string.
+   StringUtilities::to_string( save_label_str, save_label );
+
+   // Build up the checkpoint file name.
+   // First get the federation name.
+   federates_file_name = federate->get_federation_name();
+   federates_file_name += '_';
+   // Next get the federate name.
+   federates_file_name += federate->get_federate_name();
+   federates_file_name += '_';
+   // Add the specified HLA Save label.
+   federates_file_name += save_label_str;
+   // Add the running_feds suffix.
+   federates_file_name += ".feds";
+
+   return ( federates_file_name );
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void ExecutionControlBase::save_process()
+{
+   std::string save_label_str;
+
+   // NOTE: The Save label is assumed to be set outside this function in the
+   // SaveRestroreService.
+
+   // Get the current Trick execution mode.
+   SIM_MODE const exec_mode = exec_get_mode();
+
+   // Convert the save label for use in messages.
+   StringUtilities::to_string( save_label_str, save_restore_service->save_get_label() );
+
+   // Manage the Federate HLA Save process state.
+   switch ( save_restore_service->save_state ) {
+
+      case THLASaveProcessEnum::SAVE_NONE:
+         // Save has not been initiated.  So, just proceed without action.
+         break;
+
+      case THLASaveProcessEnum::SAVE_INITIATED:
+         // This federate initiated the Federation Save.
+         // Make the call to the RTI ambassador to request a Federation save.
+         save_restore_service->save_request();
+         break;
+
+      case THLASaveProcessEnum::SAVE_REQUESTED:
+         // This federate is responding to a Save Request from the Federation.
+
+         // We only permit an HLA Save or Restore when Trick is in Freeze.
+         if ( exec_mode != Freeze ) {
+
+            ostringstream msg;
+            msg << "Federate '" << federate->name << "' is not in Freeze!  Save for label '" << save_label_str << "' rejected!\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_ERROR );
+
+            // Mark the Save as failed.
+            save_restore_service->save_state = THLASaveProcessEnum::SAVE_FAILED;
+
+            // Break out of the save_state switch statement.
+            break;
+         }
+
+         // Check the currency of the joined federates.
+         if ( federate->verify_joined_federates() ) {
+
+            // Call the SaveRestoreServices Save method.
+            save_restore_service->save();
+
+         } else {
+
+            // The Save failed.
+            if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
+               ostringstream errmsg;
+               errmsg << "Save failed for label '" << save_label_str << "'\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+            }
+            // Save actions when Save failed.
+            save_restore_service->save_state = THLASaveProcessEnum::SAVE_FAILED;
+         }
+
+         break;
+
+      case THLASaveProcessEnum::SAVE_CHECKPOINT:
+         // THe save call initiates the Trick check point.  This routine will
+         // check to see if the checkpoint succeeds of fails.
+         save_restore_service->save_check_checkpoint();
+         break;
+
+      case THLASaveProcessEnum::SAVE_IN_PROGRESS:
+         // A Save is in progress.  This routine checks status while waiting for
+         // the save to complete.
+         save_restore_service->save_in_progress_check();
+         break;
+
+      case THLASaveProcessEnum::SAVE_COMPLETE:
+         // The Save was successfully completed.
+         if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
+            ostringstream msg;
+            msg << "Save completed for '" << save_label_str << "'\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
+         }
+         // Save actions when Save completed successfully.
+         save_restore_service->save_succeeded();
+
+         // Reset the Save state to SAVE_NONE.
+         save_restore_service->save_state = THLASaveProcessEnum::SAVE_NONE;
+         break;
+
+      case THLASaveProcessEnum::SAVE_FAILED:
+         // The Save failed.
+         if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
+            ostringstream errmsg;
+            errmsg << "Save failed for label '" << save_label_str << "'\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+         }
+         // Save actions when Save failed.
+         save_restore_service->save_failed();
+         break;
+
+      case THLASaveProcessEnum::SAVE_FEDERATION_FAILED:
+         // The Save failed.
+         if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
+            ostringstream errmsg;
+            errmsg << "Federation Save failed for label '" << save_label_str << "'\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+         }
+         // Save actions when Save failed.
+         save_restore_service->save_failed();
+         break;
+
+      case THLASaveProcessEnum::SAVE_UNSUPPORTED:
+         // Save is not supported.  So, just proceed without action.
+         break;
+
+      default:
+         // Unknown Save state.  This is bad, so exit with error.
+         ostringstream errmsg;
+         errmsg << "Unknown Save state ("
+                << static_cast< int >( save_restore_service->save_state ) << ")\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+         break;
+   }
+
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+bool ExecutionControlBase::save(
+   wstring const &label )
+{
+   THLASaveProcessEnum current_save_state;
+   std::string         current_save_state_str;
+
+   // Get the current Save state.
+   current_save_state = save_restore_service->save_get_state();
+
+   // If Federation SaveRestore is not supported then return without action.
+   if ( current_save_state == THLASaveProcessEnum::SAVE_UNSUPPORTED ) {
+
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "HLA SaveRestore NOT supported!\n", MSG_WARNING );
+      }
+
+      return ( false );
+   }
+
+   // Get the Save state string for use in messages.
+   current_save_state_str = TrickHLA::to_string( current_save_state );
+
+   // Check the Federation Save state to ensure that a Save is applicable .
+   if ( ( current_save_state != THLASaveProcessEnum::SAVE_NONE )
+        && ( current_save_state != THLASaveProcessEnum::SAVE_REQUESTED ) ) {
+
+      if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+         ostringstream msg;
+         msg << "Save already in progress for '" << current_save_state_str << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
+      }
+
+      return ( false );
+   }
+
+   // Check to see if we are initiating the Save.
+   if ( current_save_state == THLASaveProcessEnum::SAVE_NONE ) {
+
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+         string label_str;
+         StringUtilities::to_string( label_str, label );
+         ostringstream msg;
+         msg << "Initiating Save for '" << label_str << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
+      }
+
+      // We are initiating the Save.
+      save_restore_service->save_request( label );
+
+   } else if ( current_save_state == THLASaveProcessEnum::SAVE_REQUESTED ) {
+
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+         ostringstream msg;
+         msg << "Save Requested for '" << current_save_state_str << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
+      }
+
+      // We have been requested to Save.
+      save_restore_service->save( label );
+   }
+
+   return ( true );
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void ExecutionControlBase::save_at_SET(
+   wstring const &label,
+   double         sim_time )
+{
+   // If Federation SaveRestore is not supported then return without action.
+   if ( !is_save_and_restore_supported() ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+         string label_str;
+         StringUtilities::to_string( label_str, label );
+         ostringstream errmsg;
+         errmsg << "SaveRestore NOT supported!\n"
+                << " Label:'" << label_str << "'\n"
+                << " sim_time:" << sim_time << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      }
+      return;
+   }
+
+   // FIXME: Start the Save process here.
+
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void ExecutionControlBase::save_at_SST(
+   wstring const &label,
+   double         scenario_time )
+{
+   // If Federation SaveRestore is not supported then return without action.
+   if ( !is_save_and_restore_supported() ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+         string label_str;
+         StringUtilities::to_string( label_str, label );
+         ostringstream errmsg;
+         errmsg << "SaveRestore NOT supported!\n"
+                << " Label:'" << label_str << "'\n"
+                << " scenario_time:" << scenario_time << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      }
+      return;
+   }
+
+   // FIXME: Start the Save process here.
+
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void ExecutionControlBase::save_at_HLT(
+   wstring const                        &label,
+   RTI1516_NAMESPACE::LogicalTime const &time )
+{
+   // If Federation SaveRestore is not supported then return without action.
+   if ( !is_save_and_restore_supported() ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+         string label_str;
+         StringUtilities::to_string( label_str, label );
+         string time_str;
+         StringUtilities::to_string( time_str, time.toString() );
+         ostringstream errmsg;
+         errmsg << "SaveRestore NOT supported!\n"
+                << " Label:'" << label_str << "'\n"
+                << " time:" << time_str << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      }
+      return;
+   }
+
+   // FIXME: Start the Save process here.
+
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void ExecutionControlBase::restore_process()
+{
+   string restore_label_str;
+
+   // NOTE: The Restore label is assumed to be set outside this function in the
+   // SaveRestroreService.
+
+   // Convert the save label for use in messages.
+   StringUtilities::to_string( restore_label_str, save_restore_service->restore_get_label() );
+
+   switch ( save_restore_service->restore_state ) {
+
+      case THLARestoreProcessEnum::RESTORE_NONE:
+         // Restore process has not been activated.  So, just proceed without action.
+         break;
+
+      case THLARestoreProcessEnum::RESTORE_ACTIVATE:
+         // This federate is initiating the Federation Restore.
+         // The process begins with checking the Federation for a Restore status.
+         this->restore_request_status();
+         break;
+
+      case THLARestoreProcessEnum::RESTORE_REQUEST_STATUS:
+         // Continue checking the Restore status request state.
+         this->restore_waiting_for_request_status();
+         break;
+
+      case THLARestoreProcessEnum::RESTORE_STATUS_COMPLETE:
+         // The Federation Restore status is complete and compatible with
+         // proceeding with the Restore process.
+         // Make the Restore request to the Federation through the RTI ambassador.
+         this->restore_request();
+         break;
+
+      case THLARestoreProcessEnum::RESTORE_REQUESTED:
+         // This marks the phase in the Restore process where we are waiting for
+         // confirmation on the restore request.
+         this->restore_waiting_for_request();
+         break;
+
+      case THLARestoreProcessEnum::RESTORE_REQUEST_FAILED:
+         // The Restore request failed.
+         this->restore_request_failed();
+         break;
+
+      case THLARestoreProcessEnum::RESTORE_REQUEST_SUCCEEDED:
+         // The Restore request succeeded.  This is a transient phase as a
+         // FedAmb::federationRestoreBegun() callback should follow shortly.
+         this->restore_waiting_for_begun();
+         break;
+
+      case THLARestoreProcessEnum::RESTORE_BEGUN:
+         // The Federation wide Restore has begun.  This is also a transient phase as
+         // an FedAmb::initiateFederateRestore() callback should follow shortly.
+         this->restore_waiting_for_initiated();
+         break;
+
+      case THLARestoreProcessEnum::RESTORE_INITIATED:
+         // The federate Restore has been initiated and we are now waiting for
+         // the Trick load checkpoint process to complete.
+         this->restore_waiting_for_checkpoint_load();
+         break;
+
+      case THLARestoreProcessEnum::RESTORE_CHECKPOINT:
+         // The federate Restore has been initiated and we are now waiting for
+         // the Trick checkpoint process to complete.
+         this->restore_after_checkpoint_load();
+         break;
+
+      case THLARestoreProcessEnum::RESTORE_WAITING_COMPLETION:
+         // The federate Restore is in progress.  This routine checks status
+         // while waiting for the restore to complete.  This phase is entered
+         // upon receiveing the FedAmb::initiateFederateRestore() callback and
+         // persists until we receive the FedAmb::federationRestored() callback.
+         this->restore_waiting_for_completion();
+         break;
+
+      case THLARestoreProcessEnum::RESTORE_COMPLETE:
+         // The Federation wide Restore was successfully completed.
+         if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
+            ostringstream msg;
+            msg << "Restore completed for '" << restore_label_str << "'\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
+         }
+         // Restore actions when Restore completed successfully.
+         this->restore_succeeded();
+
+         // Reset the Restore state to RESTORE_NONE.
+         save_restore_service->restore_state = THLARestoreProcessEnum::RESTORE_NONE;
+         break;
+
+      case THLARestoreProcessEnum::RESTORE_FAILED:
+         // The Restore failed.
+         if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
+            ostringstream errmsg;
+            errmsg << "Restore failed for label '" << restore_label_str << "'\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+         }
+         // Restore actions when Restore failed.
+         this->restore_failed();
+         break;
+
+      case THLARestoreProcessEnum::RESTORE_UNSUPPORTED:
+         // Restore is not supported.  So, just proceed without action.
+         break;
+
+      default:
+         // Unknown Restore state.  This is bad, so exit with error.
+         ostringstream errmsg;
+         errmsg << "Unknown Restore state = "
+                << static_cast< int >( save_restore_service->restore_state ) << "\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+         break;
+   }
+
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void ExecutionControlBase::restore_request_status()
+{
+   save_restore_service->restore_request_status();
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+bool ExecutionControlBase::restore_waiting_for_request_status()
+{
+   save_restore_service->restore_waiting_for_request_status();
+   return ( false );
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void ExecutionControlBase::restore_request(
+   std::wstring const &label )
+{
+   save_restore_service->restore_request( label );
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void ExecutionControlBase::restore_waiting_for_request()
+{
+   save_restore_service->restore_waiting_for_request();
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void ExecutionControlBase::restore_request_failed()
+{
+   save_restore_service->restore_request_failed();
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void ExecutionControlBase::restore_waiting_for_begun()
+{
+   save_restore_service->restore_waiting_for_begun();
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void ExecutionControlBase::restore_begun()
+{
+   save_restore_service->restore_begun();
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void ExecutionControlBase::restore_waiting_for_initiated()
+{
+   save_restore_service->restore_waiting_for_initiated();
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void ExecutionControlBase::restore_initiated(
+   wstring const        &label,
+   wstring const        &federate_name,
+   FederateHandle const &new_federate_handle )
+{
+   save_restore_service->restore_initiated( label, federate_name, new_federate_handle );
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void ExecutionControlBase::restore_waiting_for_checkpoint_load()
+{
+   save_restore_service->restore_waiting_for_checkpoint_load();
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void ExecutionControlBase::restore_after_checkpoint_load()
+{
+   save_restore_service->restore_after_checkpoint_load();
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void ExecutionControlBase::restore_waiting_for_completion()
+{
+   save_restore_service->restore_waiting_for_completion();
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void ExecutionControlBase::restore_succeeded()
+{
+   save_restore_service->restore_succeeded();
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void ExecutionControlBase::restore_failed()
+{
+   save_restore_service->restore_failed();
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+bool ExecutionControlBase::restore(
+   wstring const &label )
+{
+   THLARestoreProcessEnum current_restore_state;
+   std::string            current_restore_state_str;
+
+   // If Federation SaveRestore is not supported then return without action.
+   if ( !is_save_and_restore_supported() ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+         string label_str;
+         StringUtilities::to_string( label_str, label );
+         ostringstream errmsg;
+         errmsg << "SaveRestore NOT supported!\n"
+                << " Label:'" << label_str << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      }
+      return ( false );
+   }
+
+   // Get the current Restore state.
+   current_restore_state = save_restore_service->restore_get_state();
+
+   // Convert the Restore label for use in messages.
+   current_restore_state_str = TrickHLA::to_string( current_restore_state );
+
+   // Check the Federation Restore state to ensure that a Restore is applicable .
+   if ( current_restore_state != THLARestoreProcessEnum::RESTORE_NONE ) {
+
+      if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+         ostringstream msg;
+         msg << "Restore already in progress for '" << current_restore_state_str << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
+      }
+
+      return ( false );
+   }
+
+   // Initiate the Restore process.
+   save_restore_service->restore_set_label( label );
+   save_restore_service->restore_set_state( THLARestoreProcessEnum::RESTORE_ACTIVATE );
+
+   return ( true );
+}
+
+/*
+ * @job_class{scheduled}
+ */
+std::string const ExecutionControlBase::map_label_to_checkpoint_file_name(
+   wstring const &save_label )
+{
+   std::string save_label_str;
+   std::string checkpoint_file_name;
+
+   // Convert the Save label wstring to a string.
+   StringUtilities::to_string( save_label_str, save_label );
+
+   // Build up the checkpoint file name.
+   // First get the federation name.
+   checkpoint_file_name = federate->get_federation_name();
+   checkpoint_file_name += '_';
+   // Next get the federate name.
+   checkpoint_file_name += federate->get_federate_name();
+   checkpoint_file_name += '_';
+   // Add the specified HLA Save label.
+   checkpoint_file_name += save_label_str;
+   // Add the checkpoint suffix.
+   checkpoint_file_name += ".chkpt";
+
+   return ( checkpoint_file_name );
+}
+
+//-------------------------------------------------------------------------
+// CheckpointConversionBase Interface.
+//-------------------------------------------------------------------------
+
 void ExecutionControlBase::convert_data_before_checkpoint()
 {
+   if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Converting data for checkpointing.\n" );
+   }
+
+   // Make sure to free resources before doing the data conversions to avoid
+   // a memory leak.
+   federate->free_converted_data_for_checkpoint();
+
+   // Convert the federate services data before a checkpoint.
+   time_management_service->convert_data_before_checkpoint();
+   object_service->convert_data_before_checkpoint();
+   interaction_service->convert_data_before_checkpoint();
+   save_restore_service->convert_data_before_checkpoint();
+   reporting_service->convert_data_before_checkpoint();
+
+   // TODO: Do the Timelines need to be converted.
+
+   // Convert the synchronization point manager base class elements.
    SyncPointManagerBase::convert_data_before_checkpoint();
 
-   // Setup checkpoint for ExecutionConfiguration if we have one.
-   if ( execution_configuration != NULL ) {
-      // Any object with a valid instance handle must be marked as required
-      // to ensure the restore process will wait for this object instance
-      // to exist.
-      if ( execution_configuration->is_instance_handle_valid() ) {
-         execution_configuration->set_required( true );
-      }
+   // Convert the ExecutionConfiguration data.
+   if ( execution_configuration != nullptr ) {
       execution_configuration->convert_data_before_checkpoint();
    }
+
+   return;
 }
 
 void ExecutionControlBase::restore_data_after_checkpoint()
 {
+   if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Restoring data after checkpoint loading.\n" );
+   }
+
+   // TODO: Do the Timelines need to be restored.
+
+   // Restore the federate services data after checkpoint load.
+   time_management_service->restore_data_after_checkpoint();
+   object_service->restore_data_after_checkpoint();
+   interaction_service->restore_data_after_checkpoint();
+   save_restore_service->restore_data_after_checkpoint();
+   reporting_service->restore_data_after_checkpoint();
+
+   // Restoring the synchronization point lists.
    SyncPointManagerBase::restore_data_after_checkpoint();
 
-   // Decode checkpoint for ExecutionConfiguration if we have one.
-   if ( execution_configuration != NULL ) {
+   // Restoring the ExecutionConfiguration data.
+   if ( execution_configuration != nullptr ) {
       execution_configuration->restore_data_after_checkpoint();
    }
+
+   return;
 }
 
 void ExecutionControlBase::free_converted_data_for_checkpoint()
 {
+   if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Freeing data allocated for checkpointing.\n" );
+   }
+
+   // TODO: Do the Timelines converted data need to be free?
+
+   // Free the converted federate services data for checkpoint.
+   time_management_service->free_converted_data_for_checkpoint();
+   object_service->free_converted_data_for_checkpoint();
+   interaction_service->free_converted_data_for_checkpoint();
+   save_restore_service->free_converted_data_for_checkpoint();
+   reporting_service->free_converted_data_for_checkpoint();
+
+   // Freeing the synchronization point lists checkpoint data.
    SyncPointManagerBase::free_converted_data_for_checkpoint();
 
-   // Clear/release the memory used for the checkpoint data structures.
-   if ( execution_configuration != NULL ) {
+   // Freeing the ExecutionConfiguration checkpoint data.
+   if ( execution_configuration != nullptr ) {
       execution_configuration->free_converted_data_for_checkpoint();
    }
+
+   return;
 }
 
-/*! @brief Perform setup for federate save. */
-void ExecutionControlBase::setup_checkpoint()
+/*
+ * @job_class{checkpoint}
+ */
+void ExecutionControlBase::checkpoint_before()
 {
-   // Do not do federate save during Init or Exit (this allows "regular" init
-   // and shutdown checkpoints)
-   if ( ( exec_get_mode() == Initialization ) || ( exec_get_mode() == ExitMode ) ) {
+   // Don't try to convert data while in initialization.
+   if ( exec_get_mode() == Initialization ) {
       return;
    }
 
-   string str_save_label( federate->get_save_label() );
-
-   // Determine if I am the federate that clicked Dump Chkpnt on sim control panel
-   // or I am the federate that called start_federation_save
-
-   federate->set_announce_save( !federate->is_start_to_save() );
-
-   // Check to see if the save has been initiated in the ExecutionControl process?
-   // If not then just return.
-   if ( !is_save_initiated() ) {
-      return;
+   if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Preparing for a checkpoint.\n" );
    }
 
-   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "ExecutionControlBase::setup_checkpoint():%d Federate Save Pre-checkpoint\n",
-                       __LINE__ );
-   }
+   // Convert data using the top level Federate interface.
+   federate->convert_data_before_checkpoint();
 
-   // If I announced the save, must initiate federation save
-   if ( federate->is_announce_save() ) {
-      if ( federate->get_save_name().length() ) {
-         // When user calls start_federation_save, save_name is already set
-      } else {
-         // When user clicks Dump Chkpnt, we need to set the save_name here
-         string       trick_filename;
-         string const slash( "/" );
-         size_t       found;
-         string       save_name_str;
-
-         // get checkpoint file name specified in control panel
-         trick_filename = checkpoint_get_output_file();
-
-         // Trick filename contains dir/filename,
-         // need to prepend federation name to filename entered in sim control panel popup
-         found = trick_filename.rfind( slash );
-         if ( found != string::npos ) {
-            save_name_str                    = trick_filename.substr( found + 1 );
-            string const federation_name_str = federate->get_federation_name();
-            if ( save_name_str.compare( 0, federation_name_str.length(), federation_name_str ) != 0 ) {
-               // dir/federation_filename
-               trick_filename.replace( found, slash.length(), slash + federation_name_str + "_" );
-            } else {
-               // If it already has federation name prepended, output_file name
-               // is good to go but remove it from save_name_str so our
-               // str_save_label setting below is correct
-               save_name_str = trick_filename.substr( found + 1 + federation_name_str.length() + 1 ); // filename
-            }
-         } else {
-            save_name_str = trick_filename;
-         }
-
-         // TODO: Clean this up later.
-         // Set the checkpoint restart filename.
-         the_cpr->output_file = trick_filename;
-
-         // federation_filename
-         str_save_label = federate->get_federation_name() + "_" + save_name_str;
-
-         // Set the federate save_name to filename (without the federation name)
-         // - this gets announced to other feds
-         wstring save_name_ws;
-         StringUtilities::to_wstring( save_name_ws, save_name_str );
-
-         federate->set_save_name( save_name_ws );
-      } // end set save_name
-
-      // Don't request a save if another federate has already requested one
-      if ( federate->is_initiate_save_flag() ) {
-         // initiate_save_flag becomes false if another save is occurring
-         federate->request_federation_save_status();
-         federate->wait_for_save_status_to_complete();
-
-         federate->request_federation_save();
-
-         SleepTimeout print_timer( federate->wait_status_time );
-         SleepTimeout sleep_timer;
-
-         // need to wait for federation to initiate save
-         while ( !federate->is_start_to_save() ) {
-
-            // Check for shutdown.
-            check_for_shutdown_with_termination();
-
-            sleep_timer.sleep();
-
-            if ( !federate->is_start_to_save() ) {
-
-               // To be more efficient, we get the time once and share it.
-               int64_t const wallclock_time = sleep_timer.time();
-
-               if ( sleep_timer.timeout( wallclock_time ) ) {
-                  sleep_timer.reset();
-                  if ( !federate->is_execution_member() ) {
-                     ostringstream errmsg;
-                     errmsg << "ExecutionControlBase::setup_checkpoint():" << __LINE__
-                            << " ERROR: Unexpectedly the Federate is no longer an execution"
-                            << " member. This means we are either not connected to the"
-                            << " RTI or we are no longer joined to the federation"
-                            << " execution because someone forced our resignation at"
-                            << " the Central RTI Component (CRC) level!" << endl;
-                     DebugHandler::terminate( errmsg.str() );
-                  }
-               }
-
-               if ( print_timer.timeout( wallclock_time ) ) {
-                  print_timer.reset();
-                  message_publish( MSG_NORMAL, "ExecutionControlBase::setup_checkpoint():%d Federate Save Pre-checkpoint, wiating...\n",
-                                   __LINE__ );
-               }
-            }
-         }
-         federate->set_initiate_save_flag( false );
-      } else {
-         message_publish( MSG_NORMAL, "ExecutionControlBase::setup_checkpoint():%d Federation Save is already in progress!\n",
-                          __LINE__ );
-         return;
-      }
-   }
-
-   // Macro to save the FPU Control Word register value.
-   TRICKHLA_SAVE_FPU_CONTROL_WORD;
-   try {
-      federate->get_RTI_ambassador()->federateSaveBegun();
-   } catch ( SaveNotInitiated const &e ) {
-      message_publish( MSG_WARNING, "ExecutionControlBase::setup_checkpoint():%d EXCEPTION: SaveNotInitiated\n",
-                       __LINE__ );
-   } catch ( FederateNotExecutionMember const &e ) {
-      message_publish( MSG_WARNING, "ExecutionControlBase::setup_checkpoint():%d EXCEPTION: FederateNotExecutionMember\n",
-                       __LINE__ );
-   } catch ( RestoreInProgress const &e ) {
-      message_publish( MSG_WARNING, "ExecutionControlBase::setup_checkpoint():%d EXCEPTION: RestoreInProgress\n",
-                       __LINE__ );
-   } catch ( NotConnected const &e ) {
-      message_publish( MSG_WARNING, "ExecutionControlBase::setup_checkpoint():%d EXCEPTION: NotConnected\n",
-                       __LINE__ );
-      federate->set_connection_lost();
-   } catch ( RTIinternalError const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "ExecutionControlBase::setup_checkpoint():%d EXCEPTION: RTIinternalError: '%s'\n",
-                       __LINE__, rti_err_msg.c_str() );
-   }
-   // Macro to restore the saved FPU Control Word register value.
-   TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-   TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-   // This is a shortcut so that we can enforce that only these federates exist
-   // when we restore
-   federate->write_running_feds_file( str_save_label );
-
-   // Tell the manager to setup the checkpoint data structures.
-   manager->convert_data_before_checkpoint();
-
-   // Save any synchronization points.
-   federate->convert_sync_pts();
-}
-
-/*! @brief Federates that did not announce the save, perform a checkpoint. */
-void ExecutionControlBase::perform_checkpoint()
-{
-   // Just return if HLA save and restore is not supported by the simulation
-   // initialization scheme selected by the user.
-   if ( !is_save_and_restore_supported() ) {
-      return;
-   }
-
-   // Dispatch to the ExecutionControl method.
-   bool const force_checkpoint = perform_save();
-
-   if ( federate->is_start_to_save() || force_checkpoint ) {
-      // If I announced the save, sim control panel was clicked and invokes the checkpoint
-      if ( !federate->is_announce_save() ) {
-         if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-            message_publish( MSG_NORMAL, "ExecutionControlBase::perform_checkpoint():%d Federate Save Started\n",
-                             __LINE__ );
-         }
-         // Create the filename from the Federation name and the "save-name".
-         // Replace all directory characters with an underscore.
-         string save_name_str;
-         StringUtilities::to_string( save_name_str, federate->get_save_name() );
-         string str_save_label = federate->get_federation_name() + "_" + save_name_str;
-         for ( size_t i = 0; i < str_save_label.length(); ++i ) {
-            if ( str_save_label[i] == '/' ) {
-               str_save_label[i] = '_';
-            }
-         }
-
-         // calls setup_checkpoint first
-         checkpoint( str_save_label.c_str() );
-      }
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "ExecutionControlBase::perform_checkpoint():%d Checkpoint Dump Completed.\n",
-                          __LINE__ );
-      }
-
-      post_checkpoint();
-   }
+   return;
 }
 
 /*!
- *  \par<b>Assumptions and Limitations:</b>
- *  - Currently only used with DIS and IMSim initialization schemes.
  *  @job_class{post_checkpoint}
  */
-void ExecutionControlBase::post_checkpoint()
+void ExecutionControlBase::checkpoint_after()
 {
-   // Just return if HLA save and restore is not supported by the simulation
-   // initialization scheme selected by the user.
-   if ( !is_save_and_restore_supported() ) {
-      return;
+   if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Cleaning up after a checkpoint.\n" );
    }
 
-   if ( federate->is_start_to_save() ) {
+   // Normally there's nothing to do after dropping a checkpoint.
 
-      // Macro to save the FPU Control Word register value.
-      TRICKHLA_SAVE_FPU_CONTROL_WORD;
-      try {
-         federate->get_RTI_ambassador()->federateSaveComplete();
-         if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-            message_publish( MSG_NORMAL, "ExecutionControlBase::post_checkpoint():%d Federate Save Completed.\n",
-                             __LINE__ );
-         }
-         federate->set_start_to_save( false );
-      } catch ( FederateHasNotBegunSave const &e ) {
-         message_publish( MSG_WARNING, "ExecutionControlBase::post_checkpoint():%d EXCEPTION: FederateHasNotBegunSave\n",
-                          __LINE__ );
-      } catch ( FederateNotExecutionMember const &e ) {
-         message_publish( MSG_WARNING, "ExecutionControlBase::post_checkpoint():%d EXCEPTION: FederateNotExecutionMember\n",
-                          __LINE__ );
-      } catch ( RestoreInProgress const &e ) {
-         message_publish( MSG_WARNING, "ExecutionControlBase::post_checkpoint():%d EXCEPTION: RestoreInProgress\n",
-                          __LINE__ );
-      } catch ( NotConnected const &e ) {
-         message_publish( MSG_WARNING, "ExecutionControlBase::post_checkpoint():%d EXCEPTION: NotConnected\n",
-                          __LINE__ );
-         federate->set_connection_lost();
-      } catch ( RTIinternalError const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         message_publish( MSG_WARNING, "ExecutionControlBase::post_checkpoint():%d EXCEPTION: RTIinternalError: '%s'\n",
-                          __LINE__, rti_err_msg.c_str() );
-      }
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-   } else {
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "ExecutionControlBase::post_checkpoint():%d Federate Save Already Completed.\n",
-                          __LINE__ );
-      }
-   }
-}
-
-/*! @brief Perform setup for federate restore. */
-void ExecutionControlBase::setup_restore()
-{
-   // Just return if HLA save and restore is not supported by the simulation
-   // initialization scheme selected by the user.
-   if ( !is_save_and_restore_supported() ) {
-      return;
-   }
-
-   // if restoring at startup, do nothing here (that is handled in restore_checkpoint)
-   if ( !federate->is_federate_executing() ) {
-      return;
-   }
-
-   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "ExecutionControlBase::setup_restore():%d Federate Restore Pre-load.\n",
-                       __LINE__ );
-   }
-   // Determine if I am the federate that clicked Load Chkpnt on sim control panel
-   federate->set_announce_restore( !federate->is_start_to_restore() );
-   set_freeze_announced( federate->is_announce_restore() );
-
-   // if I announced the restore, must initiate federation restore
-   if ( federate->is_announce_restore() ) {
-      string       trick_filename;
-      string const slash_fedname( "/" + federate->get_federation_name() + "_" );
-      size_t       found;
-
-      // Otherwise set restore_name_str using trick's file name
-      trick_filename = checkpoint_get_load_file();
-
-      // Trick memory manager load_checkpoint_file_name already contains correct dir/federation_filename
-      // (chosen in sim control panel popup) we need just the filename minus the federation name to initiate restore
-      found = trick_filename.rfind( slash_fedname );
-      string restore_name_str;
-      if ( found != string::npos ) {
-         restore_name_str = trick_filename.substr( found + slash_fedname.length() ); // filename
-      } else {
-         restore_name_str = trick_filename;
-      }
-      // federation_filename
-      string const str_restore_label = federate->get_federation_name() + "_" + restore_name_str;
-
-      // make sure we have a save directory specified
-      federate->check_HLA_save_directory();
-
-      // make sure only the required federates are in the federation before we do the restore
-      federate->read_running_feds_file( str_restore_label );
-
-      string return_string;
-      return_string = federate->wait_for_required_federates_to_join(); // sets running_feds_count
-      if ( !return_string.empty() ) {
-         return_string += '\n';
-         ostringstream errmsg;
-         errmsg << "ExecutionControlBase::setup_restore():" << __LINE__ << endl
-                << "ERROR: " << return_string;
-         DebugHandler::terminate( errmsg.str() );
-      }
-      // set the federate restore_name to filename (without the federation name)- this gets announced to other feds
-      federate->initiate_restore_announce( restore_name_str );
-
-      SleepTimeout print_timer( federate->wait_status_time );
-      SleepTimeout sleep_timer;
-
-      // need to wait for federation to initiate restore
-      while ( !federate->is_start_to_restore() ) {
-
-         // Check for shutdown.
-         check_for_shutdown_with_termination();
-
-         sleep_timer.sleep();
-
-         if ( !federate->is_start_to_restore() ) {
-
-            // To be more efficient, we get the time once and share it.
-            int64_t const wallclock_time = sleep_timer.time();
-
-            if ( sleep_timer.timeout( wallclock_time ) ) {
-               sleep_timer.reset();
-               if ( !federate->is_execution_member() ) {
-                  ostringstream errmsg;
-                  errmsg << "ExecutionControlBase::setup_restore():" << __LINE__
-                         << " ERROR: Unexpectedly the Federate is no longer an execution"
-                         << " member. This means we are either not connected to the"
-                         << " RTI or we are no longer joined to the federation"
-                         << " execution because someone forced our resignation at"
-                         << " the Central RTI Component (CRC) level!" << endl;
-                  DebugHandler::terminate( errmsg.str() );
-               }
-            }
-
-            if ( print_timer.timeout( wallclock_time ) ) {
-               print_timer.reset();
-               message_publish( MSG_NORMAL, "ExecutionControlBase::setup_restore():%d Federate Restore Pre-load, waiting...\n",
-                                __LINE__ );
-            }
-         }
-      }
-   }
-
-   federate->set_restore_process( RESTORE_IN_PROGRESS );
-}
-
-/*! @brief Federates that did not announce the restore, perform a restore. */
-void ExecutionControlBase::perform_restore()
-{
-   // Just return if HLA save and restore is not supported by the simulation
-   // initialization scheme selected by the user.
-   if ( !is_save_and_restore_supported() ) {
-      return;
-   }
-
-   if ( federate->is_start_to_restore() ) {
-      // if I announced the restore, sim control panel was clicked and invokes the load
-      if ( !federate->is_announce_restore() ) {
-         if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-            message_publish( MSG_NORMAL, "ExecutionControlBase::perform_restore():%d Federate Restore Started.\n",
-                             __LINE__ );
-         }
-
-         // Create the filename from the Federation name and the "restore-name".
-         // Replace all directory characters with an underscore.
-         string restore_name_str;
-         StringUtilities::to_string( restore_name_str, federate->get_restore_name() );
-         string str_restore_label = federate->get_federation_name() + "_" + restore_name_str;
-         for ( size_t i = 0; i < str_restore_label.length(); ++i ) {
-            if ( str_restore_label[i] == '/' ) {
-               str_restore_label[i] = '_';
-            }
-         }
-         message_publish( MSG_NORMAL, "ExecutionControlBase::perform_restore():%d LOADING %s\n",
-                          __LINE__, str_restore_label.c_str() );
-
-         // make sure we have a save directory specified
-         federate->check_HLA_save_directory();
-
-         // This will run pre-load-checkpoint jobs, clear memory, read checkpoint file, and run restart jobs
-         load_checkpoint( ( federate->get_HLA_save_directory() + "/" + str_restore_label ).c_str() );
-
-         load_checkpoint_job();
-
-         // exec_freeze();
-      }
-
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "ExecutionControlBase::perform_restore():%d Checkpoint Load Completed.\n",
-                          __LINE__ );
-      }
-
-      post_restore();
-   }
+   return;
 }
 
 /*!
- *  \par<b>Assumptions and Limitations:</b>
- *  - Currently only used with DIS and IMSim initialization schemes.
+ *  @job_class{preload_checkpoint}
  */
-void ExecutionControlBase::post_restore()
+void ExecutionControlBase::checkpoint_preload()
 {
-   // Just return if HLA save and restore is not supported by the simulation
-   // initialization scheme selected by the user.
-   if ( !is_save_and_restore_supported() ) {
+   // TrickHLA only supports a checkpoint load as part of an HLA Restore process.
+   if ( save_restore_service->restore_state != THLARestoreProcessEnum::RESTORE_INITIATED ) {
+      string restore_label_str;
+      StringUtilities::to_string( restore_label_str, save_restore_service->restore_label );
+      ostringstream errmsg;
+      errmsg << "Unexpected Restore state for label: " << restore_label_str << "\n"
+             << "   Expected state: RESTORE_INITIATED\n"
+             << "   Current state : " << TrickHLA::to_string( save_restore_service->restore_state ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       return;
    }
 
-   if ( federate->is_start_to_restore() ) {
-      federate->set_restore_process( RESTORE_COMPLETE );
-
-      // Make a copy of restore_process because it is used in the
-      // inform_RTI_of_restore_completion() function.
-      // (backward compatibility with previous restore process)
-      federate->preserve_restore_process();
-
-      federate->copy_running_feds_into_known_feds();
-
-      // wait for RTI to inform us that the federation restore has
-      // begun before informing the RTI that we are done.
-      federate->wait_for_federation_restore_begun();
-
-      // signal RTI that this federate has already been loaded
-      federate->inform_RTI_of_restore_completion();
-
-      // wait until we get a callback to inform us that the federation restore is complete
-      string const tStr = federate->wait_for_federation_restore_to_complete();
-      if ( tStr.length() ) {
-         federate->wait_for_federation_restore_failed_callback_to_complete();
-         ostringstream errmsg;
-         errmsg << "TrickExecutionControlBase::post_restore():" << __LINE__
-                << " ERROR: " << tStr << endl;
-         DebugHandler::terminate( errmsg.str() );
-      }
-
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "ExecutionControlBase::post_restore():%d Federation Restore Completed.\n",
-                          __LINE__ );
-         message_publish( MSG_NORMAL, "ExecutionControlBase::post_restore():%d Rebuilding HLA Handles.\n",
-                          __LINE__ );
-      }
-
-      // get us restarted again...
-      // reset RTI data to the state it was in when checkpointed
-      manager->reset_mgr_initialized();
-      manager->setup_all_ref_attributes();
-      manager->setup_all_RTI_handles();
-      manager->set_all_object_instance_handles_by_name();
-
-      if ( federate->is_announce_restore() ) {
-         federate->set_all_federate_MOM_instance_handles_by_name();
-         federate->restore_federate_handles_from_MOM();
-      }
-
-      // Restore interactions and sync points
-      manager->restore_interactions_after_checkpoint();
-      reinstate_logged_sync_pts();
-
-      // Restore ownership transfer data for all objects
-      Object   *objects   = manager->get_objects();
-      int const obj_count = manager->get_object_count();
-      for ( int i = 0; i < obj_count; ++i ) {
-         objects[i].restore_data_after_checkpoint();
-      }
-
-      // Macro to save the FPU Control Word register value.
-      TRICKHLA_SAVE_FPU_CONTROL_WORD;
-      try {
-         HLAinteger64Time time;
-         federate->get_RTI_ambassador()->queryLogicalTime( time );
-         federate->set_granted_time( time );
-      } catch ( FederateNotExecutionMember const &e ) {
-         message_publish( MSG_WARNING, "ExecutionControlBase::post_restore():%d queryLogicalTime EXCEPTION: FederateNotExecutionMember\n",
-                          __LINE__ );
-      } catch ( SaveInProgress const &e ) {
-         message_publish( MSG_WARNING, "ExecutionControlBase::post_restore():%d queryLogicalTime EXCEPTION: SaveInProgress\n",
-                          __LINE__ );
-      } catch ( RestoreInProgress const &e ) {
-         message_publish( MSG_WARNING, "ExecutionControlBase::post_restore():%d queryLogicalTime EXCEPTION: RestoreInProgress\n",
-                          __LINE__ );
-      } catch ( NotConnected const &e ) {
-         message_publish( MSG_WARNING, "ExecutionControlBase::post_restore():%d queryLogicalTime EXCEPTION: NotConnected\n",
-                          __LINE__ );
-         federate->set_connection_lost();
-      } catch ( RTIinternalError const &e ) {
-         message_publish( MSG_WARNING, "ExecutionControlBase::post_restore():%d queryLogicalTime EXCEPTION: RTIinternalError\n",
-                          __LINE__ );
-      }
-
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      federate->set_requested_time_to_granted_time();
-
-      federate->federation_restored();
-
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "ExecutionControlBase::post_restore():%d Federate Restart Completed.\n",
-                          __LINE__ );
-      }
-   } else {
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "ExecutionControlBase::post_restore():%d Federate Restore Already Completed.\n",
-                          __LINE__ );
-      }
+   if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Preparing to load a checkpoint.\n" );
    }
+
+   // Free any resources allocated for a previous checkpoint.  We do this
+   // to help the Trick MemoryManager when resetting memory.
+   federate->free_converted_data_for_checkpoint();
+
+   // Move the Restore state to indicate that the checkpoint has started.
+   save_restore_service->restore_state = THLARestoreProcessEnum::RESTORE_CHECKPOINT;
+
+   return;
+}
+
+/*!
+ *  @job_class{restart}
+ */
+void ExecutionControlBase::checkpoint_restart()
+{
+   // Make sure to reset the Save state.  Otherwise, the Freeze loop
+   // SaveRestoreServices::save_process routine will pickup wherever the Save
+   // process was when the checkpoint file was generateed.
+   if ( save_restore_service->save_state != THLASaveProcessEnum::SAVE_NONE ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         string label_str;
+         StringUtilities::to_string( label_str, save_restore_service->restore_label );
+         ostringstream errmsg;
+         errmsg << "Resetting Save state to THLASaveProcessEnum::SAVE_NONE!\n"
+                << " Label: '" << label_str << "'\n"
+                << " State: '" << TrickHLA::to_string( save_restore_service->save_state ) << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      }
+      save_restore_service->save_state = THLASaveProcessEnum::SAVE_NONE;
+   }
+
+   // Check to see if the load_checkpoint succeeded.
+   if ( !trick_MM->get_checkpoint_restore_state() ) {
+
+      // Set the Restore state to failed!
+      save_restore_service->restore_state = THLARestoreProcessEnum::RESTORE_FAILED;
+
+      // Tell the user.
+      string restore_label_str;
+      StringUtilities::to_string( restore_label_str, save_restore_service->restore_label );
+      ostringstream errmsg;
+      errmsg << "Restore failed for label '" << restore_label_str << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+
+      // Return and let the restore_process handle the failure.
+      return;
+   }
+
+   // FIXME: Is this always the case?
+   // TrickHLA only supports a checkpoint load as part of an HLA Restore process.
+   if ( save_restore_service->restore_state != THLARestoreProcessEnum::RESTORE_CHECKPOINT ) {
+      string restore_label_str;
+      StringUtilities::to_string( restore_label_str, save_restore_service->restore_label );
+      ostringstream errmsg;
+      errmsg << "Unexpected Restore state for label: " << restore_label_str << "\n"
+             << "   Expected state: RESTORE_INITIATED\n"
+             << "   Current state : " << TrickHLA::to_string( save_restore_service->restore_state ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      return;
+   }
+
+   if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Restarting after loading a checkpoint.\n" );
+   }
+
+   // Call the SyncpointManagerBase function.
+   SyncPointManagerBase::checkpoint_restart();
+
+   return;
 }
 
 /*!
@@ -1554,7 +1845,7 @@ void ExecutionControlBase::post_restore()
 void ExecutionControlBase::remove_execution_configuration()
 {
    // Remove the ExecutionConfiguration object instance if present.
-   if ( execution_configuration != NULL ) {
+   if ( execution_configuration != nullptr ) {
       execution_configuration->remove();
    }
 }
@@ -1583,7 +1874,8 @@ void ExecutionControlBase::refresh_least_common_time_step()
    set_least_common_time_step( this->least_common_time_step_seconds );
 }
 
-void ExecutionControlBase::set_time_padding( double const t )
+void ExecutionControlBase::set_time_padding(
+   double const t )
 {
    this->time_padding = t;
 }

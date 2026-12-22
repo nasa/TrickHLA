@@ -37,13 +37,13 @@ NASA, Johnson Space Center\n
 #include "trick/attributes.h"
 
 // TrickHLA include files.
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
 #include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/encoding/BasicDataEncoders.hh"
 #include "TrickHLA/encoding/EncoderBase.hh"
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-parameter"
+
 #if defined( IEEE_1516_2010 )
 // C++11 deprecated dynamic exception specifications for a function so we
 // need to silence the warnings coming from the IEEE 1516 declared functions.
@@ -53,6 +53,7 @@ NASA, Johnson Space Center\n
 
 // HLA include files.
 #include "RTI/encoding/BasicDataElements.h"
+#include "RTI/encoding/DataElement.h" // NOLINT(misc-include-cleaner)
 #include "RTI/encoding/EncodingConfig.h"
 
 using namespace RTI1516_NAMESPACE;
@@ -76,7 +77,7 @@ using namespace TrickHLA;
                                                                                                                                       \
    std::size_t EncoderClassName::get_data_size()                                                                                      \
    {                                                                                                                                  \
-      if ( data_encoder != NULL ) {                                                                                                   \
+      if ( data_encoder != nullptr ) {                                                                                                \
          if ( typeid( SimpleDataType ) == typeid( std::string ) ) {                                                                   \
             return dynamic_cast< HLAASCIIstring * >( data_encoder )->get().size();                                                    \
          } else if ( typeid( SimpleDataType ) == typeid( std::wstring ) ) {                                                           \

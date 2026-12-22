@@ -37,14 +37,8 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_PARAMETER_HH
 #define TRICKHLA_PARAMETER_HH
 
-// System includes.
-#include <string>
-
 // Trick includes.
-#include "trick/MemoryManager.hh"
 #include "trick/attributes.h"
-#include "trick/message_proto.h"
-#include "trick/message_type.h"
 
 // TrickHLA includes.
 #include "TrickHLA/HLAStandardSupport.hh"
@@ -90,7 +84,7 @@ class Parameter : public RecordElement
    Parameter();
 
    /*! @brief Destructor for the TrickHLA Parameter class. */
-   virtual ~Parameter();
+   virtual ~Parameter() override;
 
    /*! @brief Initializes the TrickHLA Parameter from the trick variable name
     *  supplied in the input file.

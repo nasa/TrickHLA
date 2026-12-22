@@ -23,8 +23,8 @@ NASA, Johnson Space Center\n
 @revs_end
 */
 
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
-#if defined( USE_SPACEFOM_ENCODERS )
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
 
 // System includes.
 #   include <cstring>
@@ -33,11 +33,9 @@ NASA, Johnson Space Center\n
 #   include <string>
 
 // Trick includes.
-#   include "trick/message_proto.h"
 #   include "trick/message_type.h"
 
 // TrickHLA includes.
-#   include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
 #   include "TrickHLA/DebugHandler.hh"
 #   include "TrickHLA/HLAStandardSupport.hh"
 #   include "TrickHLA/utils/StringUtilities.hh"
@@ -117,14 +115,7 @@ void QuaternionEncoder::encode() // Return: -- Nothing.
    try {
       encoder.encode( encoded_data );
    } catch ( RTI1516_NAMESPACE::EncoderException &e ) {
-      ostringstream errmsg;
-      std::string   what_s;
-      StringUtilities::to_string( what_s, e.what() );
-      errmsg << "SpaceFOM::QuaternionEncoder::encode():" << __LINE__
-             << " Error: Encoder exception!" << endl;
-      errmsg << what_s;
-      // Print message and terminate.
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Copy the encoded data into the outgoing buffer.
@@ -134,17 +125,15 @@ void QuaternionEncoder::encode() // Return: -- Nothing.
       // VariableLengthData instance but into a different data area that the
       // one set in the constructor above.  So, we have to copy the encoded
       // data into the transmission buffer.
-      memcpy( buffer, encoded_data.data(), encoded_data.size() ); // flawfinder: ignore
+      std::memcpy( buffer, encoded_data.data(), encoded_data.size() ); // flawfinder: ignore
 
    } else {
 
       // Print message and terminate.
       ostringstream errmsg;
-      errmsg << "SpaceFOM::QuaternionEncoder::encode():" << __LINE__
-             << " Warning: Encoded data size does not match buffer!"
-             << "    Encoded size: " << encoded_data.size()
-             << " but Expected size: " << get_capacity();
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      errmsg << "Encoded data size does not match buffer! Encoded size: "
+             << encoded_data.size() << " but Expected size: " << get_capacity();
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    }
 
    return;
@@ -161,17 +150,10 @@ void QuaternionEncoder::decode() // Return: -- Nothing.
    try {
       encoder.decode( encoded_data );
    } catch ( RTI1516_NAMESPACE::EncoderException &e ) {
-      ostringstream errmsg;
-      std::string   what_s;
-      StringUtilities::to_string( what_s, e.what() );
-      errmsg << "SpaceFOM::QuaternionEncoder::decode():" << __LINE__
-             << " Error: Encoder exception!" << endl;
-      errmsg << what_s;
-      // Print message and terminate.
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    return;
 }
 
-#endif // USE_SPACEFOM_ENCODERS
+#endif // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS

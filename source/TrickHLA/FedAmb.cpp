@@ -1,22 +1,15 @@
 /*!
 @file TrickHLA/FedAmb.cpp
 @ingroup TrickHLA
-@brief Provides methods called by the RTI Ambassador for simulation object,
-interaction and time management.
-
-@details Methods of objects of this class are not intended to be called from
-the Trick S_define level. However, this class is essentially a polymorphic
-callback class provided to the RTI Ambassador.
+@brief Provides methods called by the Federate Ambassador.
 
 \par<b>Assumptions and Limitations:</b>
 - Derived class of abstract FederateAmbassador class to implement methods so
 that RTI can call functions in the federate.
-- Based on HelloWorld example code.
 - None of the methods in this class are intended to be called from the Trick
-S_define level. However, an instance of this class can be declared in the
-S_define.
+S_define level.
 
-@copyright Copyright 2019 United States Government as represented by the
+@copyright Copyright 2026 United States Government as represented by the
 Administrator of the National Aeronautics and Space Administration.
 No copyright is claimed in the United States under Title 17, U.S. Code.
 All Other Rights Reserved.
@@ -30,8 +23,10 @@ NASA, Johnson Space Center\n
 @tldh
 @trick_link_dependency{DebugHandler.cpp}
 @trick_link_dependency{FedAmb.cpp}
+@trick_link_dependency{FedAmbBase.cpp}
 @trick_link_dependency{Federate.cpp}
-@trick_link_dependency{Manager.cpp}
+@trick_link_dependency{ObjectServices.cpp}
+@trick_link_dependency{SaveRestoreServices.cpp}
 @trick_link_dependency{Types.cpp}
 @trick_link_dependency{utils/MutexLock.cpp}
 @trick_link_dependency{utils/MutexProtection.cpp}
@@ -43,38 +38,41 @@ NASA, Johnson Space Center\n
 @rev_entry{Dan Dexter, NASA ER7, TrickHLA, March 2019, --, Version 2 origin.}
 @rev_entry{Edwin Z. Crues, NASA ER7, TrickHLA, March 2019, --, Version 3 rewrite.}
 @rev_entry{Dan Dexter, NASA ER6, TrickHLA, July 2025, --, Add HLA 4 support}
+@rev_entry{Edwin Z. Crues, NASA ER7, TrickHLA, May 2026, --, Adjustments for SaveRestore support.}
 @revs_end
 
 */
 
 // System includes.
 #include <cstdlib>
-#include <cstring>
-#include <map>
-#include <ostream>
+#include <iomanip>
 #include <set>
 #include <sstream>
 #include <string>
+// IWYU pragma: no_include <_stdlib.h>
 
 // Trick includes.
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // TrickHLA includes.
 #include "TrickHLA/Attribute.hh"
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
 #include "TrickHLA/DebugHandler.hh"
+#include "TrickHLA/ExecutionControlBase.hh"
 #include "TrickHLA/FedAmbBase.hh"
 #include "TrickHLA/Federate.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
-#include "TrickHLA/Manager.hh"
+#include "TrickHLA/InteractionServices.hh"
 #include "TrickHLA/Object.hh"
+#include "TrickHLA/ObjectServices.hh"
+#include "TrickHLA/SaveRestoreServices.hh"
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/time/Int64Time.hh"
+#include "TrickHLA/time/TimeManagementServices.hh"
 #include "TrickHLA/utils/MutexProtection.hh"
 #include "TrickHLA/utils/StringUtilities.hh"
-#include "TrickHLA/utils/Utilities.hh"
 
+// Ignore unused parameter warnings.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 
@@ -92,13 +90,16 @@ NASA, Johnson Space Center\n
 // HLA include files.
 #include "RTI/Enums.h"
 #include "RTI/Exception.h"
-#include "RTI/FederateAmbassador.h"
 #include "RTI/Handle.h"
 #include "RTI/Typedefs.h"
 #include "RTI/VariableLengthData.h"
+#include "RTI/time/HLAinteger64Time.h" // NOLINT(misc-include-cleaner)
+
 #if defined( IEEE_1516_2025 )
-#   include "RTI/time/LogicalTime.h"
-#endif // IEEE_1516_2025
+#   include "RTI/time/LogicalTime.h" // IWYU pragma: keep
+#else
+#   include "RTI/LogicalTime.h" // IWYU pragma: keep
+#endif                          // IEEE_1516_2025
 
 using namespace RTI1516_NAMESPACE;
 using namespace std;
@@ -109,14 +110,14 @@ using namespace TrickHLA;
  * constructor. However, since we want this class to be Input
  * Processor friendly, we cannot do that here since the Input
  * Processor may not have been initialized yet. So, we have to
- * set the name information to NULL and then allocate and set the
+ * set the name information to nullptr and then allocate and set the
  * defaults in the initialization job if not already set in the
  * input stream.
  * @job_class{initialization}
  */
-FedAmb::FedAmb()
-   : FederateAmbassador(),
-     FedAmbBase()
+FedAmb::FedAmb(
+   Federate &fed )
+   : FedAmbBase( fed )
 {
    return;
 }
@@ -129,44 +130,6 @@ FedAmb::~FedAmb()
    return;
 }
 
-/*!
- * @job_class{initialization}
- */
-void FedAmb::initialize()
-{
-   TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-   // Check to make sure we have a reference to the TrickHLA::FedAmb.
-   if ( federate == NULL ) {
-      ostringstream errmsg;
-      errmsg << "FedAmb::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL TrickHLA::Federate." << endl;
-      DebugHandler::terminate( errmsg.str() );
-   }
-
-   // Check to make sure we have a reference to the TrickHLA::Manager.
-   if ( manager == NULL ) {
-      ostringstream errmsg;
-      errmsg << "FedAmb::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL TrickHLA::Manager." << endl;
-      DebugHandler::terminate( errmsg.str() );
-   }
-
-   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-      message_publish( MSG_NORMAL, "FedAmb::initialize():%d Federate:\"%s\"\n",
-                       __LINE__, federate->get_federate_name().c_str() );
-   }
-
-   if ( federate->get_federate_name().empty() ) {
-      ostringstream errmsg;
-      errmsg << "FedAmb::initialize():" << __LINE__
-             << " ERROR: Unexpected empty federate name." << endl;
-      DebugHandler::terminate( errmsg.str() );
-   }
-
-   TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-}
-
 ////////////////////////////////////
 // Federation Management Services //
 ////////////////////////////////////
@@ -177,15 +140,13 @@ void FedAmb::connectionLost(
    throw( FederateInternalError )
 #endif // IEEE_1516_2010
 {
-   if ( federate != NULL ) {
+   if ( federate != nullptr ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
          string fault_msg;
          StringUtilities::to_string( fault_msg, faultDescription );
          ostringstream errmsg;
-         errmsg << "FedAmb::connectionLost():" << __LINE__
-                << " WARNING: Lost the connection to the RTI. Reason:'"
-                << fault_msg << "'" << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         errmsg << "Lost the connection to the RTI. Reason:'" << fault_msg << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
 
       federate->set_connection_lost();
@@ -194,11 +155,10 @@ void FedAmb::connectionLost(
       string fault_msg;
       StringUtilities::to_string( fault_msg, faultDescription );
       ostringstream errmsg;
-      errmsg << "FedAmb::connectionLost():" << __LINE__
-             << " ERROR: Lost the connection to the RTI. Reason:'"
-             << fault_msg << "' Terminating the simulation!" << endl;
-      DebugHandler::terminate( errmsg.str() );
-      exit( -1 );
+      errmsg << "Lost the connection to the RTI. Reason:'"
+             << fault_msg << "' Terminating the simulation!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+      std::exit( -1 );
    }
 }
 
@@ -208,35 +168,39 @@ void FedAmb::reportFederationExecutions(
    throw( FederateInternalError )
 #endif // IEEE_1516_2010
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::reportFederationExecutions():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 #if defined( IEEE_1516_2025 )
 void FedAmb::reportFederationExecutionMembers(
-   std::wstring const                               &federationName,
+   wstring const                                    &federationName,
    FederationExecutionMemberInformationVector const &report )
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::reportFederationExecutionMembers():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 void FedAmb::reportFederationExecutionDoesNotExist(
-   std::wstring const &federationName )
+   wstring const &federationName )
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::reportFederationExecutionDoesNotExist():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 void FedAmb::federateResigned(
-   std::wstring const &reasonForResignDescription )
+   wstring const &reasonForResignDescription )
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::federateResigned():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 #endif // IEEE_1516_2025
 
@@ -249,8 +213,8 @@ void FedAmb::synchronizationPointRegistrationSucceeded(
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
       string label_str;
       StringUtilities::to_string( label_str, label );
-      message_publish( MSG_NORMAL, "FedAmb::synchronizationPointRegistrationSucceeded():%d Label:'%s'\n",
-                       __LINE__, label_str.c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Label:'" ).append( label_str ).append( "'\n" ) );
    }
 
    federate->sync_point_registration_succeeded( label );
@@ -266,8 +230,8 @@ void FedAmb::synchronizationPointRegistrationFailed(
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
       string label_str;
       StringUtilities::to_string( label_str, label );
-      message_publish( MSG_NORMAL, "FedAmb::synchronizationPointRegistrationFailed():%d Label:'%s'\n",
-                       __LINE__, label_str.c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Label:'" ).append( label_str ).append( "'\n" ) );
    }
    federate->sync_point_registration_failed( label, reason );
 }
@@ -282,8 +246,8 @@ void FedAmb::announceSynchronizationPoint(
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
       string label_str;
       StringUtilities::to_string( label_str, label );
-      message_publish( MSG_NORMAL, "FedAmb::announceSynchronizationPoint():%d Label:'%s'\n",
-                       __LINE__, label_str.c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Label:'" ).append( label_str ).append( "'\n" ) );
    }
    federate->announce_sync_point( label, userSuppliedTag );
 }
@@ -298,27 +262,27 @@ void FedAmb::federationSynchronized(
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
       string label_str;
       StringUtilities::to_string( label_str, label );
-      message_publish( MSG_NORMAL, "FedAmb::federationSynchronized():%d Label:'%s'\n",
-                       __LINE__, label_str.c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Label:'" ).append( label_str ).append( "'\n" ) );
    }
 
    federate->federation_synchronized( label );
 
    if ( !failedToSyncSet.empty() ) {
-      FederateHandleSet::const_iterator iter;
-
-      string strIds;
-      for ( iter = failedToSyncSet.begin(); iter != failedToSyncSet.end(); ++iter ) {
-         string id;
-         StringUtilities::to_string( id, *iter );
-         strIds += id;
-         strIds += " ";
-      }
       string label_str;
       StringUtilities::to_string( label_str, label );
-      message_publish( MSG_WARNING, "FedAmb::federationSynchronized():%d ERROR: These \
-federate handles failed to synchronize on sync-point '%s': %s\n",
-                       __LINE__, label_str.c_str(), strIds.c_str() );
+
+      ostringstream errmsg;
+      errmsg << "These federate handles failed to synchronize for sync-point '"
+             << label_str << "': ";
+
+      for ( auto const &fed_handle : failedToSyncSet ) {
+         string fed_handle_str;
+         StringUtilities::to_string( fed_handle_str, fed_handle );
+         errmsg << "'" << fed_handle_str << "' ";
+      }
+      errmsg << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    }
 }
 
@@ -328,29 +292,59 @@ void FedAmb::initiateFederateSave(
    throw( FederateInternalError )
 #endif // IEEE_1516_2010
 {
+   std::string save_label_str;
+   Int64Time   i64time;
+
+   // Get the current granted time.
+   i64time = federate->get_granted_time();
+
+   // Set the Save and Restore state.
+   save_restore_service->save_set_label( label );
+   save_restore_service->save_set_state( THLASaveProcessEnum::SAVE_REQUESTED );
+   save_restore_service->save_set_time( i64time );
+
+   // Convert the Save label wstring to a string.
+   StringUtilities::to_string( save_label_str, label );
+
+   // Status message.
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-      message_publish( MSG_NORMAL, "FedAmb::initiateFederateSave():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Label:'" ).append( save_label_str ).append( "'\n" ) );
    }
-   federate->set_save_name( label );
-   federate->set_start_to_save( true );
+
+   return;
 }
 
 void FedAmb::initiateFederateSave(
-   wstring const     &label,
-   LogicalTime const &time )
+   std::wstring const                   &label,
+   RTI1516_NAMESPACE::LogicalTime const &time )
 #if defined( IEEE_1516_2010 )
    throw( FederateInternalError )
 #endif // IEEE_1516_2010
 {
+   std::string save_label_str;
+   Int64Time   i64time;
+
+   // Convert the time.
+   i64time.set( time );
+
+   // Set the Save and Restore state.
+   save_restore_service->save_set_label( label );
+   save_restore_service->save_set_state( THLASaveProcessEnum::SAVE_REQUESTED );
+   save_restore_service->save_set_time( i64time );
+
+   // Convert the Save label wstring to a string.
+   StringUtilities::to_string( save_label_str, label );
+
+   // Status message.
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-      Int64Time i64time;
-      i64time.set( time );
-      message_publish( MSG_NORMAL, "FedAmb::initiateFederateSave():%d HLA-time:%.12G seconds.\n",
-                       __LINE__, i64time.get_time_in_seconds() );
+      ostringstream msg;
+      msg << "Label: '" << save_label_str << "', HLA-time:"
+          << setprecision( 18 ) << i64time.get_time_in_seconds() << " seconds.\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
-   federate->set_save_name( label );
-   federate->set_start_to_save( true );
+
+   return;
 }
 
 void FedAmb::federationSaved()
@@ -359,12 +353,13 @@ void FedAmb::federationSaved()
 #endif // IEEE_1516_2010
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-      message_publish( MSG_NORMAL, "FedAmb::federationSaved():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
-   federate->set_start_to_save( false );
-   federate->set_save_completed();
-   federate->federation_saved();
+
+   // Mark the Save process as completed.
+   save_restore_service->save_set_state( THLASaveProcessEnum::SAVE_COMPLETE );
+
+   return;
 }
 
 void FedAmb::federationNotSaved(
@@ -374,16 +369,21 @@ void FedAmb::federationNotSaved(
 #endif // IEEE_1516_2010
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-      message_publish( MSG_NORMAL, "FedAmb::federationNotSaved():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
-   federate->print_save_failure_reason( reason );
+   // Check the state of the local Save process.
+   THLASaveProcessEnum const save_state = save_restore_service->save_get_state();
+   if ( ( save_state != THLASaveProcessEnum::SAVE_UNSUPPORTED )
+        && ( save_state != THLASaveProcessEnum::SAVE_NONE ) ) {
+      // Mark the Save process as failed.
+      save_restore_service->save_set_state( THLASaveProcessEnum::SAVE_FEDERATION_FAILED );
+   }
 
-   // TODO: Do we need to the steps below to exit freeze mode?
-   federate->set_start_to_save( false );
-   federate->set_save_completed();
-   federate->federation_saved();
+   // Print out the reason for the failed save.
+   save_restore_service->print_save_failure_reason( reason );
+
+   return;
 }
 
 void FedAmb::federationSaveStatusResponse(
@@ -393,10 +393,10 @@ void FedAmb::federationSaveStatusResponse(
 #endif // IEEE_1516_2010
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-      message_publish( MSG_NORMAL, "FedAmb::federationSaveStatusResponse():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
-   federate->process_requested_federation_save_status( response );
+
+   return;
 }
 
 void FedAmb::requestFederationRestoreSucceeded(
@@ -406,11 +406,11 @@ void FedAmb::requestFederationRestoreSucceeded(
 #endif // IEEE_1516_2010
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-      message_publish( MSG_NORMAL, "FedAmb::requestFederationRestoreSucceeded():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
-   federate->set_restore_request_succeeded();
-   federate->requested_federation_restore_status( true );
+   save_restore_service->restore_set_state( THLARestoreProcessEnum::RESTORE_REQUEST_SUCCEEDED );
+
+   return;
 }
 
 void FedAmb::requestFederationRestoreFailed(
@@ -420,11 +420,11 @@ void FedAmb::requestFederationRestoreFailed(
 #endif // IEEE_1516_2010
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-      message_publish( MSG_NORMAL, "FedAmb::requestFederationRestoreFailed():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
-   federate->set_restore_request_failed();
-   federate->requested_federation_restore_status( false );
+   save_restore_service->restore_set_state( THLARestoreProcessEnum::RESTORE_REQUEST_FAILED );
+
+   return;
 }
 
 void FedAmb::federationRestoreBegun()
@@ -432,11 +432,18 @@ void FedAmb::federationRestoreBegun()
    throw( FederateInternalError )
 #endif // IEEE_1516_2010
 {
+   // Status report.
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-      message_publish( MSG_NORMAL, "FedAmb::federationRestoreBegun():%d\n",
-                       __LINE__ );
+      ostringstream msg;
+      msg << "Federation Restore begun!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
-   federate->set_restore_begun();
+
+   // Tell ExecutionControl that the Restore has begun.
+   save_restore_service->restore_set_state( THLARestoreProcessEnum::RESTORE_BEGUN );
+   execution_control->restore_begun();
+
+   return;
 }
 
 void FedAmb::initiateFederateRestore(
@@ -450,14 +457,41 @@ void FedAmb::initiateFederateRestore(
    FederateHandle postRestoreFederateHandle ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
+   save_restore_service->restore_label = label;
+   save_restore_service->restore_set_state( THLARestoreProcessEnum::RESTORE_INITIATED );
+
+   // Convert federate name to string.
+   string new_federate_name_str;
+   save_restore_service->restore_name = federateName;
+   StringUtilities::to_string( new_federate_name_str, federateName );
+
+   // Report status.
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-      string name;
-      StringUtilities::to_string( name, federateName );
-      message_publish( MSG_NORMAL, "FedAmb::initiateFederateRestore():%d for federate '%s'\n",
-                       __LINE__, name.c_str() );
+      string label_str;
+      StringUtilities::to_string( label_str, save_restore_service->restore_get_label() );
+      ostringstream msg;
+      msg << "Restore initiated for Label '" << label_str << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
-   federate->set_start_to_restore( true );
-   federate->set_restore_name( label );
+
+   // Check for federate name change.
+   if ( federate->name != new_federate_name_str ) {
+      string label_str;
+      StringUtilities::to_string( label_str, save_restore_service->restore_get_label() );
+      ostringstream msg;
+      msg << "Federate name change for Restore Label '" << label_str << "'\n"
+          << "\tOld name: " << federate->name << "\n"
+          << "\tNew name: " << new_federate_name_str << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
+   }
+
+   // Save off the restored federate handle.
+   save_restore_service->restore_handle = postRestoreFederateHandle;
+
+   // Tell ExecutionControl that restore has been initiated.
+   execution_control->restore_initiated( label, federateName, postRestoreFederateHandle );
+
+   return;
 }
 
 void FedAmb::federationRestored()
@@ -466,10 +500,12 @@ void FedAmb::federationRestored()
 #endif // IEEE_1516_2010
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-      message_publish( MSG_NORMAL, "FedAmb::federationRestored():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
-   federate->set_restore_completed();
+
+   save_restore_service->restore_set_state( THLARestoreProcessEnum::RESTORE_COMPLETE );
+
+   return;
 }
 
 void FedAmb::federationNotRestored(
@@ -479,11 +515,12 @@ void FedAmb::federationNotRestored(
 #endif // IEEE_1516_2010
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-      message_publish( MSG_NORMAL, "FedAmb::federationNotRestored():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
-   federate->set_restore_failed();
-   federate->print_restore_failure_reason( reason );
+   save_restore_service->restore_set_state( THLARestoreProcessEnum::RESTORE_FAILED );
+   save_restore_service->restore_failed_print_reason( reason );
+
+   return;
 }
 
 void FedAmb::federationRestoreStatusResponse(
@@ -493,16 +530,16 @@ void FedAmb::federationRestoreStatusResponse(
 #endif // IEEE_1516_2010
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-      message_publish( MSG_NORMAL, "FedAmb::federationRestoreStatusResponse():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
-   if ( !this->federation_restore_status_response_context_switch ) {
-      // process
-      federate->process_requested_federation_restore_status( response );
-   } else {
-      // echo
-      federate->print_requested_federation_restore_status( response );
+
+   // Clear the existing response vector and copy response.
+   save_restore_service->restore_status_response.clear();
+   for ( auto const &status : response ) {
+      save_restore_service->restore_status_response.push_back( status );
    }
+
+   return;
 }
 
 /////////////////////////////////////
@@ -516,9 +553,10 @@ void FedAmb::startRegistrationForObjectClass(
    ObjectClassHandle objectClass ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::startRegistrationForObjectClass():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 void FedAmb::stopRegistrationForObjectClass(
@@ -528,9 +566,10 @@ void FedAmb::stopRegistrationForObjectClass(
    ObjectClassHandle objectClass ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::stopRegistrationForObjectClass():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 void FedAmb::turnInteractionsOn(
@@ -540,9 +579,10 @@ void FedAmb::turnInteractionsOn(
    InteractionClassHandle interactionClass ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::turnInteractionsOn():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 void FedAmb::turnInteractionsOff(
@@ -552,9 +592,10 @@ void FedAmb::turnInteractionsOff(
    InteractionClassHandle interactionClass ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::turnInteractionsOff():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 ////////////////////////////////
@@ -568,15 +609,15 @@ void FedAmb::objectInstanceNameReservationSucceeded(
    throw( FederateInternalError )
 #endif // IEEE_1516_2010
 {
-   if ( manager != NULL ) {
+   if ( object_service != nullptr ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
          string instance_name;
          StringUtilities::to_string( instance_name, objectInstanceName );
-         message_publish( MSG_NORMAL, "FedAmb::objectInstanceNameReservationSucceeded():%d '%s'\n",
-                          __LINE__, instance_name.c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "'" ).append( instance_name ).append( "'\n" ) );
       }
 
-      manager->object_instance_name_reservation_succeeded( objectInstanceName );
+      object_service->object_instance_name_reservation_succeeded( objectInstanceName );
    }
 }
 
@@ -587,15 +628,16 @@ void FedAmb::objectInstanceNameReservationFailed(
    throw( FederateInternalError )
 #endif // IEEE_1516_2010
 {
-   if ( manager != NULL ) {
+   if ( object_service != nullptr ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
          string instance_name;
          StringUtilities::to_string( instance_name, objectInstanceName );
-         message_publish( MSG_NORMAL, "FedAmb::objectInstanceNameReservationFailed():%d FAILED '%s'\n",
-                          __LINE__, instance_name.c_str() );
+         ostringstream msg;
+         msg << "FAILED '" << instance_name << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
       }
 
-      manager->object_instance_name_reservation_failed( objectInstanceName );
+      object_service->object_instance_name_reservation_failed( objectInstanceName );
    }
 }
 
@@ -606,19 +648,16 @@ void FedAmb::multipleObjectInstanceNameReservationSucceeded(
    throw( FederateInternalError )
 #endif // IEEE_1516_2010
 {
-   if ( manager != NULL ) {
-
-      set< wstring >::const_iterator iter;
-      for ( iter = objectInstanceNames.begin();
-            iter != objectInstanceNames.end(); ++iter ) {
+   if ( object_service != nullptr ) {
+      for ( auto const &obj_instance_name : objectInstanceNames ) {
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-            string instance_name;
-            StringUtilities::to_string( instance_name, *iter );
-            message_publish( MSG_NORMAL, "FedAmb::objectInstanceNameReservationSucceeded():%d '%s'\n",
-                             __LINE__, instance_name.c_str() );
+            string instance_name_str;
+            StringUtilities::to_string( instance_name_str, obj_instance_name );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                         string( "'" ).append( instance_name_str ).append( "'" ) );
          }
 
-         manager->object_instance_name_reservation_succeeded( *iter );
+         object_service->object_instance_name_reservation_succeeded( obj_instance_name );
       }
    }
 }
@@ -629,19 +668,18 @@ void FedAmb::multipleObjectInstanceNameReservationFailed(
    throw( FederateInternalError )
 #endif // IEEE_1516_2010
 {
-   if ( manager != NULL ) {
-
-      set< wstring >::const_iterator iter;
-      for ( iter = objectInstanceNames.begin();
-            iter != objectInstanceNames.end(); ++iter ) {
+   if ( object_service != nullptr ) {
+      for ( auto const &obj_instance_name : objectInstanceNames ) {
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-            string instance_name;
-            StringUtilities::to_string( instance_name, *iter );
-            message_publish( MSG_NORMAL, "FedAmb::objectInstanceNameReservationFailed():%d FAILED '%s'\n",
-                             __LINE__, instance_name.c_str() );
+            string instance_name_str;
+            StringUtilities::to_string( instance_name_str, obj_instance_name );
+
+            ostringstream msg;
+            msg << "FAILED '" << instance_name_str << "'\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
          }
 
-         manager->object_instance_name_reservation_failed( *iter );
+         object_service->object_instance_name_reservation_failed( obj_instance_name );
       }
    }
 }
@@ -657,28 +695,36 @@ void FedAmb::discoverObjectInstance(
       StringUtilities::to_string( id_str, objectInstance );
       string name_str;
       StringUtilities::to_string( name_str, objectInstanceName );
-      message_publish( MSG_NORMAL, "FedAmb::discoverObjectInstance():%d DISCOVERED '%s' Instance-ID:%s\n",
-                       __LINE__, name_str.c_str(), id_str.c_str() );
+
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "DISCOVERED '" )
+                                      .append( name_str )
+                                      .append( "' Instance-ID:" )
+                                      .append( id_str )
+                                      .append( "\n" ) );
    }
 
-   if ( manager == NULL ) {
+   if ( object_service == nullptr ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
          string id_str;
          StringUtilities::to_string( id_str, objectInstance );
          string name_str;
          StringUtilities::to_string( name_str, objectInstanceName );
-         message_publish( MSG_NORMAL, "FedAmb::discoverObjectInstance():%d Unexpected \
-NULL Manager! Can't do anything with discovered object '%s' Instance-ID:%s\n",
-                          __LINE__, name_str.c_str(), id_str.c_str() );
+         ostringstream errmsg;
+         errmsg << "Unexpected nullptr ObjectServices! Can't do anything with discovered object '"
+                << name_str << "' Instance-ID:" << id_str << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
-   } else if ( !manager->discover_object_instance( objectInstance, objectClass, objectInstanceName ) ) {
+   } else if ( !object_service->discover_object_instance( objectInstance, objectClass, objectInstanceName ) ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
          string id_str;
          StringUtilities::to_string( id_str, objectInstance );
          string name_str;
          StringUtilities::to_string( name_str, objectInstanceName );
-         message_publish( MSG_WARNING, "FedAmb::discoverObjectInstance():%d Object '%s' with Instance-ID:%s is UNKNOWN to me!\n",
-                          __LINE__, name_str.c_str(), id_str.c_str() );
+         ostringstream errmsg;
+         errmsg << "Object '" << name_str
+                << "' with Instance-ID:" << id_str << " is UNKNOWN to me!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
    }
 }
@@ -700,41 +746,46 @@ void FedAmb::discoverObjectInstance(
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
       string fed_id;
       StringUtilities::to_string( fed_id, producingFederate );
-      message_publish( MSG_NORMAL, "FedAmb::discoverObjectInstance(producing \
-federate '%s'):%d calling 'discoverObjectInstance' to finish the discovery.\n",
-                       fed_id.c_str(), __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Producing Federate '" )
+                                      .append( fed_id )
+                                      .append( "' calling 'discoverObjectInstance' to finish the discovery.\n" ) );
    }
 
-   if ( manager == NULL ) {
+   if ( object_service == nullptr ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
          string id_str;
          StringUtilities::to_string( id_str, objectInstance );
          string name_str;
          StringUtilities::to_string( name_str, objectInstanceName );
-         message_publish( MSG_NORMAL, "FedAmb::discoverObjectInstance():%d Unexpected \
-NULL Manager! Can't do anything with discovered object '%s' Instance-ID:%s\n",
-                          __LINE__, name_str.c_str(), id_str.c_str() );
+         ostringstream errmsg;
+         errmsg << "Unexpected nullptr ObjectServices! Can't do anything with discovered object '"
+                << name_str << "' Instance-ID:" << id_str << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
-   } else if ( !manager->discover_object_instance( objectInstance, objectClass, objectInstanceName ) ) {
+   } else if ( !object_service->discover_object_instance( objectInstance, objectClass, objectInstanceName ) ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
          string id_str;
          StringUtilities::to_string( id_str, objectInstance );
          string name_str;
          StringUtilities::to_string( name_str, objectInstanceName );
-         message_publish( MSG_WARNING, "FedAmb::discoverObjectInstance():%d Object '%s' with Instance-ID:%s is UNKNOWN to me!\n",
-                          __LINE__, name_str.c_str(), id_str.c_str() );
+
+         ostringstream errmsg;
+         errmsg << "Object '" << name_str << "' with Instance-ID:" << id_str
+                << " is UNKNOWN to me!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
    }
 }
 
 void FedAmb::reflectAttributeValues(
 #if defined( IEEE_1516_2025 )
-   ObjectInstanceHandle const     &objectInstance,
-   AttributeHandleValueMap const  &attributeValues,
-   VariableLengthData const       &userSuppliedTag,
-   TransportationTypeHandle const &transportationType,
-   FederateHandle const           &producingFederate,
-   RegionHandleSet const          *optionalSentRegions )
+   RTI1516_NAMESPACE::ObjectInstanceHandle const     &objectInstance,
+   RTI1516_NAMESPACE::AttributeHandleValueMap const  &attributeValues,
+   RTI1516_NAMESPACE::VariableLengthData const       &userSuppliedTag,
+   RTI1516_NAMESPACE::TransportationTypeHandle const &transportationType,
+   RTI1516_NAMESPACE::FederateHandle const           &producingFederate,
+   RTI1516_NAMESPACE::RegionHandleSet const          *optionalSentRegions )
 #else
    ObjectInstanceHandle           objectInstance,
    AttributeHandleValueMap const &attributeValues,
@@ -745,68 +796,93 @@ void FedAmb::reflectAttributeValues(
 #endif // IEEE_1516_2025
 {
    // Get the TrickHLA object for the given Object Instance Handle.
-   Object *trickhla_obj = ( manager != NULL ) ? manager->get_trickhla_object( objectInstance ) : NULL;
+   Object *trickhla_obj = ( object_service != nullptr )
+                             ? object_service->get_trickhla_object( objectInstance )
+                             : nullptr;
 
-   if ( trickhla_obj != NULL ) {
+   // If the HLA Object Instance is found in the list of TrickHLA Object
+   // Instances then this is to be processed as a federate recognized/defined
+   // object instance.  Queue the data and return.
+   if ( trickhla_obj != nullptr ) {
       if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-         message_publish( MSG_NORMAL, "FedAmb:reflectAttributeValues():%d '%s'\n",
-                          __LINE__, trickhla_obj->get_name().c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "'" ).append( trickhla_obj->get_name() ).append( "'\n" ) );
       }
 
       trickhla_obj->enqueue_data( const_cast< AttributeHandleValueMap & >( attributeValues ) );
 
 #ifdef TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
       ++trickhla_obj->receive_count;
-#endif
-   } else if ( ( federate != NULL ) && federate->is_federate_instance_id( objectInstance ) ) {
+#endif // TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
 
-      if ( federation_restored_rebuild_federate_handle_set ) {
+      return;
+   }
+
+   // If we get here, then this isn't a federate recognized/defined object
+   // instance.  Now we check to see if it is a joined federate MOM object
+   // instance.  We use these to process joined federate data.
+   if ( ( federate != nullptr ) && federate->is_joined_federate_by_object_handle( objectInstance ) ) {
+
+      if ( save_restore_service->restore_state == THLARestoreProcessEnum::RESTORE_CHECKPOINT
+           || save_restore_service->restore_state == THLARestoreProcessEnum::RESTORE_WAITING_COMPLETION ) {
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
             string id_str;
             StringUtilities::to_string( id_str, objectInstance );
-            message_publish( MSG_NORMAL, "FedAmb::reflectAttributeValues(%d elements):%d Rebuilding federate handle for Federate ID:%s\n",
-                             (int)attributeValues.size(),
-                             __LINE__, id_str.c_str() );
+            ostringstream msg;
+            msg << "Rebuilding federate handle for Federate ID:" << id_str << "\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
          federate->rebuild_federate_handles( objectInstance, attributeValues );
       } else {
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
             string id_str;
             StringUtilities::to_string( id_str, objectInstance );
-            message_publish( MSG_NORMAL, "FedAmb::reflectAttributeValues():%d Setting name for Federate ID:%s\n",
-                             __LINE__, id_str.c_str() );
+            ostringstream msg;
+            msg << "Setting name for Federate ID:" << id_str << "\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
          federate->set_MOM_HLAfederate_instance_attributes( objectInstance, attributeValues );
       }
-   } else if ( ( federate != NULL ) && federate->is_MOM_HLAfederation_instance_id( objectInstance ) ) {
-      // This was an instance-ID for the MOV interface.
+
+      return;
+   }
+
+   // If we get here, then check to see if this is the MOM federation
+   // object instance.
+   if ( ( federate != nullptr ) && federate->is_MOM_HLAfederation_instance_handle( objectInstance ) ) {
+
+      // This was an instance-ID for the MOM interface.
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
          string id_str;
          StringUtilities::to_string( id_str, objectInstance );
-         message_publish( MSG_NORMAL, "FedAmb::reflectAttributeValues():%d Setting MOM Federation Attributes for ID:%s\n",
-                          __LINE__, id_str.c_str() );
+         ostringstream msg;
+         msg << "Setting MOM Federation Attributes for ID:" << id_str << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
       federate->set_MOM_HLAfederation_instance_attributes( objectInstance, attributeValues );
-   } else {
-      if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-         string handle_str;
-         StringUtilities::to_string( handle_str, objectInstance );
 
-         ostringstream summary;
-         summary << "FedAmb::reflectAttributeValues():" << __LINE__
-                 << " Received update to Unknown Object Instance:"
-                 << handle_str << endl;
-
-         AttributeHandleValueMap::const_iterator attr_iter;
-         for ( attr_iter = attributeValues.begin();
-               attr_iter != attributeValues.end();
-               ++attr_iter ) {
-            StringUtilities::to_string( handle_str, attr_iter->first );
-            summary << "   + Attribute-Handle:" << handle_str << endl;
-         }
-         message_publish( MSG_NORMAL, summary.str().c_str() );
-      }
+      return;
    }
+
+   // If we get here, we don't know what this is.
+   if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
+
+      string handle_str;
+      StringUtilities::to_string( handle_str, objectInstance );
+
+      ostringstream summary;
+      summary << "Received update to Unknown Object Instance:"
+              << handle_str << "\n";
+
+      for ( auto const &attr_handle_value : attributeValues ) {
+         StringUtilities::to_string( handle_str, attr_handle_value.first );
+         summary << "   + Attribute-Handle:" << handle_str << "\n";
+      }
+
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
+   }
+
+   return;
 }
 
 #if defined( IEEE_1516_2010 )
@@ -821,28 +897,37 @@ void FedAmb::reflectAttributeValues(
    SupplementalReflectInfo        reflectInfo ) throw( FederateInternalError )
 {
    // Get the TrickHLA object for the given Object Instance Handle.
-   Object *trickhla_obj = ( manager != NULL ) ? manager->get_trickhla_object( objectInstance ) : NULL;
+   Object *trickhla_obj = ( object_service != nullptr )
+                             ? object_service->get_trickhla_object( objectInstance )
+                             : nullptr;
 
-   if ( trickhla_obj != NULL ) {
+   if ( trickhla_obj != nullptr ) {
 
       if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
          Int64Time i64time;
          i64time.set( time );
-         message_publish( MSG_NORMAL, "FedAmb:reflectAttributeValues():%d '%s' HLA-time:%.12G seconds.\n",
-                          __LINE__, trickhla_obj->get_name().c_str(), i64time.get_time_in_seconds() );
+
+         ostringstream msg;
+         msg << "'" << trickhla_obj->get_name() << "' HLA-time:"
+             << setprecision( 18 ) << i64time.get_time_in_seconds() << " seconds.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       trickhla_obj->enqueue_data( const_cast< AttributeHandleValueMap & >( attributeValues ) );
 
 #   ifdef TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
       ++trickhla_obj->receive_count;
-#   endif
+#   endif // TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
    } else {
       if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
          string id_str;
          StringUtilities::to_string( id_str, objectInstance );
-         message_publish( MSG_WARNING, "FedAmb::reflectAttributeValues():%d Received update to Unknown Object Instance, ID:%s\n",
-                          __LINE__, id_str.c_str() );
+
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "Received update to Unknown Object Instance, ID:" )
+                                         .append( id_str )
+                                         .append( "\n" ),
+                                      MSG_WARNING );
       }
    }
 }
@@ -850,89 +935,94 @@ void FedAmb::reflectAttributeValues(
 
 void FedAmb::reflectAttributeValues(
 #if defined( IEEE_1516_2025 )
-   ObjectInstanceHandle const     &objectInstance,
-   AttributeHandleValueMap const  &attributeValues,
-   VariableLengthData const       &userSuppliedTag,
-   TransportationTypeHandle const &transportationType,
-   FederateHandle const           &producingFederate,
-   RegionHandleSet const          *optionalSentRegions,
-   LogicalTime const              &time,
-   OrderType                       sentOrderType,
-   OrderType                       receivedOrderType,
-   MessageRetractionHandle const  *optionalRetraction )
+   RTI1516_NAMESPACE::ObjectInstanceHandle const     &objectInstance,
+   RTI1516_NAMESPACE::AttributeHandleValueMap const  &attributeValues,
+   RTI1516_NAMESPACE::VariableLengthData const       &userSuppliedTag,
+   RTI1516_NAMESPACE::TransportationTypeHandle const &transportationType,
+   RTI1516_NAMESPACE::FederateHandle const           &producingFederate,
+   RTI1516_NAMESPACE::RegionHandleSet const          *optionalSentRegions,
+   RTI1516_NAMESPACE::LogicalTime const              &time,
+   RTI1516_NAMESPACE::OrderType                       sentOrderType,
+   RTI1516_NAMESPACE::OrderType                       receivedOrderType,
+   RTI1516_NAMESPACE::MessageRetractionHandle const  *optionalRetraction )
 #else
-   ObjectInstanceHandle           objectInstance,
-   AttributeHandleValueMap const &attributeValues,
-   VariableLengthData const      &userSuppliedTag,
-   OrderType                      sentOrderType,
-   TransportationType             transportationType,
-   LogicalTime const             &time,
-   OrderType                      receivedOrderType,
-   MessageRetractionHandle        optionalRetraction,
-   SupplementalReflectInfo        reflectInfo ) throw( FederateInternalError )
+   RTI1516_NAMESPACE::ObjectInstanceHandle           objectInstance,
+   RTI1516_NAMESPACE::AttributeHandleValueMap const &attributeValues,
+   RTI1516_NAMESPACE::VariableLengthData const      &userSuppliedTag,
+   RTI1516_NAMESPACE::OrderType                      sentOrderType,
+   RTI1516_NAMESPACE::TransportationType             transportationType,
+   RTI1516_NAMESPACE::LogicalTime const             &time,
+   RTI1516_NAMESPACE::OrderType                      receivedOrderType,
+   RTI1516_NAMESPACE::MessageRetractionHandle        optionalRetraction,
+   RTI1516_NAMESPACE::SupplementalReflectInfo        reflectInfo ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
    // Get the TrickHLA object for the given Object Instance Handle.
-   Object *trickhla_obj = ( manager != NULL ) ? manager->get_trickhla_object( objectInstance ) : NULL;
+   Object *trickhla_obj = ( object_service != nullptr )
+                             ? object_service->get_trickhla_object( objectInstance )
+                             : nullptr;
 
-   if ( trickhla_obj != NULL ) {
+   if ( trickhla_obj != nullptr ) {
 
       if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
          Int64Time i64time;
          i64time.set( time );
-         message_publish( MSG_NORMAL, "FedAmb:reflectAttributeValues():%d '%s' HLA-time:%.12G seconds.\n",
-                          __LINE__, trickhla_obj->get_name().c_str(), i64time.get_time_in_seconds() );
+
+         ostringstream msg;
+         msg << "'" << trickhla_obj->get_name() << "' HLA-time:"
+             << setprecision( 18 ) << i64time.get_time_in_seconds() << " seconds.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       trickhla_obj->enqueue_data( const_cast< AttributeHandleValueMap & >( attributeValues ) );
 
 #ifdef TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
       ++trickhla_obj->receive_count;
-#endif
+#endif // TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
    } else {
       if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
          string id_str;
          StringUtilities::to_string( id_str, objectInstance );
-         message_publish( MSG_WARNING, "FedAmb::reflectAttributeValues():%d Received update to Unknown Object Instance, ID:%s\n",
-                          __LINE__, id_str.c_str() );
+
+         ostringstream msg;
+         msg << "Received update to Unknown Object Instance, ID:" << id_str << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
       }
    }
 }
 
 void FedAmb::receiveInteraction(
 #if defined( IEEE_1516_2025 )
-   InteractionClassHandle const   &interactionClass,
-   ParameterHandleValueMap const  &parameterValues,
-   VariableLengthData const       &userSuppliedTag,
-   TransportationTypeHandle const &transportationType,
-   FederateHandle const           &producingFederate,
-   RegionHandleSet const          *optionalSentRegions )
+   RTI1516_NAMESPACE::InteractionClassHandle const   &interactionClass,
+   RTI1516_NAMESPACE::ParameterHandleValueMap const  &parameterValues,
+   RTI1516_NAMESPACE::VariableLengthData const       &userSuppliedTag,
+   RTI1516_NAMESPACE::TransportationTypeHandle const &transportationType,
+   RTI1516_NAMESPACE::FederateHandle const           &producingFederate,
+   RTI1516_NAMESPACE::RegionHandleSet const          *optionalSentRegions )
 #else
-   InteractionClassHandle         interactionClass,
-   ParameterHandleValueMap const &parameterValues,
-   VariableLengthData const      &userSuppliedTag,
-   OrderType                      sentOrderType,
-   TransportationType             transportationType,
-   SupplementalReceiveInfo        receiveInfo ) throw( FederateInternalError )
+   RTI1516_NAMESPACE::InteractionClassHandle         interactionClass,
+   RTI1516_NAMESPACE::ParameterHandleValueMap const &parameterValues,
+   RTI1516_NAMESPACE::VariableLengthData const      &userSuppliedTag,
+   RTI1516_NAMESPACE::OrderType                      sentOrderType,
+   RTI1516_NAMESPACE::TransportationType             transportationType,
+   RTI1516_NAMESPACE::SupplementalReceiveInfo        receiveInfo ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   if ( manager == NULL ) {
-      message_publish( MSG_WARNING, "FedAmb::receiveInteraction():%d NULL Manager!\n",
-                       __LINE__ );
+   if ( object_service == nullptr ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr ObjectServices!\n", MSG_WARNING );
    } else {
       Int64Time const dummyTime;
 
       if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-         message_publish( MSG_WARNING, "FedAmb::receiveInteraction():%d\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
       }
 
       // Process the interaction.
-      manager->receive_interaction( interactionClass,
-                                    const_cast< ParameterHandleValueMap & >( parameterValues ),
-                                    userSuppliedTag,
-                                    dummyTime.get(),
-                                    false );
+      interaction_service->receive_interaction( interactionClass,
+                                                const_cast< ParameterHandleValueMap & >( parameterValues ),
+                                                userSuppliedTag,
+                                                dummyTime.get(),
+                                                false );
    }
 }
 
@@ -947,39 +1037,41 @@ void FedAmb::receiveInteraction(
    OrderType                      receivedOrderType,
    SupplementalReceiveInfo        receiveInfo ) throw( FederateInternalError )
 {
-   if ( manager == NULL ) {
-      message_publish( MSG_WARNING, "FedAmb::receiveInteraction():%d NULL Manager!\n",
-                       __LINE__ );
+   if ( object_service == nullptr ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpetected nullptr ObjectServices!\n" );
    } else {
       // Process the interaction.
       if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
          Int64Time i64time;
          i64time.set( time );
-         message_publish( MSG_WARNING, "FedAmb::receiveInteraction():%d HLA-time:%.12G seconds.\n",
-                          __LINE__, i64time.get_time_in_seconds() );
+
+         ostringstream msg;
+         msg << " HLA-time:" << setprecision( 18 )
+             << i64time.get_time_in_seconds() << " seconds.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
-      manager->receive_interaction( interactionClass,
-                                    const_cast< ParameterHandleValueMap & >( parameterValues ),
-                                    userSuppliedTag,
-                                    time,
-                                    ( receivedOrderType == RTI1516_NAMESPACE::TIMESTAMP ) );
+      interaction_service->receive_interaction( interactionClass,
+                                                const_cast< ParameterHandleValueMap & >( parameterValues ),
+                                                userSuppliedTag,
+                                                time,
+                                                ( receivedOrderType == RTI1516_NAMESPACE::TIMESTAMP ) );
    }
 }
 #endif // IEEE_1516_2010
 
 void FedAmb::receiveInteraction(
 #if defined( IEEE_1516_2025 )
-   InteractionClassHandle const   &interactionClass,
-   ParameterHandleValueMap const  &parameterValues,
-   VariableLengthData const       &userSuppliedTag,
-   TransportationTypeHandle const &transportationType,
-   FederateHandle const           &producingFederate,
-   RegionHandleSet const          *optionalSentRegions,
-   LogicalTime const              &time,
-   OrderType                       sentOrderType,
-   OrderType                       receivedOrderType,
-   MessageRetractionHandle const  *optionalRetraction )
+   RTI1516_NAMESPACE::InteractionClassHandle const   &interactionClass,
+   RTI1516_NAMESPACE::ParameterHandleValueMap const  &parameterValues,
+   RTI1516_NAMESPACE::VariableLengthData const       &userSuppliedTag,
+   RTI1516_NAMESPACE::TransportationTypeHandle const &transportationType,
+   RTI1516_NAMESPACE::FederateHandle const           &producingFederate,
+   RTI1516_NAMESPACE::RegionHandleSet const          *optionalSentRegions,
+   RTI1516_NAMESPACE::LogicalTime const              &time,
+   RTI1516_NAMESPACE::OrderType                       sentOrderType,
+   RTI1516_NAMESPACE::OrderType                       receivedOrderType,
+   RTI1516_NAMESPACE::MessageRetractionHandle const  *optionalRetraction )
 #else
    InteractionClassHandle         interactionClass,
    ParameterHandleValueMap const &parameterValues,
@@ -992,63 +1084,67 @@ void FedAmb::receiveInteraction(
    SupplementalReceiveInfo        receiveInfo ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   if ( manager == NULL ) {
-      message_publish( MSG_WARNING, "FedAmb::receiveInteraction():%d NULL Manager!\n",
-                       __LINE__ );
+   if ( object_service == nullptr ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr ObjectServices!\n", MSG_WARNING );
    } else {
       if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
          Int64Time i64time;
          i64time.set( time );
-         message_publish( MSG_WARNING, "FedAmb::receiveInteraction():%d HLA-time:%.12G seconds.\n",
-                          __LINE__, i64time.get_time_in_seconds() );
+
+         ostringstream msg;
+         msg << " HLA-time:" << setprecision( 18 )
+             << i64time.get_time_in_seconds() << " seconds.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       // Process the interaction.
-      manager->receive_interaction( interactionClass,
-                                    const_cast< ParameterHandleValueMap & >( parameterValues ),
-                                    userSuppliedTag,
-                                    time,
-                                    ( receivedOrderType == RTI1516_NAMESPACE::TIMESTAMP ) );
+      interaction_service->receive_interaction( interactionClass,
+                                                const_cast< ParameterHandleValueMap & >( parameterValues ),
+                                                userSuppliedTag,
+                                                time,
+                                                ( receivedOrderType == RTI1516_NAMESPACE::TIMESTAMP ) );
    }
 }
 
 #if defined( IEEE_1516_2025 )
 void FedAmb::receiveDirectedInteraction(
-   InteractionClassHandle const   &interactionClass,
-   ObjectInstanceHandle const     &objectInstance,
-   ParameterHandleValueMap const  &parameterValues,
-   VariableLengthData const       &userSuppliedTag,
-   TransportationTypeHandle const &transportationType,
-   FederateHandle const           &producingFederate )
+   RTI1516_NAMESPACE::InteractionClassHandle const   &interactionClass,
+   RTI1516_NAMESPACE::ObjectInstanceHandle const     &objectInstance,
+   RTI1516_NAMESPACE::ParameterHandleValueMap const  &parameterValues,
+   RTI1516_NAMESPACE::VariableLengthData const       &userSuppliedTag,
+   RTI1516_NAMESPACE::TransportationTypeHandle const &transportationType,
+   RTI1516_NAMESPACE::FederateHandle const           &producingFederate )
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::receiveDirectedInteraction():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 void FedAmb::receiveDirectedInteraction(
-   InteractionClassHandle const   &interactionClass,
-   ObjectInstanceHandle const     &objectInstance,
-   ParameterHandleValueMap const  &parameterValues,
-   VariableLengthData const       &userSuppliedTag,
-   TransportationTypeHandle const &transportationType,
-   FederateHandle const           &producingFederate,
-   LogicalTime const              &time,
-   OrderType                       sentOrderType,
-   OrderType                       receivedOrderType,
-   MessageRetractionHandle const  *optionalRetraction )
+   RTI1516_NAMESPACE::InteractionClassHandle const   &interactionClass,
+   RTI1516_NAMESPACE::ObjectInstanceHandle const     &objectInstance,
+   RTI1516_NAMESPACE::ParameterHandleValueMap const  &parameterValues,
+   RTI1516_NAMESPACE::VariableLengthData const       &userSuppliedTag,
+   RTI1516_NAMESPACE::TransportationTypeHandle const &transportationType,
+   RTI1516_NAMESPACE::FederateHandle const           &producingFederate,
+   RTI1516_NAMESPACE::LogicalTime const              &time,
+   RTI1516_NAMESPACE::OrderType                       sentOrderType,
+   RTI1516_NAMESPACE::OrderType                       receivedOrderType,
+   RTI1516_NAMESPACE::MessageRetractionHandle const  *optionalRetraction )
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::receiveDirectedInteraction():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 #endif // IEEE_1516_2025
 
 void FedAmb::removeObjectInstance(
 #if defined( IEEE_1516_2025 )
-   ObjectInstanceHandle const &objectInstance,
-   VariableLengthData const   &userSuppliedTag,
-   FederateHandle const       &producingFederate )
+   RTI1516_NAMESPACE::ObjectInstanceHandle const &objectInstance,
+   RTI1516_NAMESPACE::VariableLengthData const   &userSuppliedTag,
+   RTI1516_NAMESPACE::FederateHandle const       &producingFederate )
 #else
    ObjectInstanceHandle      objectInstance,
    VariableLengthData const &userSuppliedTag,
@@ -1061,22 +1157,25 @@ void FedAmb::removeObjectInstance(
       StringUtilities::to_string( id_str, objectInstance );
 
       if ( userSuppliedTag.size() > 0 ) {
-         char const *tag = static_cast< char const * >( userSuppliedTag.data() );
-         message_publish( MSG_NORMAL, "FedAmb::removeObjectInstance():%d User-Supplied-Tag='%s' Instance-ID:%s Valid-ID:%s\n",
-                          __LINE__, tag, id_str.c_str(),
-                          ( objectInstance.isValid() ? "Yes" : "No" ) );
+         string tag;
+         StringUtilities::to_printable_string( tag, userSuppliedTag );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "User-supplied-tag:'" )
+                                         .append( tag )
+                                         .append( "' Instance-ID:" )
+                                         .append( id_str )
+                                         .append( "\n" ) );
       } else {
-         message_publish( MSG_NORMAL, "FedAmb::removeObjectInstance():%d Instance-ID:%s Valid-ID:%s\n",
-                          __LINE__, id_str.c_str(),
-                          ( objectInstance.isValid() ? "Yes" : "No" ) );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "Instance-ID:" ).append( id_str ).append( "\n" ) );
       }
    }
 
    // Remove the instance ID for a federate, which this function will test for.
-   federate->remove_MOM_HLAfederate_instance_id( objectInstance );
+   federate->remove_joined_federate( objectInstance );
 
    // Mark this object as deleted from the RTI.
-   manager->mark_object_as_deleted_from_federation( objectInstance );
+   object_service->mark_object_as_deleted_from_federation( objectInstance );
 }
 
 #if defined( IEEE_1516_2010 )
@@ -1089,7 +1188,7 @@ void FedAmb::removeObjectInstance(
    SupplementalRemoveInfo    removeInfo ) throw( FederateInternalError )
 {
    // Remove the instance ID for a federate, which this function will test for.
-   federate->remove_MOM_HLAfederate_instance_id( objectInstance );
+   federate->remove_joined_federate( objectInstance );
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
       string id_str;
@@ -1098,29 +1197,34 @@ void FedAmb::removeObjectInstance(
       i64time.set( time );
 
       if ( userSuppliedTag.size() > 0 ) {
-         char const *tag = static_cast< char const * >( userSuppliedTag.data() );
-         message_publish( MSG_NORMAL, "FedAmb::removeObjectInstance():%d tag='%s' Instance-ID:%s HLA-time:%.12G seconds.\n",
-                          __LINE__, tag, id_str.c_str(), i64time.get_time_in_seconds() );
+         string tag;
+         StringUtilities::to_printable_string( tag, userSuppliedTag );
+         ostringstream msg;
+         msg << "User-supplied-tag:'" << tag << "' Instance-ID:" << id_str << " HLA-time:"
+             << setprecision( 18 ) << i64time.get_time_in_seconds() << " seconds.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       } else {
-         message_publish( MSG_NORMAL, "FedAmb::removeObjectInstance():%d Instance-ID:%s HLA-time:%.12G seconds.\n",
-                          __LINE__, id_str.c_str(), i64time.get_time_in_seconds() );
+         ostringstream msg;
+         msg << "Instance-ID:" << id_str << " HLA-time:" << setprecision( 18 )
+             << i64time.get_time_in_seconds() << " seconds.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    }
 
    // Mark this object as deleted from the RTI.
-   manager->mark_object_as_deleted_from_federation( objectInstance );
+   object_service->mark_object_as_deleted_from_federation( objectInstance );
 }
 #endif // IEEE_1516_2010
 
 void FedAmb::removeObjectInstance(
 #if defined( IEEE_1516_2025 )
-   ObjectInstanceHandle const    &objectInstance,
-   VariableLengthData const      &userSuppliedTag,
-   FederateHandle const          &producingFederate,
-   LogicalTime const             &time,
-   OrderType                      sentOrderType,
-   OrderType                      receivedOrderType,
-   MessageRetractionHandle const *optionalRetraction )
+   RTI1516_NAMESPACE::ObjectInstanceHandle const    &objectInstance,
+   RTI1516_NAMESPACE::VariableLengthData const      &userSuppliedTag,
+   RTI1516_NAMESPACE::FederateHandle const          &producingFederate,
+   RTI1516_NAMESPACE::LogicalTime const             &time,
+   RTI1516_NAMESPACE::OrderType                      sentOrderType,
+   RTI1516_NAMESPACE::OrderType                      receivedOrderType,
+   RTI1516_NAMESPACE::MessageRetractionHandle const *optionalRetraction )
 #else
    ObjectInstanceHandle      objectInstance,
    VariableLengthData const &userSuppliedTag,
@@ -1132,7 +1236,7 @@ void FedAmb::removeObjectInstance(
 #endif // IEEE_1516_2025
 {
    // Remove the instance ID for a federate, which this function will test for.
-   federate->remove_MOM_HLAfederate_instance_id( objectInstance );
+   federate->remove_joined_federate( objectInstance );
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
       string id_str;
@@ -1142,17 +1246,22 @@ void FedAmb::removeObjectInstance(
       i64time.set( time );
 
       if ( userSuppliedTag.size() > 0 ) {
-         char const *tag = static_cast< char const * >( userSuppliedTag.data() );
-         message_publish( MSG_NORMAL, "FedAmb::removeObjectInstance():%d tag='%s' Instance-ID:%s HLA-time:%.12G seconds.\n",
-                          __LINE__, tag, id_str.c_str(), i64time.get_time_in_seconds() );
+         string tag;
+         StringUtilities::to_printable_string( tag, userSuppliedTag );
+         ostringstream msg;
+         msg << "User-supplied-tag:'" << tag << "' Instance-ID:" << id_str << " HLA-time:"
+             << setprecision( 18 ) << i64time.get_time_in_seconds() << " seconds.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       } else {
-         message_publish( MSG_NORMAL, "FedAmb::removeObjectInstance():%d Instance-ID:%s HLA-time:%.12G seconds.\n",
-                          __LINE__, id_str.c_str(), i64time.get_time_in_seconds() );
+         ostringstream msg;
+         msg << "Instance-ID:" << id_str << " HLA-time:" << setprecision( 18 )
+             << i64time.get_time_in_seconds() << " seconds.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    }
 
    // Mark this object as deleted from the RTI.
-   manager->mark_object_as_deleted_from_federation( objectInstance );
+   object_service->mark_object_as_deleted_from_federation( objectInstance );
 }
 
 void FedAmb::attributesInScope(
@@ -1164,10 +1273,10 @@ void FedAmb::attributesInScope(
    AttributeHandleSet const &attributes ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::attributesInScope():%d\n",
-                    federate->get_federate_name().c_str(),
-                    __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 void FedAmb::attributesOutOfScope(
@@ -1179,10 +1288,10 @@ void FedAmb::attributesOutOfScope(
    AttributeHandleSet const &attributes ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::attributesOutOfScope():%d\n",
-                    federate->get_federate_name().c_str(),
-                    __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 void FedAmb::provideAttributeValueUpdate(
@@ -1196,40 +1305,42 @@ void FedAmb::provideAttributeValueUpdate(
    VariableLengthData const &userSuppliedTag ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   if ( manager != NULL ) {
-      manager->provide_attribute_update( objectInstance,
-                                         const_cast< AttributeHandleSet & >( attributes ) );
+   if ( object_service != nullptr ) {
+      object_service->provide_attribute_update( objectInstance,
+                                                const_cast< AttributeHandleSet & >( attributes ) );
    }
 }
 
 void FedAmb::turnUpdatesOnForObjectInstance(
 #if defined( IEEE_1516_2025 )
-   ObjectInstanceHandle const &objectInstance,
-   AttributeHandleSet const   &attributes )
+   RTI1516_NAMESPACE::ObjectInstanceHandle const &objectInstance,
+   RTI1516_NAMESPACE::AttributeHandleSet const   &attributes )
 #else
    ObjectInstanceHandle      objectInstance,
    AttributeHandleSet const &attributes ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::turnUpdatesOnForObjectInstance():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 void FedAmb::turnUpdatesOnForObjectInstance(
 #if defined( IEEE_1516_2025 )
-   ObjectInstanceHandle const &objectInstance,
-   AttributeHandleSet const   &attributes,
-   wstring const              &updateRateDesignator )
+   RTI1516_NAMESPACE::ObjectInstanceHandle const &objectInstance,
+   RTI1516_NAMESPACE::AttributeHandleSet const   &attributes,
+   std::wstring const                            &updateRateDesignator )
 #else
    ObjectInstanceHandle      objectInstance,
    AttributeHandleSet const &attributes,
    wstring const            &updateRateDesignator ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::turnUpdatesOnForObjectInstance():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 void FedAmb::turnUpdatesOffForObjectInstance(
@@ -1241,9 +1352,10 @@ void FedAmb::turnUpdatesOffForObjectInstance(
    AttributeHandleSet const &attributes ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::turnUpdatesOffForObjectInstance():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 void FedAmb::confirmAttributeTransportationTypeChange(
@@ -1257,9 +1369,10 @@ void FedAmb::confirmAttributeTransportationTypeChange(
    TransportationType   transportationType ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::confirmAttributeTransportationTypeChange():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 void FedAmb::reportAttributeTransportationType(
@@ -1273,9 +1386,10 @@ void FedAmb::reportAttributeTransportationType(
    TransportationType   transportationType ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::reportAttributeTransportationType():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 void FedAmb::confirmInteractionTransportationTypeChange(
@@ -1287,9 +1401,10 @@ void FedAmb::confirmInteractionTransportationTypeChange(
    TransportationType     transportationType ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::confirmInteractionTransportationTypeChange():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 void FedAmb::reportInteractionTransportationType(
@@ -1303,9 +1418,10 @@ void FedAmb::reportInteractionTransportationType(
    TransportationType     transportationType ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::reportInteractionTransportationType():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 ///////////////////////////////////
@@ -1323,21 +1439,24 @@ void FedAmb::requestAttributeOwnershipAssumption(
    VariableLengthData const &userSuppliedTag ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   char const *tag = static_cast< char const * >( userSuppliedTag.data() );
    if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-      message_publish( MSG_NORMAL, "FedAmb::requestAttributeOwnershipAssumption():%d push request received, tag='%s'\n",
-                       __LINE__, tag );
+      string tag;
+      StringUtilities::to_printable_string( tag, userSuppliedTag );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Push request received, User-supplied-tag:'" )
+                                      .append( tag )
+                                      .append( "'\n" ) );
    }
 
-   Object *trickhla_obj = ( manager != NULL ) ? manager->get_trickhla_object( objectInstance ) : NULL;
+   Object *trickhla_obj = ( object_service != nullptr )
+                             ? object_service->get_trickhla_object( objectInstance )
+                             : nullptr;
 
-   if ( trickhla_obj != NULL ) {
+   if ( trickhla_obj != nullptr ) {
 
       bool any_attribute_not_recognized = false;
       bool any_attribute_already_owned  = false;
       bool any_attribute_not_published  = false;
-
-      AttributeHandleSet::const_iterator iter;
 
       // To make the state of the attribute push_requested flag thread safe lock
       // the mutex now. This allows us to handle multiple simultaneous requests
@@ -1347,35 +1466,39 @@ void FedAmb::requestAttributeOwnershipAssumption(
          // mutex even if there is an exception.
          MutexProtection const auto_unlock_mutex( &trickhla_obj->push_mutex );
 
-         // Mark which attributes we can accept ownership of.
-         for ( iter = offeredAttributes.begin(); iter != offeredAttributes.end(); ++iter ) {
+         for ( auto const &attr_handle : offeredAttributes ) {
 
             // Get the attribute object for the given attribute handle.
-            Attribute *trick_hla_attr = trickhla_obj->get_attribute( *iter );
+            Attribute *trick_hla_attr = trickhla_obj->get_attribute( attr_handle );
 
             // We can accept ownership of the attribute if our object contains it
             // as an attribute, is remotely owned, and we are setup to publish it.
-            if ( ( trick_hla_attr != NULL ) && trick_hla_attr->is_remotely_owned() && trick_hla_attr->is_publish() ) {
+            if ( ( trick_hla_attr != nullptr )
+                 && trick_hla_attr->is_remotely_owned()
+                 && trick_hla_attr->is_publish() ) {
 
                trick_hla_attr->set_push_requested( true );
 
                if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-                  message_publish( MSG_NORMAL, "FedAmb::requestAttributeOwnershipAssumption():%d\
-\n   Attribute '%s'->'%s' of object '%s'.\n",
-                                   __LINE__,
-                                   trickhla_obj->get_FOM_name().c_str(),
-                                   trick_hla_attr->get_FOM_name().c_str(),
-                                   trickhla_obj->get_name().c_str() );
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                               string( "\n   Attribute '" )
+                                                  .append( trickhla_obj->get_FOM_name() )
+                                                  .append( "'->'" )
+                                                  .append( trick_hla_attr->get_FOM_name() )
+                                                  .append( "' of object '" )
+                                                  .append( trickhla_obj->get_name() )
+                                                  .append( "'\n" ) );
                }
-            } else if ( trick_hla_attr == NULL ) {
+            } else if ( trick_hla_attr == nullptr ) {
 
                // Handle the case where the attribute is not recognized.
                any_attribute_not_recognized = true;
 
                if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-                  message_publish( MSG_WARNING, "FedAmb::requestAttributeOwnershipAssumption():%d \
-Attribute Not Recognized ERROR: Object '%s' with FOM name '%s'!\n",
-                                   __LINE__, trickhla_obj->get_name().c_str(), trickhla_obj->get_FOM_name().c_str() );
+                  ostringstream msg;
+                  msg << "Attribute Not Recognized for Object '" << trickhla_obj->get_name()
+                      << "' with FOM name '" << trickhla_obj->get_FOM_name() << "'\n";
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
                }
             } else if ( trick_hla_attr->is_locally_owned() ) {
 
@@ -1383,12 +1506,11 @@ Attribute Not Recognized ERROR: Object '%s' with FOM name '%s'!\n",
                any_attribute_already_owned = true;
 
                if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-                  message_publish( MSG_WARNING, "FedAmb::requestAttributeOwnershipAssumption():%d \
-Attribute Already Owned ERROR: Object '%s' with attribute '%s'->'%s'!\n",
-                                   __LINE__,
-                                   trickhla_obj->get_name().c_str(),
-                                   trickhla_obj->get_FOM_name().c_str(),
-                                   trick_hla_attr->get_FOM_name().c_str() );
+                  ostringstream msg;
+                  msg << "Attribute Already Owned for Object '" << trickhla_obj->get_name()
+                      << "' with attribute '" << trickhla_obj->get_FOM_name()
+                      << "'->'" << trick_hla_attr->get_FOM_name() << "'\n";
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
                }
             } else if ( !trick_hla_attr->is_publish() ) {
 
@@ -1396,12 +1518,11 @@ Attribute Already Owned ERROR: Object '%s' with attribute '%s'->'%s'!\n",
                any_attribute_not_published = true;
 
                if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-                  message_publish( MSG_WARNING, "FedAmb::requestAttributeOwnershipAssumption():%d \
-Attribute Not Published ERROR: Object '%s' with attribute '%s'->'%s'!\n",
-                                   __LINE__,
-                                   trickhla_obj->get_name().c_str(),
-                                   trickhla_obj->get_FOM_name().c_str(),
-                                   trick_hla_attr->get_FOM_name().c_str() );
+                  ostringstream msg;
+                  msg << "Attribute Not Published for Object '" << trickhla_obj->get_name()
+                      << "' with attribute '" << trickhla_obj->get_FOM_name()
+                      << "'->'" << trick_hla_attr->get_FOM_name() << "'\n";
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
                }
             }
          }
@@ -1429,9 +1550,12 @@ Attribute for Object is not published." );
    } else {
       string id_str;
       StringUtilities::to_string( id_str, objectInstance );
-      message_publish( MSG_NORMAL, "FedAmb::requestAttributeOwnershipAssumption():%d \
-Unknown object instance (ID:%s), push request rejected, tag='%s'\n",
-                       __LINE__, id_str.c_str(), tag );
+      string tag;
+      StringUtilities::to_printable_string( tag, userSuppliedTag );
+      ostringstream msg;
+      msg << "Unknown object instance (ID:" << id_str
+          << "), Push request rejected, User-supplied-tag:'" << tag << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
 
       throw FederateInternalError( L"FedAmb::requestAttributeOwnershipAssumption() Unknown object instance" );
    }
@@ -1447,14 +1571,16 @@ void FedAmb::requestDivestitureConfirmation(
    AttributeHandleSet const &releasedAttributes ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   Object *trickhla_obj = ( manager != NULL ) ? manager->get_trickhla_object( objectInstance ) : NULL;
+   Object *trickhla_obj = ( object_service != nullptr )
+                             ? object_service->get_trickhla_object( objectInstance )
+                             : nullptr;
 
-   if ( trickhla_obj == NULL ) {
+   if ( trickhla_obj == nullptr ) {
       string id_str;
       StringUtilities::to_string( id_str, objectInstance );
-      message_publish( MSG_NORMAL, "FedAmb::requestDivestitureConfirmation():%d Unknown \
-object instance (ID:%s), push request rejected.\n",
-                       __LINE__, id_str.c_str() );
+      ostringstream msg;
+      msg << "Unknown object instance (ID:" << id_str << "), push request rejected.\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
 
       throw FederateInternalError( L"FedAmb::requestDivestitureConfirmation() Unknown object instance." );
    }
@@ -1463,17 +1589,15 @@ object instance (ID:%s), push request rejected.\n",
    bool any_attribute_not_recognized = false;
    bool any_attribute_not_owned      = false;
 
-   AttributeHandleSet::const_iterator iter;
-
    // Mark which attributes we need mark for divestiture of ownership.
-   for ( iter = releasedAttributes.begin(); iter != releasedAttributes.end(); ++iter ) {
+   for ( auto const &attr_handle : releasedAttributes ) {
 
       // Get the attribute object for the given attribute handle.
-      Attribute *trick_hla_attr = trickhla_obj->get_attribute( *iter );
+      Attribute *trick_hla_attr = trickhla_obj->get_attribute( attr_handle );
 
       // We want to divest ownership of the attribute if our object
       // contains it and it is locally owned.
-      if ( ( trick_hla_attr != NULL ) && trick_hla_attr->is_locally_owned() ) {
+      if ( ( trick_hla_attr != nullptr ) && trick_hla_attr->is_locally_owned() ) {
 
          // Divest ownership of this attribute.
          trick_hla_attr->set_divest_requested( true );
@@ -1481,22 +1605,22 @@ object instance (ID:%s), push request rejected.\n",
          any_devist_requested = true;
 
          if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-            message_publish( MSG_NORMAL, "FedAmb::requestDivestitureConfirmation():%d\
-\n   Attribute '%s'->'%s' of object '%s'.\n",
-                             __LINE__,
-                             trickhla_obj->get_FOM_name().c_str(),
-                             trick_hla_attr->get_FOM_name().c_str(),
-                             trickhla_obj->get_name().c_str() );
+            ostringstream msg;
+            msg << "\n   Attribute '" << trickhla_obj->get_FOM_name()
+                << "'->'" << trick_hla_attr->get_FOM_name()
+                << "' for object '" << trickhla_obj->get_name() << "'\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
-      } else if ( trick_hla_attr == NULL ) {
+      } else if ( trick_hla_attr == nullptr ) {
 
          // Handle the case where the attribute is not recognized.
          any_attribute_not_recognized = true;
 
          if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-            message_publish( MSG_WARNING, "FedAmb::requestDivestitureConfirmation():%d \
-Attribute Not Recognized ERROR: Object '%s' with FOM name '%s'!\n",
-                             __LINE__, trickhla_obj->get_name().c_str(), trickhla_obj->get_FOM_name().c_str() );
+            ostringstream msg;
+            msg << "Attribute Not Recognized for Object '" << trickhla_obj->get_name()
+                << "' with FOM name '" << trickhla_obj->get_FOM_name() << "'\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
          }
       } else if ( trick_hla_attr->is_remotely_owned() ) {
 
@@ -1504,12 +1628,11 @@ Attribute Not Recognized ERROR: Object '%s' with FOM name '%s'!\n",
          any_attribute_not_owned = true;
 
          if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-            message_publish( MSG_WARNING, "FedAmb::requestDivestitureConfirmation():%d \
-Attribute Not Owned ERROR: Object '%s' with attribute '%s'->'%s'!\n",
-                             __LINE__,
-                             trickhla_obj->get_name().c_str(),
-                             trickhla_obj->get_FOM_name().c_str(),
-                             trick_hla_attr->get_FOM_name().c_str() );
+            ostringstream msg;
+            msg << "Attribute Not Owned for Object '" << trickhla_obj->get_name()
+                << "' with attribute '" << trickhla_obj->get_FOM_name()
+                << "'->'" << trick_hla_attr->get_FOM_name() << "'\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
          }
       }
    }
@@ -1545,51 +1668,52 @@ void FedAmb::attributeOwnershipAcquisitionNotification(
 #endif // IEEE_1516_2025
 {
    if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-      message_publish( MSG_NORMAL, "FedAmb::attributeOwnershipAcquisitionNotification():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
-   Object *trickhla_obj = ( manager != NULL ) ? manager->get_trickhla_object( objectInstance ) : NULL;
+   Object *trickhla_obj = ( object_service != nullptr )
+                             ? object_service->get_trickhla_object( objectInstance )
+                             : nullptr;
 
-   if ( trickhla_obj != NULL ) {
+   if ( trickhla_obj != nullptr ) {
 
       bool any_attribute_acquired       = false;
       bool any_attribute_not_recognized = false;
       bool any_attribute_already_owned  = false;
       bool any_attribute_not_published  = false;
 
-      AttributeHandleSet::const_iterator iter;
-
       // Mark which attributes we now locally own.
-      for ( iter = securedAttributes.begin(); iter != securedAttributes.end(); ++iter ) {
+      for ( auto const &attr_handle : securedAttributes ) {
 
          // Get the attribute for the given attribute handle.
-         Attribute *trick_hla_attr = trickhla_obj->get_attribute( *iter );
+         Attribute *trick_hla_attr = trickhla_obj->get_attribute( attr_handle );
 
          // Mark the attribute as locally owned if the object has it as an
          // attribute and is remotely owned, and we are setup to publish it.
-         if ( ( trick_hla_attr != NULL ) && trick_hla_attr->is_remotely_owned() && trick_hla_attr->is_publish() ) {
+         if ( ( trick_hla_attr != nullptr )
+              && trick_hla_attr->is_remotely_owned()
+              && trick_hla_attr->is_publish() ) {
 
             trick_hla_attr->mark_locally_owned();
             any_attribute_acquired = true;
 
             if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-               message_publish( MSG_NORMAL, "FedAmb::attributeOwnershipAcquisitionNotification():%d\
-\n   ACQUIRED ownership of attribute '%s'->'%s' of object '%s'.\n",
-                                __LINE__,
-                                trickhla_obj->get_FOM_name().c_str(),
-                                trick_hla_attr->get_FOM_name().c_str(),
-                                trickhla_obj->get_name().c_str() );
+               ostringstream msg;
+               msg << "\n   ACQUIRED ownership of attribute '" << trickhla_obj->get_FOM_name()
+                   << "'->'" << trick_hla_attr->get_FOM_name()
+                   << "' of object '" << trickhla_obj->get_name() << "'\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
-         } else if ( trick_hla_attr == NULL ) {
+         } else if ( trick_hla_attr == nullptr ) {
 
             // Handle the case where the attribute is not recognized.
             any_attribute_not_recognized = true;
 
             if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-               message_publish( MSG_WARNING, "FedAmb::attributeOwnershipAcquisitionNotification():%d \
-Attribute Not Recognized ERROR: Object '%s' with FOM name '%s'!\n",
-                                __LINE__, trickhla_obj->get_name().c_str(), trickhla_obj->get_FOM_name().c_str() );
+               ostringstream msg;
+               msg << "Attribute Not Recognized for Object '" << trickhla_obj->get_name()
+                   << "' with FOM name '" << trickhla_obj->get_FOM_name() << "'\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
             }
          } else if ( trick_hla_attr->is_locally_owned() ) {
 
@@ -1597,12 +1721,11 @@ Attribute Not Recognized ERROR: Object '%s' with FOM name '%s'!\n",
             any_attribute_already_owned = true;
 
             if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-               message_publish( MSG_WARNING, "FedAmb::attributeOwnershipAcquisitionNotification():%d \
-Attribute Already Owned ERROR: Object '%s' with attribute '%s'->'%s'!\n",
-                                __LINE__,
-                                trickhla_obj->get_name().c_str(),
-                                trickhla_obj->get_FOM_name().c_str(),
-                                trick_hla_attr->get_FOM_name().c_str() );
+               ostringstream msg;
+               msg << "Attribute Already Owned for Object '" << trickhla_obj->get_name()
+                   << "' with attribute '" << trickhla_obj->get_FOM_name()
+                   << "'->'" << trick_hla_attr->get_FOM_name() << "'\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
             }
          } else if ( !trick_hla_attr->is_publish() ) {
 
@@ -1610,12 +1733,11 @@ Attribute Already Owned ERROR: Object '%s' with attribute '%s'->'%s'!\n",
             any_attribute_not_published = true;
 
             if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-               message_publish( MSG_WARNING, "FedAmb::attributeOwnershipAcquisitionNotification():%d \
-Attribute Not Published ERROR: Object '%s' with attribute '%s'->'%s'!\n",
-                                __LINE__,
-                                trickhla_obj->get_name().c_str(),
-                                trickhla_obj->get_FOM_name().c_str(),
-                                trick_hla_attr->get_FOM_name().c_str() );
+               ostringstream msg;
+               msg << "Attribute Not Published for Object '" << trickhla_obj->get_name()
+                   << "' with attribute '" << trickhla_obj->get_FOM_name()
+                   << "'->'" << trick_hla_attr->get_FOM_name() << "'\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
             }
          }
       }
@@ -1641,9 +1763,8 @@ Attribute for Object is not published." );
       }
 
    } else {
-      message_publish( MSG_WARNING, "FedAmb::attributeOwnershipAcquisitionNotification():%d \
-Ownership acquisition rejected (object not found)\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Ownership acquisition rejected (object not found)\n", MSG_WARNING );
 
       throw FederateInternalError( L"FedAmb::attributeOwnershipAcquisitionNotification() Unknown object instance" );
    }
@@ -1659,9 +1780,10 @@ void FedAmb::attributeOwnershipUnavailable(
    AttributeHandleSet const &releasedAttributes ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::attributeOwnershipUnavailable():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 void FedAmb::requestAttributeOwnershipRelease(
@@ -1675,30 +1797,33 @@ void FedAmb::requestAttributeOwnershipRelease(
    VariableLengthData const &userSuppliedTag ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   char const *tag = static_cast< char const * >( userSuppliedTag.data() );
    if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-      message_publish( MSG_NORMAL, "FedAmb::requestAttributeOwnershipRelease():%d pull request received, tag='%s'\n",
-                       __LINE__, tag );
+      string tag;
+      StringUtilities::to_printable_string( tag, userSuppliedTag );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Pull request received, User-supplied-tag:'" )
+                                      .append( tag )
+                                      .append( "'\n" ) );
    }
-   Object *trickhla_obj = ( manager != NULL ) ? manager->get_trickhla_object( objectInstance ) : NULL;
+   Object *trickhla_obj = ( object_service != nullptr )
+                             ? object_service->get_trickhla_object( objectInstance )
+                             : nullptr;
 
-   if ( trickhla_obj != NULL ) {
+   if ( trickhla_obj != nullptr ) {
 
       bool any_pull_requested           = false;
       bool any_attribute_not_recognized = false;
       bool any_attribute_not_owned      = false;
 
-      AttributeHandleSet::const_iterator iter;
-
       // Mark which attributes we now locally own.
-      for ( iter = candidateAttributes.begin(); iter != candidateAttributes.end(); ++iter ) {
+      for ( auto const &attr_handle : candidateAttributes ) {
 
          // Get the attribute for the given attribute handle.
-         Attribute *trick_hla_attr = trickhla_obj->get_attribute( *iter );
+         Attribute *trick_hla_attr = trickhla_obj->get_attribute( attr_handle );
 
          // Set the attribute for a pull request if the object contains the
          // specified attribute and is locally owned.
-         if ( ( trick_hla_attr != NULL ) && trick_hla_attr->is_locally_owned() ) {
+         if ( ( trick_hla_attr != nullptr ) && trick_hla_attr->is_locally_owned() ) {
 
             // Mark the attribute for the pull request.
             trick_hla_attr->set_pull_requested( true );
@@ -1706,22 +1831,22 @@ void FedAmb::requestAttributeOwnershipRelease(
             any_pull_requested = true;
 
             if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-               message_publish( MSG_NORMAL, "FedAmb::requestAttributeOwnershipRelease():%d\
-\n   Attribute '%s'->'%s' of object '%s'.\n",
-                                __LINE__,
-                                trickhla_obj->get_FOM_name().c_str(),
-                                trick_hla_attr->get_FOM_name().c_str(),
-                                trickhla_obj->get_name().c_str() );
+               ostringstream msg;
+               msg << "\n   Attribute '" << trickhla_obj->get_FOM_name()
+                   << "'->''" << trick_hla_attr->get_FOM_name()
+                   << "' of object '" << trickhla_obj->get_name() << "'\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
-         } else if ( trick_hla_attr == NULL ) {
+         } else if ( trick_hla_attr == nullptr ) {
 
             // Handle the case where the attribute is not recognized.
             any_attribute_not_recognized = true;
 
             if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-               message_publish( MSG_WARNING, "FedAmb::requestAttributeOwnershipRelease():%d \
-Attribute Not Recognized ERROR: Object '%s' with FOM name '%s'!\n",
-                                __LINE__, trickhla_obj->get_name().c_str(), trickhla_obj->get_FOM_name().c_str() );
+               ostringstream errmsg;
+               errmsg << "Attribute Not Recognized for Object '" << trickhla_obj->get_name()
+                      << "' with FOM name '" << trickhla_obj->get_FOM_name() << "'!\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
             }
          } else if ( trick_hla_attr->is_remotely_owned() ) {
 
@@ -1729,12 +1854,11 @@ Attribute Not Recognized ERROR: Object '%s' with FOM name '%s'!\n",
             any_attribute_not_owned = true;
 
             if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-               message_publish( MSG_WARNING, "FedAmb::requestAttributeOwnershipRelease():%d \
-Attribute Not Owned ERROR: Object '%s' with attribute '%s'->'%s'!\n",
-                                __LINE__,
-                                trickhla_obj->get_name().c_str(),
-                                trickhla_obj->get_FOM_name().c_str(),
-                                trick_hla_attr->get_FOM_name().c_str() );
+               ostringstream errmsg;
+               errmsg << "Attribute Not Owned for Object '" << trickhla_obj->get_name()
+                      << "' with attribute '" << trickhla_obj->get_FOM_name()
+                      << "'->'" << trick_hla_attr->get_FOM_name() << "'!\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
             }
          }
       }
@@ -1757,9 +1881,12 @@ Attribute for Object Not Owned." );
       }
 
    } else {
-      message_publish( MSG_WARNING, "FedAmb::requestAttributeOwnershipRelease():%d pull rejected (not found), tag='%s'\n",
-                       __LINE__, tag );
-      throw FederateInternalError( L"FedAmb::requestAttributeOwnershipRelease() Unknown object instance" );
+      string tag;
+      StringUtilities::to_printable_string( tag, userSuppliedTag );
+      ostringstream errmsg;
+      errmsg << "Pull rejected (not found), User-supplide-tag:'" << tag << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      throw FederateInternalError( L"FedAmb::requestAttributeOwnershipRelease() Unknown object instance." );
    }
 }
 
@@ -1772,9 +1899,10 @@ void FedAmb::confirmAttributeOwnershipAcquisitionCancellation(
    AttributeHandleSet const &releasedAttributes ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::confirmAttributeOwnershipAcquisitionCancellation():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 void FedAmb::informAttributeOwnership(
@@ -1788,9 +1916,10 @@ void FedAmb::informAttributeOwnership(
    FederateHandle       owner ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::informAttributeOwnership():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 void FedAmb::attributeIsNotOwned(
@@ -1802,9 +1931,10 @@ void FedAmb::attributeIsNotOwned(
    AttributeHandle      attribute ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::attributeIsNotOwned():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 void FedAmb::attributeIsOwnedByRTI(
@@ -1816,9 +1946,10 @@ void FedAmb::attributeIsOwnedByRTI(
    AttributeHandle      attribute ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::attributeIsOwnedByRTI():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 //////////////////////////////
@@ -1832,10 +1963,12 @@ void FedAmb::timeRegulationEnabled(
 #endif // IEEE_1516_2010
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-      message_publish( MSG_NORMAL, "FedAmb::timeRegulationEnabled():%d Federate \"%s\"\n",
-                       __LINE__, federate->get_federate_name().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Federate '" )
+                                      .append( federate->get_federate_name() )
+                                      .append( "'\n" ) );
    }
-   federate->set_time_regulation_enabled( time );
+   federate->time_management_service.set_time_regulation_enabled( time );
 }
 
 void FedAmb::timeConstrainedEnabled(
@@ -1845,11 +1978,14 @@ void FedAmb::timeConstrainedEnabled(
 #endif // IEEE_1516_2010
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-      message_publish( MSG_NORMAL, "FedAmb::timeConstrainedEnabled():%d Federate \"%s\" Time granted to: %.12G\n",
-                       __LINE__, federate->get_federate_name().c_str(),
-                       federate->get_granted_time().get_time_in_seconds() );
+      ostringstream msg;
+      msg << "Federate '" << federate->get_federate_name()
+          << "' time granted to " << setprecision( 18 )
+          << federate->time_management_service.get_granted_time().get_time_in_seconds()
+          << " seconds.\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
-   federate->set_time_constrained_enabled( time );
+   federate->time_management_service.set_time_constrained_enabled( time );
 }
 
 #if defined( IEEE_1516_2025 )
@@ -1857,9 +1993,10 @@ void FedAmb::flushQueueGrant(
    LogicalTime const &time,
    LogicalTime const &optimisticTime )
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::flushQueueGrant():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 #endif // IEEE_1516_2025
 
@@ -1869,7 +2006,7 @@ void FedAmb::timeAdvanceGrant(
    throw( FederateInternalError )
 #endif // IEEE_1516_2010
 {
-   federate->set_time_advance_granted( time );
+   federate->time_management_service.set_time_advance_granted( time );
 }
 
 void FedAmb::requestRetraction(
@@ -1879,9 +2016,10 @@ void FedAmb::requestRetraction(
    MessageRetractionHandle retraction ) throw( FederateInternalError )
 #endif // IEEE_1516_2025
 {
-   message_publish( MSG_WARNING, "This federate '%s' does not support this function: \
-FedAmb::requestRetraction():%d\n",
-                    federate->get_federate_name().c_str(), __LINE__ );
+   ostringstream errmsg;
+   errmsg << "This federate '" << federate->get_federate_name()
+          << "' does not support this function!\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 }
 
 // Pop off the stack the GCC arguments specific to this file.

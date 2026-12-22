@@ -1,5 +1,5 @@
 /*!
-@file SpaceFOM/DynamicalEntityLagCompBase.cpp
+@file SpaceFOM/PhysicalEntityLagCompBase.cpp
 @ingroup SpaceFOM
 @brief This class provides the implementation for a TrickHLA SpaceFOM
 PhysicalEntity latency/lag compensation class.
@@ -30,12 +30,11 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
-#include <ostream>
+#include <ostream> // IWYU pragma: keep
 #include <sstream>
+#include <string>
 
 // Trick includes.
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 #include "trick/reference_frame.h"
 
@@ -43,14 +42,17 @@ NASA, Johnson Space Center\n
 #include "SpaceFOM/PhysicalEntityBase.hh"
 #include "SpaceFOM/PhysicalEntityData.hh"
 #include "SpaceFOM/PhysicalEntityLagCompBase.hh"
+#include "SpaceFOM/QuaternionData.hh"
+#include "SpaceFOM/SpaceTimeCoordinateData.hh"
 
 // TrickHLA includes.
 #include "TrickHLA/Attribute.hh"
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/LagCompensation.hh"
-#include "TrickHLA/Object.hh"
+#include "TrickHLA/Object.hh" // IWYU pragma: keep
 #include "TrickHLA/Types.hh"
+#include "TrickHLA/time/Int64Interval.hh"
 
 using namespace std;
 using namespace TrickHLA;
@@ -59,19 +61,20 @@ using namespace SpaceFOM;
 /*!
  * @job_class{initialization}
  */
-PhysicalEntityLagCompBase::PhysicalEntityLagCompBase( PhysicalEntityBase &entity_ref ) // RETURN: -- None.
+PhysicalEntityLagCompBase::PhysicalEntityLagCompBase( // RETURN: -- None.
+   PhysicalEntityBase &entity_ref )
    : TrickHLA::LagCompensation( "PhysicalEntityLagCompBase" ),
      debug( false ),
      entity( entity_ref ),
-     name_attr( NULL ),
-     type_attr( NULL ),
-     status_attr( NULL ),
-     parent_frame_attr( NULL ),
-     state_attr( NULL ),
-     accel_attr( NULL ),
-     ang_accel_attr( NULL ),
-     cm_attr( NULL ),
-     body_frame_attr( NULL ),
+     name_attr( nullptr ),
+     type_attr( nullptr ),
+     status_attr( nullptr ),
+     parent_frame_attr( nullptr ),
+     state_attr( nullptr ),
+     accel_attr( nullptr ),
+     ang_accel_attr( nullptr ),
+     cm_attr( nullptr ),
+     body_frame_attr( nullptr ),
      compensate_dt( 0.0 )
 {
    // Initialize the acceleration values.
@@ -158,14 +161,11 @@ void PhysicalEntityLagCompBase::initialize_states()
 void PhysicalEntityLagCompBase::send_lag_compensation()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "PhysicalEntityLagCompBase::send_lag_compensation():" << __LINE__
+
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
-             << " ERROR: The initialize() function has not been called!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
 #else
-             << " WARNING: The initialize() function has not been called!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n", MSG_WARNING );
 #endif
    }
 
@@ -178,11 +178,11 @@ void PhysicalEntityLagCompBase::send_lag_compensation()
    // on and off from a setting in the input file.
    if ( DebugHandler::show( DEBUG_LEVEL_6_TRACE, DEBUG_SOURCE_LAG_COMPENSATION ) ) {
       ostringstream errmsg;
-      errmsg << "******* PhysicalEntityLagCompInteg::send_lag_compensation():" << __LINE__ << endl
-             << " scenario-time:" << get_scenario_time() << endl
-             << "     lookahead:" << this->compensate_dt << endl
-             << " adjusted-time:" << end_t << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      errmsg << "\n"
+             << " scenario-time:" << get_scenario_time() << "\n"
+             << "     lookahead:" << this->compensate_dt << "\n"
+             << " adjusted-time:" << end_t << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    }
 
    // Copy the current PhysicalEntity state over to the lag compensated state.
@@ -193,9 +193,9 @@ void PhysicalEntityLagCompBase::send_lag_compensation()
    // Print out debug information if desired.
    if ( debug ) {
       ostringstream msg;
-      msg << "Send data before compensation:" << endl;
+      msg << "Send data before compensation:\n";
       print_lag_comp_data( msg );
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Compensate the data
@@ -204,9 +204,9 @@ void PhysicalEntityLagCompBase::send_lag_compensation()
    // Print out debug information if desired.
    if ( debug ) {
       ostringstream msg;
-      msg << "Send data after compensation:" << endl;
+      msg << "Send data after compensation:\n";
       print_lag_comp_data( msg );
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Copy the compensated state to the packing data.
@@ -221,14 +221,11 @@ void PhysicalEntityLagCompBase::send_lag_compensation()
 void PhysicalEntityLagCompBase::receive_lag_compensation()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "PhysicalEntityLagCompBase::receive_lag_compensation():" << __LINE__
+
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
-             << " ERROR: The initialize() function has not been called!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
 #else
-             << " WARNING: The initialize() function has not been called!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n", MSG_WARNING );
 #endif
    }
 
@@ -242,11 +239,11 @@ void PhysicalEntityLagCompBase::receive_lag_compensation()
    // on and off from a setting in the input file.
    if ( DebugHandler::show( DEBUG_LEVEL_6_TRACE, DEBUG_SOURCE_LAG_COMPENSATION ) ) {
       ostringstream errmsg;
-      errmsg << "******* PhysicalEntityLagCompInteg::receive_lag_compensation():" << __LINE__ << endl
-             << "  scenario-time:" << end_t << endl
-             << "      data-time:" << data_t << endl
-             << " comp-time-step:" << this->compensate_dt << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      errmsg << "\n"
+             << "  scenario-time:" << end_t << "\n"
+             << "      data-time:" << data_t << "\n"
+             << " comp-time-step:" << this->compensate_dt << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    }
 
    // Because of ownership transfers and attributes being sent at different
@@ -260,9 +257,9 @@ void PhysicalEntityLagCompBase::receive_lag_compensation()
       // Print out debug information if desired.
       if ( debug ) {
          ostringstream msg;
-         msg << "Receive data before compensation:" << endl;
+         msg << "Receive data before compensation:\n";
          print_lag_comp_data( msg );
-         message_publish( MSG_NORMAL, msg.str().c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       // Compensate the data
@@ -271,9 +268,9 @@ void PhysicalEntityLagCompBase::receive_lag_compensation()
       // Print out debug information if desired.
       if ( debug ) {
          ostringstream msg;
-         msg << "Receive data after compensation:" << endl;
+         msg << "Receive data after compensation:\n";
          print_lag_comp_data( msg );
-         message_publish( MSG_NORMAL, msg.str().c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    }
 
@@ -348,7 +345,8 @@ void PhysicalEntityLagCompBase::load_lag_comp_data()
 /*!
  * @job_class{scheduled}
  */
-void PhysicalEntityLagCompBase::print_lag_comp_data( std::ostream &stream ) const
+void PhysicalEntityLagCompBase::print_lag_comp_data(
+   std::ostream &stream ) const
 {
    double euler_angles[3];
 
@@ -358,51 +356,51 @@ void PhysicalEntityLagCompBase::print_lag_comp_data( std::ostream &stream ) cons
    // Compute the attitude Euler angles.
    lag_comp_data.att.get_Euler_deg( Roll_Pitch_Yaw, euler_angles );
 
-   stream << "\tScenario time: " << get_scenario_time() << endl;
-   stream << "\tLag comp time: " << this->lag_comp_data.time << endl;
+   stream << "\tScenario time: " << get_scenario_time() << "\n";
+   stream << "\tLag comp time: " << this->lag_comp_data.time << "\n";
    stream << "\tposition: "
           << "\t\t" << this->lag_comp_data.pos[0] << ", "
           << "\t\t" << this->lag_comp_data.pos[1] << ", "
-          << "\t\t" << this->lag_comp_data.pos[2] << endl;
+          << "\t\t" << this->lag_comp_data.pos[2] << "\n";
    stream << "\tvelocity: "
           << "\t\t" << this->lag_comp_data.vel[0] << ", "
           << "\t\t" << this->lag_comp_data.vel[1] << ", "
-          << "\t\t" << this->lag_comp_data.vel[2] << endl;
+          << "\t\t" << this->lag_comp_data.vel[2] << "\n";
    stream << "\tacceleration: "
           << "\t\t" << this->accel[0] << ", "
           << "\t\t" << this->accel[1] << ", "
-          << "\t\t" << this->accel[2] << endl;
+          << "\t\t" << this->accel[2] << "\n";
    stream << "\tattitude (s;v): "
           << "\t\t" << this->lag_comp_data.att.scalar << "; "
           << "\t\t" << this->lag_comp_data.att.vector[0] << ", "
           << "\t\t" << this->lag_comp_data.att.vector[1] << ", "
-          << "\t\t" << this->lag_comp_data.att.vector[2] << endl;
+          << "\t\t" << this->lag_comp_data.att.vector[2] << "\n";
    stream << "\tattitude (RPY){deg}: "
           << "\t\t" << euler_angles[0] << ", "
           << "\t\t" << euler_angles[1] << ", "
-          << "\t\t" << euler_angles[2] << endl;
+          << "\t\t" << euler_angles[2] << "\n";
    stream << "\tangular velocity: "
           << "\t\t" << this->lag_comp_data.ang_vel[0] << ", "
           << "\t\t" << this->lag_comp_data.ang_vel[1] << ", "
-          << "\t\t" << this->lag_comp_data.ang_vel[2] << endl;
+          << "\t\t" << this->lag_comp_data.ang_vel[2] << "\n";
    stream << "\tattitude rate (s;v): "
           << "\t\t" << this->Q_dot.scalar << "; "
           << "\t\t" << this->Q_dot.vector[0] << ", "
           << "\t\t" << this->Q_dot.vector[1] << ", "
-          << "\t\t" << this->Q_dot.vector[2] << endl;
+          << "\t\t" << this->Q_dot.vector[2] << "\n";
    stream << "\tangular acceleration: "
           << "\t\t" << this->ang_accel[0] << ", "
           << "\t\t" << this->ang_accel[1] << ", "
-          << "\t\t" << this->ang_accel[2] << endl;
+          << "\t\t" << this->ang_accel[2] << "\n";
    stream << "\tcenter of mass: "
           << "\t\t" << this->cm[0] << ", "
           << "\t\t" << this->cm[1] << ", "
-          << "\t\t" << this->cm[2] << endl;
+          << "\t\t" << this->cm[2] << "\n";
    stream << "\tbody wrt. struct (s;v): "
           << "\t\t" << this->body_wrt_struct.scalar << "; "
           << "\t\t" << this->body_wrt_struct.vector[0] << ", "
           << "\t\t" << this->body_wrt_struct.vector[1] << ", "
-          << "\t\t" << this->body_wrt_struct.vector[2] << endl;
+          << "\t\t" << this->body_wrt_struct.vector[2] << "\n";
 
    // Return to the calling routine.
    return;

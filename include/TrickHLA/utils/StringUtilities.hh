@@ -19,14 +19,17 @@ NASA, Johnson Space Center\n
 @python_module{TrickHLA}
 
 @tldh
-@trick_link_dependency{../../../source/TrickHLA/Federate.cpp}
-@trick_link_dependency{../../../source/TrickHLA/Manager.cpp}
+@trick_link_dependency{../../../source/TrickHLA/MemoryServices.cpp}
+@trick_link_dependency{../../../source/TrickHLA/time/Int64BaseTime.cpp}
+@trick_link_dependency{../../../source/TrickHLA/time/Int64Time.cpp}
+@trick_link_dependency{../../../source/TrickHLA/utils/StringUtilities.cpp}
 
 @revs_title
 @revs_begin
 @rev_entry{Dan Dexter, L3 Titan Group, DSES, June 2006, --, Initial implementation.}
 @rev_entry{Dan Dexter, NASA ER7, TrickHLA, March 2019, --, Version 2 origin.}
 @rev_entry{Edwin Z. Crues, NASA ER7, TrickHLA, March 2019, --, Version 3 rewrite.}
+@rev_entry{Dan Dexter, NASA ER6, TrickHLA, August 2026, --, Added format function name.}
 @revs_end
 
 */
@@ -37,18 +40,18 @@ NASA, Johnson Space Center\n
 // System includes.
 #include <climits>
 #include <cstddef>
-#include <cstring>
-#include <sstream>
-#include <string>
-#include <vector>
+#include <iomanip>
+#include <limits>
 
 // Trick includes.
-#include "trick/MemoryManager.hh"
-#include "trick/memorymanager_c_intf.h"
 #include "trick/parameter_types.h"
 
 // TrickHLA includes.
 #include "TrickHLA/HLAStandardSupport.hh"
+#include "TrickHLA/MemoryServices.hh"
+#include "TrickHLA/MemoryServices_impl.hh"
+#include "TrickHLA/time/Int64BaseTime.hh"
+#include "TrickHLA/time/Int64Time.hh"
 
 // C++11 deprecated dynamic exception specifications for a function so we need
 // to silence the warnings coming from the IEEE 1516 declared functions.
@@ -97,31 +100,32 @@ class StringUtilities
       return;
    }
 
+   // Useful static foreground color strings.
+   static std::string const BLACK_TEXT;
+   static std::string const RED_TEXT;
+   static std::string const GREEN_TEXT;
+   static std::string const YELLOW_TEXT;
+   static std::string const BLUE_TEXT;
+   static std::string const MAGENTA_TEXT;
+   static std::string const CYAN_TEXT;
+   static std::string const WHITE_TEXT;
+   static std::string const DEFAULT_TEXT;
+
    /*! @brief Wide character string (i.e. wchar_t *) duplication in Trick memory.
     *  @param s The input wide string.
     *  @return The duplicate wide string.*/
    static wchar_t *tmm_wstrdup( wchar_t const *s )
    {
       std::size_t const len  = wcslen( s ) + 1;
-      int               size = ( len <= INT_MAX ) ? (int)len : INT_MAX;
+      std::size_t       size = ( len <= INT_MAX ) ? (int)len : INT_MAX;
 
       /** @li Allocate the duplicate character string */
-      wchar_t *addr = static_cast< wchar_t * >( TMM_declare_var( TRICK_WCHAR, "", 0, "", 1, &size ) );
+      wchar_t *addr = nullptr;
+      addr          = MemoryServices::declare_var( addr, "", 0, "", 1, &size );
 
       /** @li Copy the contents of the original character string to the duplicate. */
       /** @li Return the address of the new allocation.*/
       return ( wcscpy( addr, s ) );
-   }
-
-   /*! @brief C (char *) string to C++ wide string conversion routine.
-    *  @param output The output wide string.
-    *  @param input  The input C string. */
-   static void to_wstring(
-      std::wstring &output,
-      char const   *input )
-   {
-      std::string s = ( input != NULL ) ? input : "";
-      output.assign( s.begin(), s.end() );
    }
 
    /*! @brief C++ string to C++ wide string conversion routine.
@@ -153,7 +157,7 @@ class StringUtilities
    static char *mm_strdup_string(
       std::string const &input )
    {
-      return trick_MM->mm_strdup( const_cast< char * >( input.c_str() ) );
+      return ( MemoryServices::cstrdup( input ) );
    }
 
    /*! @brief C++ wide string to C (char *) string conversion routine with the
@@ -167,7 +171,59 @@ class StringUtilities
    {
       std::string s;
       s.assign( input.begin(), input.end() );
-      return trick_MM->mm_strdup( const_cast< char * >( s.c_str() ) );
+      return ( MemoryServices::cstrdup( s ) );
+   }
+
+   /*! @brief Formatted time double string.
+    *  @param time The time in seconds.
+    *  @return Formatted string of the time double value or "None" if <= lowest double. */
+   static std::string format_time( double const time )
+   {
+      if ( time <= std::numeric_limits< double >::lowest() ) {
+         return "None";
+      }
+      std::ostringstream msg;
+      msg << std::setprecision( 18 ) << time << " seconds ("
+          << Int64BaseTime::to_base_time( time ) << " "
+          << Int64BaseTime::get_base_unit() << ")";
+      return msg.str();
+   }
+
+   /*! @brief Formatted integer time string.
+    *  @param time The integer time.
+    *  @return Formatted string of the time value or "None" if <= lowest double. */
+   static std::string format_time( Int64Time const &time )
+   {
+      if ( time.get_base_time() <= std::numeric_limits< long long >::lowest() ) {
+         return "None";
+      }
+      std::ostringstream msg;
+      msg << std::setprecision( 18 ) << time.get_time_in_seconds() << " seconds ("
+          << time.get_base_time() << " "
+          << Int64BaseTime::get_base_unit() << ")";
+      return msg.str();
+   }
+
+   /*! @brief Format the pretty function name.
+    *  @param pretty_func_name The pretty function name from the __PRETTY_FUNCTION__ macro.
+    *  @param line_number The line number of the calling code. */
+   static std::string format(
+      std::string const &pretty_func_name,
+      size_t const       line_number )
+   {
+      // Extract the function name from the __PRETTY_FUNCTION__ macro of the form:
+      // namespace::class_name::func_name()
+      // __PRETTY_FUNCTION__ Examples:
+      // clang: static EncoderBase *TrickHLA::EncoderFactory::create(void *, ATTRIBUTES *, const EncodingEnum, const string &)
+      //   gcc: static TrickHLA::EncoderBase* TrickHLA::EncoderFactory::create(void*, ATTRIBUTES*, TrickHLA::EncodingEnum, const string&)
+      size_t const name_end   = pretty_func_name.rfind( "(" );
+      size_t       name_start = pretty_func_name.rfind( " ", name_end - 1 ) + 1;
+      while ( pretty_func_name[name_start] == '*' ) {
+         ++name_start;
+      }
+      return ( pretty_func_name.substr( name_start, name_end - name_start )
+                  .append( "():" )
+                  .append( std::to_string( line_number ) ) );
    }
 
    /*! @brief HLA RTI User Data to printable C++ string conversion routine.

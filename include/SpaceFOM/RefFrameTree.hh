@@ -69,10 +69,10 @@ class RefFrameTree : public SpaceFOM::LRTreeBase
 
   public:
    // Public constructors and destructors.
-   /*! @brief Default constructor for the SpaceFOM RefFrameBase class. */
+   /*! @brief Default constructor for the SpaceFOM RefFrameTree class. */
    RefFrameTree();
-   /*! @brief Destructor for the SpaceFOM RefFrameBase class. */
-   virtual ~RefFrameTree();
+   /*! @brief Destructor for the SpaceFOM RefFrameTree class. */
+   virtual ~RefFrameTree() override;
 
    /*! @brief Add a reference frame to the tree.
     *  @details Add a SpaceFOM reference frame into the reference frame tree.
@@ -92,21 +92,21 @@ class RefFrameTree : public SpaceFOM::LRTreeBase
 
    /*! @brief Check if a frame is in the tree.
     *  @return True if in the tree, false otherwise.
-    *  @param name Reference of the frame to check for. */
+    *  @param frame Reference of the frame to check for. */
    virtual bool has_frame( RefFrameBase const *frame );
 
    /*! @brief Find a frame in the tree.
-    *  @return Tree frame instance if found, NULL otherwise.
+    *  @return Tree frame instance if found, nullptr otherwise.
     *  @param name Name of the frame to check for. */
    virtual RefFrameBase *find_frame( char const *name );
 
    /*! @brief Find a frame in the tree.
-    *  @return Tree frame instance if found, NULL otherwise.
+    *  @return Tree frame instance if found, nullptr otherwise.
     *  @param name Name of the frame to check for. */
    virtual RefFrameBase *find_frame( std::string const &name );
 
    /*! @brief Build a composite transform from source to express frame.
-    *  @detail The frame is constructed by using the pre-computed path from
+    *  @details The frame is constructed by using the pre-computed path from
     *  source to the express frame.
     *  @return True if successfully built transformation, false otherwise.
     *  @param source_frame Starting frame in the ReferenceFrameTree.

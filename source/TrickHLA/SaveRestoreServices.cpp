@@ -19,47 +19,58 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{DebugHandler.cpp}
 @trick_link_dependency{ExecutionControlBase.cpp}
 @trick_link_dependency{Federate.cpp}
+@trick_link_dependency{InteractionServices.cpp}
+@trick_link_dependency{ObjectServices.cpp}
+@trick_link_dependency{SaveRestoreServices.cpp}
+@trick_link_dependency{ObjectServices.cpp}
 @trick_link_dependency{Types.cpp}
+@trick_link_dependency{time/Int64Time.cpp}
+@trick_link_dependency{time/TimeManagementServices.cpp}
 @trick_link_dependency{utils/SleepTimeout.cpp}
+@trick_link_dependency{utils/StringUtilities.cpp}
 @trick_link_dependency{utils/Utilities.cpp}
 
 @revs_title
 @revs_begin
 @rev_entry{Dan Dexter, NASA ER6, TrickHLA, March 2026, --, Refactor HLA Save and Restore services.}
+@rev_entry{Edwin Z. Crues, NASA ER7, TrickHLA, May 2026, --, Reformulation for SaveRestore state machine architecture.}
 @revs_end
 
 */
 
 // System include files.
-#include <cstdint>
-#include <cstdlib>
-#include <cstring>
-#include <float.h>
 #include <fstream>
 #include <iostream>
-#include <ostream>
+#include <set> // NOLINT(misc-include-cleaner)
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <sys/stat.h>
 
 // Trick includes.
-#include "trick/CheckPointRestart_c_intf.hh"
-#include "trick/Flag.h"
+#include "trick/CheckPointRestart.hh"
 #include "trick/MemoryManager.hh"
 #include "trick/command_line_protos.h"
 #include "trick/exec_proto.h"
-#include "trick/memorymanager_c_intf.h"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
+#include "trick/sim_mode.h"
+
+// Global singleton pointer to the CheckPointRestart.
+extern Trick::CheckPointRestart *the_cpr;
 
 // TrickHLA includes.
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/ExecutionControlBase.hh"
 #include "TrickHLA/Federate.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
+#include "TrickHLA/InteractionServices.hh"
 #include "TrickHLA/KnownFederate.hh"
+#include "TrickHLA/ObjectServices.hh"
 #include "TrickHLA/SaveRestoreServices.hh"
 #include "TrickHLA/Types.hh"
+#include "TrickHLA/time/Int64Time.hh"
+#include "TrickHLA/time/TimeManagementServices.hh"
 #include "TrickHLA/utils/SleepTimeout.hh"
 #include "TrickHLA/utils/StringUtilities.hh"
 #include "TrickHLA/utils/Utilities.hh"
@@ -75,8 +86,8 @@ NASA, Johnson Space Center\n
 // HLA include files.
 #include "RTI/Enums.h"
 #include "RTI/Exception.h"
+#include "RTI/Handle.h"
 #include "RTI/RTIambassador.h"
-#include "RTI/RTIambassadorFactory.h"
 #include "RTI/Typedefs.h"
 #include "RTI/time/HLAinteger64Time.h"
 
@@ -88,1221 +99,794 @@ using namespace RTI1516_NAMESPACE;
 using namespace std;
 using namespace TrickHLA;
 
+//-----------------------------------------------------------
+// Save Restore process state enumeration support functions.
+//-----------------------------------------------------------
+std::string TrickHLA::to_string(
+   THLASaveProcessEnum save_state )
+{
+   switch ( save_state ) {
+      case THLASaveProcessEnum::SAVE_NONE:
+         return ( "SAVE_NONE" );
+         break;
+      case THLASaveProcessEnum::SAVE_INITIATED:
+         return ( "SAVE_INITIATED" );
+         break;
+      case THLASaveProcessEnum::SAVE_REQUESTED:
+         return ( "SAVE_REQUESTED" );
+         break;
+      case THLASaveProcessEnum::SAVE_CHECKPOINT:
+         return ( "SAVE_CHECKPOINT" );
+         break;
+      case THLASaveProcessEnum::SAVE_IN_PROGRESS:
+         return ( "SAVE_IN_PROGRESS" );
+         break;
+      case THLASaveProcessEnum::SAVE_COMPLETE:
+         return ( "SAVE_COMPLETE" );
+         break;
+      case THLASaveProcessEnum::SAVE_FAILED:
+         return ( "SAVE_FAILED" );
+         break;
+      case THLASaveProcessEnum::SAVE_FEDERATION_FAILED:
+         return ( "SAVE_FEDERATION_FAILED" );
+         break;
+      case THLASaveProcessEnum::SAVE_UNSUPPORTED:
+         return ( "SAVE_UNSUPPORTED" );
+         break;
+      default:
+         return ( "SAVE_UNKNOWN" );
+   }
+   return ( "SAVE_UNKNOWN" );
+}
+
+std::string TrickHLA::to_string(
+   THLARestoreProcessEnum restore_state )
+{
+   switch ( restore_state ) {
+      case THLARestoreProcessEnum::RESTORE_NONE:
+         return ( "RESTORE_NONE" );
+         break;
+      case THLARestoreProcessEnum::RESTORE_ACTIVATE:
+         return ( "RESTORE_ACTIVATE" );
+         break;
+      case THLARestoreProcessEnum::RESTORE_REQUESTED:
+         return ( "RESTORE_REQUESTED" );
+         break;
+      case THLARestoreProcessEnum::RESTORE_REQUEST_FAILED:
+         return ( "RESTORE_REQUEST_FAILED" );
+         break;
+      case THLARestoreProcessEnum::RESTORE_REQUEST_SUCCEEDED:
+         return ( "RESTORE_REQUEST_SUCCEEDED" );
+         break;
+      case THLARestoreProcessEnum::RESTORE_BEGUN:
+         return ( "RESTORE_BEGUN" );
+         break;
+      case THLARestoreProcessEnum::RESTORE_INITIATED:
+         return ( "RESTORE_INITIATED" );
+         break;
+      case THLARestoreProcessEnum::RESTORE_CHECKPOINT:
+         return ( "RESTORE_CHECKPOINT" );
+         break;
+      case THLARestoreProcessEnum::RESTORE_WAITING_COMPLETION:
+         return ( "RESTORE_WAITING_COMPLETION" );
+         break;
+      case THLARestoreProcessEnum::RESTORE_COMPLETE:
+         return ( "RESTORE_COMPLETE" );
+         break;
+      case THLARestoreProcessEnum::RESTORE_FAILED:
+         return ( "RESTORE_FAILED" );
+         break;
+      case THLARestoreProcessEnum::RESTORE_UNSUPPORTED:
+         return ( "RESTORE_UNSUPPORTED" );
+         break;
+      default:
+         return ( "RESTORE_UNKNOWN" );
+   }
+   return ( "RESTORE_UNKNOWN" );
+}
+
 /*!
  * @details NOTE: In most cases, we would allocate and set default names in
  * the constructor. However, since we want this class to be Input Processor
  * friendly, we cannot do that here since the Input Processor may not have
- * been initialized yet. So, we have to set the name information to NULL and
+ * been initialized yet. So, we have to set the name information to nullptr and
  * then allocate and set the defaults in the initialization job if not
  * already set in the input stream.
  *
  * @job_class{initialization}
  */
 SaveRestoreServices::SaveRestoreServices(
-   Federate *fed )
-   : restore_federation( false ),
-     restore_file_name(),
-     initiated_a_federation_save( false ),
-     federate( fed ),
-     save_name( L"" ),
-     restore_name( L"" ),
+   Federate &fed )
+   : federate( &fed ),
+     object_service( fed.get_object_service() ),
+     interaction_service( fed.get_interaction_service() ),
+     time_management_service( fed.get_time_management_service() ),
+     execution_control( nullptr ),
+     joined_federates_file_name( "" ),
      HLA_save_directory( "" ),
-     initiate_save_flag( false ),
-     restore_process( NO_RESTORE ),
-     prev_restore_process( NO_RESTORE ),
-     initiate_restore_flag( false ),
-     restore_in_progress( false ),
-     restore_failed( false ),
-     restore_is_imminent( false ),
-     save_label( "" ),
-     announce_save( false ),
-     save_label_generated( false ),
-     save_request_complete( false ),
-     save_completed( false ),
-     restore_label( "" ),
-     announce_restore( false ),
-     restore_label_generated( false ),
-     restore_begun( false ),
-     restore_request_complete( false ),
-     restore_completed( false ),
-     federation_restore_failed_callback_complete( false ),
-     federate_has_been_restarted( false ),
-     publish_data( true ),
-     running_feds_count( 0 ),
-     running_feds( NULL ),
-     running_feds_count_at_time_of_restore( 0 ),
-     checkpoint_file_name( "" ),
-     checkpoint_rt_itimer( Off ),
-     execution_has_begun( false ),
-     start_to_save( false ),
-     start_to_restore( false ),
-     restart_flag( false ),
-     restart_cfg_flag( false )
+     save_state( THLASaveProcessEnum::SAVE_UNSUPPORTED ),
+     save_label( L"" ),
+     save_ignore_checkpoint_fail( false ),
+     restore_state( THLARestoreProcessEnum::RESTORE_UNSUPPORTED ),
+     restore_label( L"" ),
+     restore_name( L"" )
 {
    return;
 }
 
 /*!
- * @details Free up the Trick allocated memory associated with the attributes
- * of this class.
  * @job_class{shutdown}
  */
 SaveRestoreServices::~SaveRestoreServices()
 {
-   // Free the memory used by the array of running Federates for the Federation.
-   clear_running_feds();
+   return;
 }
 
 /*!
- * @details Trigger federation save, at current time or user-specified time.\n
+ *  @job_class{scheduled}
+ */
+void SaveRestoreServices::save_set_label(
+   wstring const &label )
+{
+   // FIXME: May need some protections here.
+
+   // Copy the label.
+   save_label = label;
+
+   return;
+}
+
+//----------------------------------------------------------------------------
+// General SavRestoreService support functions.
+//----------------------------------------------------------------------------
+
+/*!
+ *  @job_class{initialization}
+ */
+bool SaveRestoreServices::set_HLA_save_directory(
+   std::string const &path )
+{
+   // If the save directory is not specified, set it to the current RUN directory
+   if ( path.empty() ) {
+
+      // Get the Trick provided RUN directory path information.
+      string const run_dir = command_line_args_get_output_dir();
+      string const def_dir = command_line_args_get_default_dir();
+
+      // Build an absolute path to the RUN directory by combining default_dir
+      // and run_dir from the EXECUTIVE.
+      this->HLA_save_directory = def_dir + "/" + run_dir;
+
+   } else {
+      this->HLA_save_directory = path;
+   }
+
+   // Check if path is valid and return status.
+   return ( this->check_HLA_save_directory() );
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+bool SaveRestoreServices::check_HLA_save_directory()
+{
+   struct stat info;
+
+   // Check for the existence of the path and that it is a directory.
+   if ( stat( this->HLA_save_directory.c_str(), &info ) != 0 ) {
+
+      if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         ostringstream errmsg;
+         errmsg << "Save directory path '" << this->HLA_save_directory
+                << "' does NOT exist!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+      }
+
+      return ( false );
+
+   } else if ( ( info.st_mode & S_IFDIR ) == 0 ) { // NOLINT(misc-include-cleaner)
+
+      if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         ostringstream errmsg;
+         errmsg << "Save directory path '" << this->HLA_save_directory
+                << "' exists but is NOT a directory!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+      }
+
+      return ( false );
+   }
+
+   return ( true );
+}
+
+//----------------------------------------------------------------------------
+// SaveRestoreService Save functions.
+//----------------------------------------------------------------------------
+
+/*!
+ *  @job_class{scheduled}
+ */
+bool SaveRestoreServices::save_set_state(
+   THLASaveProcessEnum state )
+{
+   // Check to make sure that Save and Restore is supported for this federate.
+   if ( ( !execution_control->is_save_and_restore_supported() )
+        && ( state != THLASaveProcessEnum::SAVE_UNSUPPORTED ) ) {
+
+      if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "HLA SaveRestore NOT supported!\n", MSG_WARNING );
+      }
+
+      // Make sure that the service state reflects the unsupported state.
+      this->save_state = THLASaveProcessEnum::SAVE_UNSUPPORTED;
+
+      return ( false );
+   }
+
+   // Set the Save state.
+   save_state = state;
+
+   return ( true );
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+void SaveRestoreServices::save_set_time(
+   Int64Time const &time )
+{
+   // Make sure that we are in an appropriate state to set the Save time.
+   if ( ( this->save_state != THLASaveProcessEnum::SAVE_NONE )
+        && ( this->save_state != THLASaveProcessEnum::SAVE_REQUESTED )
+        && ( this->save_state != THLASaveProcessEnum::SAVE_UNSUPPORTED ) ) {
+
+      if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "Save already in progress: '" )
+                                         .append( TrickHLA::to_string( save_state ) )
+                                         .append( "'!\n" ),
+                                      MSG_WARNING );
+      }
+      return;
+   }
+
+   // Check to make sure the time hasn't already passed.
+   Int64Time const granted_time = time_management_service->get_granted_time();
+   if ( time < granted_time ) {
+
+      if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         std::string label_str;
+         StringUtilities::to_string( label_str, save_label );
+         ostringstream msg;
+         msg << "Save time for label '" << label_str << "' is in the past!"
+             << " Save time is " << time.get_base_time()
+             << " but Granted time is " << granted_time.get_base_time() << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
+      }
+
+      return;
+   }
+
+   // Set the Save time.
+   save_time = time;
+
+   return;
+}
+
+/*!
+ * @details Trigger federation save, at current time.\n
  * NOTE: These routines do not coordinate a federation save via interactions
  * so make these internal routines so that the user does not accidentally call
  * them and mess things up.
  */
-void SaveRestoreServices::initiate_federation_save(
-   string const &file_name )
+void SaveRestoreServices::save_request(
+   wstring const &label )
 {
-   set_checkpoint_file_name( file_name );
-   initiate_save_announce();
-
-   this->initiated_a_federation_save = true;
-}
-
-void SaveRestoreServices::start_federation_save(
-   string const &file_name )
-{
-   start_federation_save_at_scenario_time( -DBL_MAX, file_name );
-}
-
-void SaveRestoreServices::start_federation_save_at_sim_time(
-   double        freeze_sim_time,
-   string const &file_name )
-{
-   start_federation_save_at_scenario_time(
-      federate->get_execution_control()->convert_sim_time_to_scenario_time( freeze_sim_time ),
-      file_name );
-}
-
-void SaveRestoreServices::start_federation_save_at_scenario_time(
-   double        freeze_scenario_time,
-   string const &file_name )
-{
-   // Call the ExecutionControl method.
-   federate->get_execution_control()->start_federation_save_at_scenario_time(
-      freeze_scenario_time, file_name );
-}
-
-void SaveRestoreServices::load_and_print_running_federate_names()
-{
-   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::load_and_print_running_federate_names():%d started.\n",
-                       __LINE__ );
-   }
-
-   // Make sure the MOM handles get initialized before we try to use them.
-   if ( !federate->MOM_HLAfederation_class_handle.isValid() ) {
-      federate->initialize_MOM_handles();
-   }
-
-   AttributeHandleSet fedMomAttributes;
-   fedMomAttributes.insert( federate->MOM_HLAfederatesInFederation_handle );
-   federate->subscribe_attributes( federate->MOM_HLAfederation_class_handle, fedMomAttributes );
-
-   AttributeHandleSet requestedAttributes;
-   requestedAttributes.insert( federate->MOM_HLAfederatesInFederation_handle );
-   federate->request_attribute_update( federate->MOM_HLAfederation_class_handle, requestedAttributes );
-
-   int64_t      wallclock_time;
-   SleepTimeout print_timer( federate->wait_status_time );
-   SleepTimeout sleep_timer;
-
-   while ( this->running_feds_count == 0 ) {
-
-      // Check for shutdown.
-      federate->check_for_shutdown_with_termination();
-
-      // Sleep a little while to wait for the information to update.
-      sleep_timer.sleep();
-
-      if ( this->running_feds_count == 0 ) { // cppcheck-suppress [knownConditionTrueFalse]
-
-         // To be more efficient, we get the time once and share it.
-         wallclock_time = sleep_timer.time();
-
-         if ( sleep_timer.timeout( wallclock_time ) ) {
-            sleep_timer.reset();
-            if ( !federate->is_execution_member() ) {
-               ostringstream errmsg;
-               errmsg << "SaveRestoreServices::load_and_print_running_federate_names():" << __LINE__
-                      << " ERROR: Unexpectedly the Federate is no longer an execution member."
-                      << " This means we are either not connected to the"
-                      << " RTI or we are no longer joined to the federation"
-                      << " execution because someone forced our resignation at"
-                      << " the Central RTI Component (CRC) level!" << endl;
-               DebugHandler::terminate( errmsg.str() );
-            }
-         }
-
-         if ( print_timer.timeout( wallclock_time ) ) {
-            print_timer.reset();
-            message_publish( MSG_NORMAL, "SaveRestoreServices::load_and_print_running_federate_names():%d Waiting...\n",
-                             __LINE__ );
-         }
+   // If Federation SaveRestore is not supported then return without action.
+   if ( save_state == THLASaveProcessEnum::SAVE_UNSUPPORTED ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "HLA SaveRestore NOT supported!\n", MSG_WARNING );
       }
-   }
-
-   // Only unsubscribe from the attributes we subscribed to in this function.
-   federate->unsubscribe_attributes( federate->MOM_HLAfederation_class_handle, fedMomAttributes );
-
-   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::load_and_print_running_federate_names():%d \
-MOM just informed us that there are %d federates currently running in the federation.\n",
-                       __LINE__, running_feds_count );
-   }
-
-   federate->ask_MOM_for_federate_names();
-
-   size_t joinedFedCount = 0;
-
-   // Wait for all the required federates to join.
-   federate->all_federates_joined = false;
-
-   print_timer.reset();
-   sleep_timer.reset();
-
-   while ( !federate->all_federates_joined ) {
-
-      // Check for shutdown.
-      federate->check_for_shutdown_with_termination();
-
-      // Sleep a little while to wait for more federates to join.
-      sleep_timer.sleep();
-
-      // Determine what federates have joined only if the joined federate
-      // count has changed.
-      if ( joinedFedCount != federate->joined_federate_names.size() ) {
-         joinedFedCount = federate->joined_federate_names.size();
-
-         if ( joinedFedCount >= running_feds_count ) {
-            federate->all_federates_joined = true;
-         }
-      }
-      if ( !federate->all_federates_joined ) {
-
-         // To be more efficient, we get the time once and share it.
-         wallclock_time = sleep_timer.time();
-
-         if ( sleep_timer.timeout( wallclock_time ) ) {
-            sleep_timer.reset();
-            if ( !federate->is_execution_member() ) {
-               ostringstream errmsg;
-               errmsg << "SaveRestoreServices::load_and_print_running_federate_names():" << __LINE__
-                      << " ERROR: Unexpectedly the Federate is no longer an execution member."
-                      << " This means we are either not connected to the"
-                      << " RTI or we are no longer joined to the federation"
-                      << " execution because someone forced our resignation at"
-                      << " the Central RTI Component (CRC) level!" << endl;
-               DebugHandler::terminate( errmsg.str() );
-            }
-         }
-
-         if ( print_timer.timeout( wallclock_time ) ) {
-            print_timer.reset();
-            message_publish( MSG_NORMAL, "SaveRestoreServices::load_and_print_running_federate_names():%d Waiting...\n",
-                             __LINE__ );
-         }
-      }
-   }
-
-   // Execute a blocking loop until the RTI responds with information for all
-   // running federates
-   print_timer.reset();
-   sleep_timer.reset();
-   while ( federate->joined_federate_names.size() < (unsigned int)running_feds_count ) {
-
-      // Check for shutdown.
-      federate->check_for_shutdown_with_termination();
-
-      sleep_timer.sleep();
-
-      if ( federate->joined_federate_names.size() < (unsigned int)running_feds_count ) {
-
-         // To be more efficient, we get the time once and share it.
-         wallclock_time = sleep_timer.time();
-
-         if ( sleep_timer.timeout( wallclock_time ) ) {
-            sleep_timer.reset();
-            if ( !federate->is_execution_member() ) {
-               ostringstream errmsg;
-               errmsg << "SaveRestoreServices::load_and_print_running_federate_names():" << __LINE__
-                      << " ERROR: Unexpectedly the Federate is no longer an execution member."
-                      << " This means we are either not connected to the"
-                      << " RTI or we are no longer joined to the federation"
-                      << " execution because someone forced our resignation at"
-                      << " the Central RTI Component (CRC) level!" << endl;
-               DebugHandler::terminate( errmsg.str() );
-            }
-         }
-
-         if ( print_timer.timeout( wallclock_time ) ) {
-            print_timer.reset();
-            message_publish( MSG_NORMAL, "SaveRestoreServices::load_and_print_running_federate_names():%d Waiting...\n",
-                             __LINE__ );
-         }
-      }
-   }
-
-   // Now, copy the new information into my data stores and restore the saved
-   // information back to what is was before this routine ran (so we can get a
-   // valid checkpoint).
-   clear_running_feds();
-   update_running_feds();
-
-   // Print out a list of the Running Federates.
-   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      // Build the federate summary as an output string stream.
-      ostringstream summary;
-      unsigned int  cnt = 0;
-
-      summary << "SaveRestoreServices::load_and_print_running_federate_names():"
-              << __LINE__ << endl
-              << "'running_feds' data structure contains these "
-              << running_feds_count << " federates:";
-
-      // Summarize the required federates first.
-      for ( size_t i = 0; i < running_feds_count; ++i ) {
-         ++cnt;
-         summary << endl
-                 << "    " << cnt
-                 << ": Found running federate '"
-                 << running_feds[i].name << "'";
-      }
-      summary << endl;
-
-      // Display the federate summary.
-      message_publish( MSG_NORMAL, summary.str().c_str() );
-   }
-
-   // Clear the entry since it was absorbed into running_feds...
-   federate->joined_federate_name_map.clear();
-
-   fedMomAttributes.clear();
-   requestedAttributes.clear();
-
-   // Do not un-subscribe to this MOM data; we DO want updates as federates
-   // join / resign the federation!
-
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::load_and_print_running_federate_names():%d Done.\n",
-                       __LINE__ );
-   }
-}
-
-void SaveRestoreServices::update_running_feds()
-{
-   // Make a copy of the updated known feds before restoring the saved copy...
-   running_feds = reinterpret_cast< KnownFederate * >(
-      alloc_type( (int)running_feds_count, "TrickHLA::KnownFederate" ) );
-
-   if ( running_feds == NULL ) {
-      ostringstream errmsg;
-      errmsg << "SaveRestoreServices::update_running_feds():" << __LINE__
-             << " ERROR: Could not allocate memory for running_feds!" << endl;
-      DebugHandler::terminate( errmsg.str() );
-   }
-
-   if ( federate->joined_federate_name_map.size() != running_feds_count ) {
-      // Show the contents of 'joined_federate_name_map'
-      TrickHLAObjInstanceNameMap::const_iterator map_iter;
-      for ( map_iter = federate->joined_federate_name_map.begin();
-            map_iter != federate->joined_federate_name_map.end();
-            ++map_iter ) {
-         string fed_name_str;
-         StringUtilities::to_string( fed_name_str, federate->MOM_HLAfederate_instance_name_map[map_iter->first] );
-         string obj_name_str;
-         StringUtilities::to_string( obj_name_str, map_iter->second );
-         message_publish( MSG_NORMAL, "SaveRestoreServices::update_running_feds():%d joined_federate_name_map[%s]=%s\n",
-                          __LINE__, fed_name_str.c_str(), obj_name_str.c_str() );
-      }
-
-      for ( size_t i = 0; i < running_feds_count; ++i ) {
-         message_publish( MSG_NORMAL, "SaveRestoreServices::update_running_feds():%d running_feds[%d]=%s\n",
-                          __LINE__, i, running_feds[i].name.c_str() );
-      }
-
-      // Terminate the execution since the counters are out of sync...
-      ostringstream errmsg;
-      errmsg << "SaveRestoreServices::update_running_feds():" << __LINE__
-             << " FATAL_ERROR: joined_federate_name_map contains "
-             << federate->joined_federate_name_map.size()
-             << " entries but running_feds_count = " << running_feds_count
-             << "!!!" << endl;
-      DebugHandler::terminate( errmsg.str() );
-   }
-
-   // Loop through joined_federate_name_map to build the running_feds list
-   unsigned int index = 0;
-
-   TrickHLAObjInstanceNameMap::const_iterator map_iter;
-   for ( map_iter = federate->joined_federate_name_map.begin();
-         map_iter != federate->joined_federate_name_map.end(); ++map_iter ) {
-
-      running_feds[index].name = StringUtilities::mm_strdup_wstring( map_iter->second.c_str() );
-
-      running_feds[index].MOM_instance_name = StringUtilities::mm_strdup_wstring(
-         federate->MOM_HLAfederate_instance_name_map[map_iter->first].c_str() );
-
-      // If the federate was running at the time of the checkpoint, it must be
-      // a 'required' federate in the restore, regardless if it is was required
-      // when the federation originally started up.
-      running_feds[index].required = true;
-
-      ++index;
-   }
-}
-
-void SaveRestoreServices::clear_running_feds()
-{
-   if ( this->running_feds != NULL ) {
-      for ( size_t i = 0; i < running_feds_count; ++i ) {
-         running_feds[i].MOM_instance_name = "";
-         running_feds[i].name              = "";
-      }
-      if ( trick_MM->delete_var( static_cast< void * >( this->running_feds ) ) ) {
-         message_publish( MSG_WARNING, "SaveRestoreServices::clear_running_feds():%d WARNING failed to delete Trick Memory for 'this->running_feds'\n",
-                          __LINE__ );
-      }
-      this->running_feds = NULL;
-   }
-}
-
-void SaveRestoreServices::add_a_single_entry_into_running_feds()
-{
-   // Allocate a new structure to absorb the original values plus the new one.
-   KnownFederate *temp_feds;
-   temp_feds = reinterpret_cast< KnownFederate * >(
-      alloc_type( (int)( running_feds_count + 1 ), "TrickHLA::KnownFederate" ) );
-
-   if ( temp_feds == NULL ) {
-      ostringstream errmsg;
-      errmsg << "SaveRestoreServices::add_a_single_entry_into_running_feds():" << __LINE__
-             << " ERROR: Could not allocate memory for temp_feds when attempting to add"
-             << " an entry into running_feds!" << endl;
-      DebugHandler::terminate( errmsg.str() );
-   } else {
-
-      // copy current running_feds entries into temporary structure...
-      for ( size_t i = 0; i < running_feds_count; ++i ) {
-         temp_feds[i].MOM_instance_name = running_feds[i].MOM_instance_name;
-         temp_feds[i].name              = running_feds[i].name;
-         temp_feds[i].required          = running_feds[i].required;
-      }
-
-      TrickHLAObjInstanceNameMap::const_iterator const map_iter = federate->joined_federate_name_map.begin();
-      StringUtilities::to_string( temp_feds[running_feds_count].MOM_instance_name,
-                                  federate->MOM_HLAfederate_instance_name_map[map_iter->first] );
-      StringUtilities::to_string( temp_feds[running_feds_count].name, map_iter->second );
-      temp_feds[running_feds_count].required = true;
-
-      // delete running_feds data structure.
-      clear_running_feds();
-
-      // assign temp_feds into running_feds
-      this->running_feds = temp_feds;
-
-      ++running_feds_count; // make the new running_feds_count size permanent
-   }
-
-#if 0 // TODO: Update for IMSim.
-   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::add_a_single_entry_into_running_feds():%d Exiting routine, here is what running_feds contains:\n",
-               __LINE__, '\n');
-      for ( int t = 0; t < running_feds_count; t++) {
-         message_publish( MSG_NORMAL, "SaveRestoreServices::add_a_single_entry_into_running_feds():%d running_feds[%d].MOM_instance_name='%s'\n",
-                  __LINE__, t, running_feds[t].MOM_instance_name, '\n');
-         message_publish( MSG_NORMAL, "SaveRestoreServices::add_a_single_entry_into_running_feds():%d running_feds[%d].name='%s'\n",
-                  __LINE__, t, running_feds[t].name, '\n');
-         message_publish( MSG_NORMAL, "SaveRestoreServices::add_a_single_entry_into_running_feds():%d running_feds[%d].required=%d\n",
-                  __LINE__, t, running_feds[t].required, '\n');
-      }
-   }
-#endif
-}
-
-void SaveRestoreServices::write_running_feds_file(
-   string const &file_name )
-{
-   string   full_path;
-   ofstream file;
-
-   full_path = this->HLA_save_directory + "/" + file_name + ".running_feds";
-   file.open( full_path.c_str(), ios::out ); // flawfinder: ignore
-
-   if ( file.is_open() ) {
-      file << this->running_feds_count << endl;
-
-      // echo the contents of running_feds into file...
-      for ( size_t i = 0; i < this->running_feds_count; ++i ) {
-         file << running_feds[i].MOM_instance_name << endl;
-         file << running_feds[i].name << endl;
-         file << running_feds[i].required << endl;
-      }
-
-      file.close(); // close the file.
-
-   } else {
-      ostringstream errmsg;
-      errmsg << "SaveRestoreServices::write_running_feds_file():" << __LINE__
-             << " ERROR: Failed to open file '" << full_path << "' for writing!" << endl;
-      DebugHandler::terminate( errmsg.str() );
-   }
-}
-
-/*!
- *  @job_class{freeze}
- */
-void SaveRestoreServices::request_federation_save()
-{
-   // Just return if HLA save and restore is not supported by the simulation
-   // initialization scheme selected by the user.
-   if ( !federate->get_execution_control()->is_save_and_restore_supported() ) {
       return;
    }
 
+   // Check the Federation Save state to ensure that a Save is applicable.
+   if ( ( save_state != THLASaveProcessEnum::SAVE_NONE )
+        && ( save_state != THLASaveProcessEnum::SAVE_UNSUPPORTED ) ) {
+
+      if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "Save already in progress: '" )
+                                         .append( TrickHLA::to_string( save_state ) )
+                                         .append( "'!\n" ),
+                                      MSG_WARNING );
+      }
+      return;
+   }
+
+   // Check the Save label.
+   if ( label.empty() ) {
+      // If no label is passed in, then we must have a label already set.
+      if ( this->save_label.empty() ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "No Save label set!\n" );
+      }
+      return;
+   } else {
+      this->save_label = label;
+   }
+
    // Macro to save the FPU Control Word register value.
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
+   // Make the RTI ambassador call to request a Federation Save.
    try {
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         string name_str;
-         StringUtilities::to_string( name_str, this->save_name );
-         message_publish( MSG_NORMAL, "SaveRestoreServices::request_federation_save():%d save_name:%s\n",
-                          __LINE__, name_str.c_str() );
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         string label_str;
+         StringUtilities::to_string( label_str, this->save_label );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "Save-label: '" ).append( label_str ).append( "'\n" ) );
       }
-      federate->get_RTI_ambassador()->requestFederationSave( this->save_name );
+
+      // Make the requestFederationSave call to the RTI Ambassador.
+      federate->get_RTI_ambassador()->requestFederationSave( this->save_label );
+
    } catch ( FederateNotExecutionMember const &e ) {
-      message_publish( MSG_WARNING, "SaveRestoreServices::request_federation_save():%d EXCEPTION: FederateNotExecutionMember\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( SaveInProgress const &e ) {
-      message_publish( MSG_WARNING, "SaveRestoreServices::request_federation_save():%d EXCEPTION: SaveInProgress\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RestoreInProgress const &e ) {
-      message_publish( MSG_WARNING, "SaveRestoreServices::request_federation_save():%d EXCEPTION: RestoreInProgress\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
-      message_publish( MSG_WARNING, "SaveRestoreServices::request_federation_save():%d EXCEPTION: NotConnected\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       federate->set_connection_lost();
    } catch ( RTIinternalError const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-
-      message_publish( MSG_WARNING, "SaveRestoreServices::request_federation_save():%d EXCEPTION: RTIinternalError: '%s'\n",
-                       __LINE__, rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+
+   // Set the current Save state.
+   save_state = THLASaveProcessEnum::SAVE_INITIATED;
+
+   return;
 }
 
-void SaveRestoreServices::restore_checkpoint(
-   string const &file_name )
+/*!
+ *  @job_class{scheduled}
+ */
+void SaveRestoreServices::save(
+   wstring const &label )
 {
-   string trick_filename = file_name;
-   // Prepend federation name to the filename (if it's not already prepended)
-   string const federation_name_str = federate->get_federation_name();
-   if ( trick_filename.compare( 0, federation_name_str.length(), federation_name_str ) != 0 ) {
-      trick_filename = federation_name_str + "_" + file_name;
-   }
-   message_publish( MSG_NORMAL, "SaveRestoreServices::restore_checkpoint() Restoring checkpoint file %s\n",
-                    trick_filename.c_str() );
+   std::string label_str;
+   std::string checkpoint_file_name;
 
-   // Must init all data recording groups since we are restarting at init
-   // time before Trick would normally do this. Prior to Trick 10.8, the only way
-   // to do this is by calling each recording group init() routine in the S_define
-
-   // This will run pre-load-checkpoint jobs, clear memory, read checkpoint
-   // file, and run restart jobs.
-   load_checkpoint( ( this->HLA_save_directory + "/" + trick_filename ).c_str() );
-
-   load_checkpoint_job();
-
-   // TODO: Load the checkpoint base time units into the Int64BaseTime class
-   // so that all the HLA time representations use the correct base time.
-   //
-   // Refresh the HLA time constants given the HLA base time from the checkpoint.
-   federate->refresh_HLA_time_constants();
-
-   // If exec_set_freeze_command(true) is in master fed's input.py file when
-   // check-pointed, then restore starts up in freeze.
-   // Clear non-master fed's freeze command so it does not cause
-   // unnecessary freeze interaction to be sent.
-   if ( !federate->get_execution_control()->is_master() ) {
-      exec_set_freeze_command( false );
+   // If Federation SaveRestore is not supported then return without action.
+   if ( save_state == THLASaveProcessEnum::SAVE_UNSUPPORTED ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "HLA SaveRestore NOT supported!\n", MSG_WARNING );
+      }
+      return;
    }
 
-   message_publish( MSG_NORMAL, "SaveRestoreServices::restore_checkpoint():%d Checkpoint file load complete.\n",
-                    __LINE__ );
+   // Do a little sanity checking.
+   if ( save_state != THLASaveProcessEnum::SAVE_REQUESTED ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "Save state mismatch: " )
+                                         .append( TrickHLA::to_string( save_state ) )
+                                         .append( "!\n" ),
+                                      MSG_WARNING );
+      }
+      return;
+   }
 
-   // indicate that the restore was completed successfully
-   this->restore_process = RESTORE_COMPLETE;
+   // Check the Save label.
+   if ( label.empty() ) {
+      // If no label is passed in, then we must have a label already set.
+      if ( this->save_label.empty() ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "No Save label set!\n" );
+      }
+   } else {
+      this->save_label = label;
+   }
 
-   // make a copy of the 'restore_process' ENUM just in case it gets overwritten.
-   this->prev_restore_process = this->restore_process;
+   // Convert the Save label to string.
+   StringUtilities::to_string( label_str, save_label );
+
+   // Macro to save the FPU Control Word register value.
+   TRICKHLA_SAVE_FPU_CONTROL_WORD;
+   try {
+
+      // Tell the federation that this federate has begun the Save.
+      federate->get_RTI_ambassador()->federateSaveBegun();
+
+   } catch ( SaveNotInitiated const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( FederateNotExecutionMember const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( RestoreInProgress const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( NotConnected const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      federate->set_connection_lost();
+   } catch ( RTIinternalError const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   }
+
+   // Write out the list of currently joined federates.  We do this so that we
+   // can enforce that only these federates exist when we restore.
+   this->write_joined_federates_to_file( this->save_label );
+
+   // Tell the object_service to setup the checkpoint data structures.
+   object_service->convert_data_before_checkpoint();
+
+   // Map the save label to the associated Trick checkpoint file names.
+   checkpoint_file_name = execution_control->map_label_to_checkpoint_file_name( this->save_label );
+
+   // Save the federate state using the Trick checkpoint mechanism.
+   the_cpr->checkpoint( checkpoint_file_name );
+
+   // Mark that the Save state is SAVE_CHECKPOINT
+   save_state = THLASaveProcessEnum::SAVE_CHECKPOINT;
+
+   return;
 }
 
-void SaveRestoreServices::inform_RTI_of_restore_completion()
+/*!
+ *  @job_class{scheduled}
+ */
+bool SaveRestoreServices::save_check_checkpoint()
 {
+
+   // Get the Trick checkpoint write status.
+   bool const checkpoint_write_state = trick_MM->get_checkpoint_write_state();
+
+   // Check to see if the checkpoint succeeded.
+   if ( checkpoint_write_state == true ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         std::string label_str;
+         StringUtilities::to_string( label_str, save_label );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "Checkpoint Save label '" )
+                                         .append( label_str )
+                                         .append( "' succeeded!\n" ),
+                                      MSG_NORMAL );
+      }
+      save_state = THLASaveProcessEnum::SAVE_IN_PROGRESS;
+      save_success_notification();
+   } else if ( save_ignore_checkpoint_fail == true ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         std::string label_str;
+         StringUtilities::to_string( label_str, save_label );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "Ignoring checkpoint fail for Save label '" )
+                                         .append( label_str )
+                                         .append( "'!\n" ),
+                                      MSG_WARNING );
+      }
+      save_state = THLASaveProcessEnum::SAVE_IN_PROGRESS;
+      save_success_notification();
+   } else {
+      if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         std::string label_str;
+         StringUtilities::to_string( label_str, save_label );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "Checkpoint Save label '" )
+                                         .append( label_str )
+                                         .append( "' failed!\n" ),
+                                      MSG_ERROR );
+      }
+
+      // Set the Save state to Failed!
+      save_state = THLASaveProcessEnum::SAVE_FAILED;
+
+      return ( false );
+   }
+
+   return ( true );
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+bool SaveRestoreServices::save_in_progress_check()
+{
+   // If Federation SaveRestore is not supported then return without action.
+   if ( save_state == THLASaveProcessEnum::SAVE_UNSUPPORTED ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "HLA SaveRestore NOT supported!\n", MSG_WARNING );
+      }
+      return ( false );
+   }
+
+   if ( save_state != THLASaveProcessEnum::SAVE_IN_PROGRESS ) {
+      return ( false );
+   }
+
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+      if ( execution_control->process_timer.timeout( execution_control->process_timer.time() ) ) {
+         execution_control->process_timer.reset();
+         std::string label_str;
+         StringUtilities::to_string( label_str, save_label );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "HLA Save for label '" )
+                                         .append( label_str )
+                                         .append( "' in progress!\n" ),
+                                      MSG_WARNING );
+      }
+   }
+
+   return ( true );
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+void SaveRestoreServices::save_succeeded()
+{
+   std::string label_str;
+
+   // If Federation SaveRestore is not supported then return without action.
+   if ( save_state == THLASaveProcessEnum::SAVE_UNSUPPORTED ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "HLA SaveRestore NOT supported!\n", MSG_WARNING );
+      }
+      return;
+   }
+
+   // Convert the Save label to string.
+   StringUtilities::to_string( label_str, save_label );
+
+   // Do a little sanity checking.
+   if ( save_state != THLASaveProcessEnum::SAVE_COMPLETE ) {
+      ostringstream errmsg;
+      errmsg << "Save state mismatch: "
+             << TrickHLA::to_string( save_state ) << "!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+   }
+
+   // Restore the base Save state.
+   this->save_label = L"";
+   this->save_state = THLASaveProcessEnum::SAVE_NONE;
+
+   return;
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+void SaveRestoreServices::save_failed()
+{
+   std::string label_str;
+
+   // If Federation SaveRestore is not supported then return without action.
+   if ( save_state == THLASaveProcessEnum::SAVE_UNSUPPORTED ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "HLA SaveRestore NOT supported!\n", MSG_WARNING );
+      }
+      return;
+   }
+
+   // Convert the Save label to string.
+   StringUtilities::to_string( label_str, save_label );
+
+   // Do a little sanity checking.
+   if ( ( save_state != THLASaveProcessEnum::SAVE_FAILED )
+        && ( save_state != THLASaveProcessEnum::SAVE_FEDERATION_FAILED ) ) {
+      ostringstream errmsg;
+      errmsg << "Save state mismatch: "
+             << TrickHLA::to_string( save_state ) << "!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+   }
+
+   if ( save_state == THLASaveProcessEnum::SAVE_FAILED ) {
+      // Print out an error message.
+      if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         ostringstream errmsg;
+         errmsg << "Save for label '" << label_str << "' failed!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+      }
+
+      // Send a Save failed notification to the Federation.
+      save_failed_notification();
+   } else {
+      // Print out an error message.
+      if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         ostringstream errmsg;
+         errmsg << "Federation Save for label '" << label_str << "' failed!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+      }
+   }
+
+   // Restore the base Save state.
+   this->save_label = L"";
+   this->save_state = THLASaveProcessEnum::SAVE_NONE;
+
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void SaveRestoreServices::save_success_notification()
+{
+   if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+      string save_label_str;
+      StringUtilities::to_string( save_label_str, save_label );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Save succeeded for label: '" )
+                                      .append( save_label_str )
+                                      .append( "'\n" ) );
+   }
+
    // Macro to save the FPU Control Word register value.
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
-   if ( this->prev_restore_process == RESTORE_COMPLETE ) {
-
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "SaveRestoreServices::inform_RTI_of_restore_completion():%d Restore Complete.\n",
-                          __LINE__ );
-      }
-
-      try {
-         federate->get_RTI_ambassador()->federateRestoreComplete();
-      } catch ( RestoreNotRequested const &e ) {
-         message_publish( MSG_WARNING, "SaveRestoreServices::inform_RTI_of_restore_completion():%d -- restore complete -- EXCEPTION: RestoreNotRequested\n",
-                          __LINE__ );
-      } catch ( FederateNotExecutionMember const &e ) {
-         message_publish( MSG_WARNING, "SaveRestoreServices::inform_RTI_of_restore_completion():%d -- restore complete -- EXCEPTION: FederateNotExecutionMember\n",
-                          __LINE__ );
-      } catch ( SaveInProgress const &e ) {
-         message_publish( MSG_WARNING, "SaveRestoreServices::inform_RTI_of_restore_completion():%d -- restore complete -- EXCEPTION: SaveInProgress\n",
-                          __LINE__ );
-      } catch ( NotConnected const &e ) {
-         message_publish( MSG_WARNING, "SaveRestoreServices::inform_RTI_of_restore_completion():%d -- restore complete -- EXCEPTION: NotConnected\n",
-                          __LINE__ );
-         federate->set_connection_lost();
-      } catch ( RTIinternalError const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-
-         message_publish( MSG_WARNING, "SaveRestoreServices::inform_RTI_of_restore_completion():%d -- restore complete -- EXCEPTION: RTIinternalError: '%s'\n",
-                          __LINE__, rti_err_msg.c_str() );
-      }
-
-   } else if ( this->prev_restore_process == RESTORE_FAILED ) {
-
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "SaveRestoreServices::inform_RTI_of_restore_completion():%d Restore Failed!\n",
-                          __LINE__ );
-      }
-
-      try {
-         federate->get_RTI_ambassador()->federateRestoreNotComplete();
-      } catch ( RestoreNotRequested const &e ) {
-         message_publish( MSG_WARNING, "SaveRestoreServices::inform_RTI_of_restore_completion():%d -- restore NOT complete -- EXCEPTION: RestoreNotRequested\n",
-                          __LINE__ );
-      } catch ( FederateNotExecutionMember const &e ) {
-         message_publish( MSG_WARNING, "SaveRestoreServices::inform_RTI_of_restore_completion():%d -- restore NOT complete -- EXCEPTION: FederateNotExecutionMember\n",
-                          __LINE__ );
-      } catch ( SaveInProgress const &e ) {
-         message_publish( MSG_WARNING, "SaveRestoreServices::inform_RTI_of_restore_completion():%d -- restore NOT complete -- EXCEPTION: SaveInProgress\n",
-                          __LINE__ );
-      } catch ( NotConnected const &e ) {
-         message_publish( MSG_WARNING, "SaveRestoreServices::inform_RTI_of_restore_completion():%d -- restore NOT complete -- EXCEPTION: NotConnected\n",
-                          __LINE__ );
-         federate->set_connection_lost();
-      } catch ( RTIinternalError const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-
-         message_publish( MSG_WARNING, "SaveRestoreServices::inform_RTI_of_restore_completion():%d -- restore NOT complete -- EXCEPTION: RTIinternalError: '%s'\n",
-                          __LINE__, rti_err_msg.c_str() );
-      }
-   } else {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::inform_RTI_of_restore_completion():%d ERROR: \
-Unexpected restore process %d, which is not 'RESTORE_COMPLETE' or 'Restore_Request_Failed'.\n",
-                       __LINE__, restore_process );
+   // Tell the Federation that this federate completed the Restore.
+   try {
+      federate->get_RTI_ambassador()->federateSaveComplete();
+   } catch ( FederateHasNotBegunSave const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( FederateNotExecutionMember const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( RestoreInProgress const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( NotConnected const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      federate->set_connection_lost();
+   } catch ( RTIinternalError const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+
+   return;
 }
 
-void SaveRestoreServices::read_running_feds_file(
-   string const &file_name )
+/*!
+ *  @job_class{freeze}
+ */
+void SaveRestoreServices::save_failed_notification()
 {
-   string   full_path;
-   ifstream file;
-
-   // Prepend federation name to the filename (if it's not already prepended)
-   string const federation_name_str = federate->get_federation_name();
-   if ( file_name.compare( 0, federation_name_str.length(), federation_name_str ) == 0 ) {
-      // Already prepended
-      full_path = this->HLA_save_directory + "/" + file_name + ".running_feds";
-   } else {
-      // Prepend it here
-      full_path = this->HLA_save_directory + "/" + federation_name_str + "_" + file_name + ".running_feds";
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+      string save_label_str;
+      StringUtilities::to_string( save_label_str, save_label );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Save failed for label: '" )
+                                      .append( save_label_str )
+                                      .append( "'\n" ),
+                                   MSG_ERROR );
    }
 
-   file.open( full_path.c_str(), ios::in ); // flawfinder: ignore
+   // Macro to save the FPU Control Word register value.
+   TRICKHLA_SAVE_FPU_CONTROL_WORD;
+
+   // Tell the Federation that this federate could not complete the Save.
+   try {
+      federate->get_RTI_ambassador()->federateSaveNotComplete();
+   } catch ( FederateHasNotBegunSave const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( RestoreInProgress const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( FederateNotExecutionMember const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( NotConnected const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      federate->set_connection_lost();
+   } catch ( RTIinternalError const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   }
+
+   // Macro to restore the saved FPU Control Word register value.
+   TRICKHLA_RESTORE_FPU_CONTROL_WORD;
+   TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+
+   return;
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+bool SaveRestoreServices::write_joined_federates_to_file(
+   wstring const &label )
+{
+   std::string    file_name;
+   std::string    full_file_path;
+   std::wofstream file;
+
+   // Check the Save label.
+   if ( label.empty() ) {
+      // If no label is passed in, then we must have a label already set.
+      if ( this->save_label.empty() ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "No Save label set!\n" );
+      }
+      // Get the joined federates file name from the ExecutionControl service.
+      file_name = execution_control->map_save_label_to_federates_file_name( this->save_label );
+   } else {
+      // Get the joined federates file name from the ExecutionControl service.
+      file_name = execution_control->map_save_label_to_federates_file_name( label );
+   }
+
+   // Form the full path.
+   full_file_path = this->HLA_save_directory + "/" + file_name;
+
+   // Open the joined federates file for writing.
+   file.open( full_file_path.c_str(), ios::out ); // flawfinder: ignore
+
+   // Check to make sure the file was successfully opened.
    if ( file.is_open() ) {
 
-      federate->clear_known_feds();
+      // Start by writing the number of joined federates.
+      file << federate->joined_federates_map.size() << "\n";
 
-      file >> federate->known_feds_count;
-
-      // Re-allocate it...
-      federate->known_feds = reinterpret_cast< KnownFederate * >(
-         alloc_type( (int)federate->known_feds_count, "TrickHLA::KnownFederate" ) );
-      if ( federate->known_feds == NULL ) {
-         ostringstream errmsg;
-         errmsg << "SaveRestoreServices::read_running_feds_file():" << __LINE__
-                << " ERROR: Could not allocate memory for known_feds!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+      // Write the contents of running_feds into file...
+      for ( auto const &joined_fed_item : federate->joined_federates_map ) {
+         file << joined_fed_item.second.name << "\n";
+         file << joined_fed_item.second.type << "\n";
+         file << joined_fed_item.second.required << "\n";
       }
 
-      string current_line;
-      for ( int i = 0; i < federate->known_feds_count; ++i ) {
-         file >> current_line;
-         federate->known_feds[i].MOM_instance_name = current_line;
+      // Close the joined federates file.
+      file.close();
 
-         file >> current_line;
-         federate->known_feds[i].name = current_line;
-
-         file >> current_line;
-         federate->known_feds[i].required = ( atoi( current_line.c_str() ) != 0 ); // flawfinder: ignore
-      }
-
-      file.close(); // Close the file before exiting
    } else {
       ostringstream errmsg;
-      errmsg << "SaveRestoreServices::read_running_feds_file()" << __LINE__
-             << " ERROR: Failed to open file '" << full_path << "'!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << " Failed to open file '" << full_file_path << "' for writing!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+      return ( false );
    }
+
+   return ( true );
 }
 
-void SaveRestoreServices::copy_running_feds_into_known_feds()
+/*!
+ *  @job_class{scheduled}
+ */
+void SaveRestoreServices::print_save_failure_reason(
+   SaveFailureReason reason )
 {
-   federate->clear_known_feds();
-
-   // Re-allocate it...
-   federate->known_feds = reinterpret_cast< KnownFederate * >(
-      alloc_type( (int)running_feds_count, "TrickHLA::KnownFederate" ) );
-   if ( federate->known_feds == NULL ) {
-      ostringstream errmsg;
-      errmsg << "SaveRestoreServices::copy_running_feds_into_known_feds():" << __LINE__
-             << " ERROR: Could not allocate memory for known_feds!" << endl;
-      DebugHandler::terminate( errmsg.str() );
-   }
-
-   // Copy everything from running_feds into known_feds...
-   federate->known_feds_count = 0;
-   for ( size_t i = 0; i < this->running_feds_count; ++i ) {
-      federate->known_feds[federate->known_feds_count].MOM_instance_name = running_feds[i].MOM_instance_name;
-      federate->known_feds[federate->known_feds_count].name              = running_feds[i].name;
-      federate->known_feds[federate->known_feds_count].required          = running_feds[i].required;
-      federate->known_feds_count++;
+   switch ( reason ) {
+      case RTI_UNABLE_TO_SAVE:
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failure reason: RTI_UNABLE_TO_SAVE\n" );
+         break;
+      case FEDERATE_REPORTED_FAILURE_DURING_SAVE:
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failure reason: FEDERATE_REPORTED_FAILURE_DURING_SAVE\n" );
+         break;
+      case FEDERATE_RESIGNED_DURING_SAVE:
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failure reason: FEDERATE_RESIGNED_DURING_SAVE\n" );
+         break;
+      case RTI_DETECTED_FAILURE_DURING_SAVE:
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failure reason: RTI_DETECTED_FAILURE_DURING_SAVE\n" );
+         break;
+      case SAVE_TIME_CANNOT_BE_HONORED:
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failure reason: SAVE_TIME_CANNOT_BE_HONORED\n" );
+         break;
+      case SAVE_ABORTED:
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failure reason: SAVE_ABORTED\n" );
+         break;
+      default:
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failure reason: UNKNOWN\n" );
+         break;
    }
 }
 
 /*!
- * \par<b>Assumptions and Limitations:</b>
- * - Currently only used with IMSim initialization scheme; only for restore at simulation startup.
- *  @job_class{environment}
+ *  @job_class{scheduled}
  */
-void SaveRestoreServices::restart_checkpoint()
-{
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::restart_checkpoint():%d\n",
-                       __LINE__ );
-   }
-
-   // Macro to save the FPU Control Word register value.
-   TRICKHLA_SAVE_FPU_CONTROL_WORD;
-
-   try {
-      HLAinteger64Time fedTime;
-      federate->get_RTI_ambassador()->queryLogicalTime( fedTime );
-      federate->set_granted_time( fedTime );
-   } catch ( FederateNotExecutionMember const &e ) {
-      message_publish( MSG_WARNING, "SaveRestoreServices::restart_checkpoint():%d queryLogicalTime EXCEPTION: FederateNotExecutionMember\n",
-                       __LINE__ );
-   } catch ( SaveInProgress const &e ) {
-      message_publish( MSG_WARNING, "SaveRestoreServices::restart_checkpoint():%d queryLogicalTime EXCEPTION: SaveInProgress\n",
-                       __LINE__ );
-   } catch ( RestoreInProgress const &e ) {
-      message_publish( MSG_WARNING, "SaveRestoreServices::restart_checkpoint():%d queryLogicalTime EXCEPTION: RestoreInProgress\n",
-                       __LINE__ );
-   } catch ( NotConnected const &e ) {
-      message_publish( MSG_WARNING, "SaveRestoreServices::restart_checkpoint():%d queryLogicalTime EXCEPTION: NotConnected\n",
-                       __LINE__ );
-      federate->set_connection_lost();
-   } catch ( RTIinternalError const &e ) {
-      message_publish( MSG_WARNING, "SaveRestoreServices::restart_checkpoint():%d queryLogicalTime EXCEPTION: RTIinternalError\n",
-                       __LINE__ );
-   }
-
-   // Macro to restore the saved FPU Control Word register value.
-   TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-   TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-   federate->set_requested_time_to_granted_time();
-   this->restore_process = NO_RESTORE;
-
-   reinstate_logged_sync_pts();
-
-   federation_restored();
-}
-
-/*!
- *  @job_class{freeze}
- */
-void SaveRestoreServices::federation_saved()
-{
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::federation_saved():%d\n", __LINE__ );
-   }
-   this->announce_save         = false;
-   this->save_label_generated  = false;
-   this->save_request_complete = false;
-   this->save_label            = "";
-   this->save_name             = L"";
-   this->checkpoint_file_name  = "";
-
-   if ( federate->unfreeze_after_save ) {
-      // This keeps from generating the RUNFED_v2 sync point since it's not needed
-      federate->get_execution_control()->set_freeze_announced( false );
-
-      // Exit freeze mode.
-      federate->un_freeze();
-   }
-}
-
-/*!
- *  @job_class{freeze}
- */
-void SaveRestoreServices::federation_restored()
-{
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::federation_restored():%d\n",
-                       __LINE__ );
-   }
-   complete_restore();
-   this->start_to_restore     = false;
-   this->announce_restore     = false;
-   this->save_label_generated = false;
-   this->restore_begun        = false;
-   this->restore_is_imminent  = false;
-   this->restore_label        = "";
-   this->restore_process      = NO_RESTORE;
-}
-
-void SaveRestoreServices::wait_for_federation_restore_begun()
-{
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::wait_for_federation_restore_begun():%d Waiting...\n",
-                       __LINE__ );
-   }
-
-   SleepTimeout print_timer( federate->wait_status_time );
-   SleepTimeout sleep_timer;
-
-   while ( !this->restore_begun ) {
-
-      // Check for shutdown.
-      federate->check_for_shutdown_with_termination();
-
-      sleep_timer.sleep(); // sleep until RTI responds...
-
-      if ( !this->restore_begun ) { // cppcheck-suppress [knownConditionTrueFalse]
-
-         // To be more efficient, we get the time once and share it.
-         int64_t const wallclock_time = sleep_timer.time();
-
-         if ( sleep_timer.timeout( wallclock_time ) ) {
-            sleep_timer.reset();
-            if ( !federate->is_execution_member() ) {
-               ostringstream errmsg;
-               errmsg << "SaveRestoreServices::wait_for_federation_restore_begun():" << __LINE__
-                      << " ERROR: Unexpectedly the Federate is no longer an execution member."
-                      << " This means we are either not connected to the"
-                      << " RTI or we are no longer joined to the federation"
-                      << " execution because someone forced our resignation at"
-                      << " the Central RTI Component (CRC) level!" << endl;
-               DebugHandler::terminate( errmsg.str() );
-            }
-         }
-
-         if ( print_timer.timeout( wallclock_time ) ) {
-            print_timer.reset();
-            message_publish( MSG_NORMAL, "SaveRestoreServices::wait_for_federation_restore_begun():%d Waiting...\n",
-                             __LINE__ );
-         }
-      }
-   }
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::wait_for_federation_restore_begun():%d Done.\n",
-                       __LINE__ );
-   }
-}
-
-void SaveRestoreServices::wait_until_federation_is_ready_to_restore()
-{
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::wait_until_federation_is_ready_to_restore():%d Waiting...\n",
-                       __LINE__ );
-   }
-
-   SleepTimeout print_timer( federate->wait_status_time );
-   SleepTimeout sleep_timer;
-
-   while ( !this->start_to_restore ) {
-
-      // Check for shutdown.
-      federate->check_for_shutdown_with_termination();
-
-      sleep_timer.sleep(); // sleep until RTI responds...
-
-      if ( !this->start_to_restore ) { // cppcheck-suppress [knownConditionTrueFalse]
-
-         // To be more efficient, we get the time once and share it.
-         int64_t const wallclock_time = sleep_timer.time();
-
-         if ( sleep_timer.timeout( wallclock_time ) ) {
-            sleep_timer.reset();
-            if ( !federate->is_execution_member() ) {
-               ostringstream errmsg;
-               errmsg << "SaveRestoreServices::wait_until_federation_is_ready_to_restore():" << __LINE__
-                      << " ERROR: Unexpectedly the Federate is no longer an execution member."
-                      << " This means we are either not connected to the"
-                      << " RTI or we are no longer joined to the federation"
-                      << " execution because someone forced our resignation at"
-                      << " the Central RTI Component (CRC) level!" << endl;
-               DebugHandler::terminate( errmsg.str() );
-            }
-         }
-
-         if ( print_timer.timeout( wallclock_time ) ) {
-            print_timer.reset();
-            message_publish( MSG_NORMAL, "SaveRestoreServices::wait_until_federation_is_ready_to_restore():%d Waiting...\n",
-                             __LINE__ );
-         }
-      }
-   }
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::wait_until_federation_is_ready_to_restore():%d Done.\n",
-                       __LINE__ );
-   }
-}
-
-string SaveRestoreServices::wait_for_federation_restore_to_complete()
-{
-   string return_string;
-
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::wait_for_federation_restore_to_complete():%d Waiting...\n",
-                       __LINE__ );
-   }
-
-   if ( this->restore_failed ) {
-      return_string = "SaveRestoreServices::wait_for_federation_restore_to_complete() "
-                      "Restore of federate failed\nTERMINATING SIMULATION!";
-      return return_string;
-   }
-
-   if ( this->federation_restore_failed_callback_complete ) {
-      return_string = "SaveRestoreServices::wait_for_federation_restore_to_complete() "
-                      "Federation restore failed\nTERMINATING SIMULATION!";
-      return return_string;
-   }
-
-   if ( this->restore_process == RESTORE_FAILED ) {
-      // before we enter the blocking loop, the RTI informed us that it accepted
-      // the failure of the the federate restore. build and return a message.
-      return_string = "SaveRestoreServices::wait_for_federation_restore_to_complete() "
-                      "Federation restore FAILED! Look at the message from the "
-                      "SaveRestoreServices::print_restore_failure_reason() routine "
-                      "for a reason why the federation restore failed.\n"
-                      "TERMINATING SIMULATION!";
-      return return_string;
-   }
-
-   SleepTimeout print_timer( federate->wait_status_time );
-   SleepTimeout sleep_timer;
-
-   // nobody reported any problems, wait until the restore is completed.
-   while ( !this->restore_completed ) {
-
-      // Check for shutdown.
-      federate->check_for_shutdown_with_termination();
-
-      if ( this->running_feds_count_at_time_of_restore > this->running_feds_count ) {
-         // someone has resigned since the federation restore has been initiated.
-         // build a message detailing what happened and exit the routine.
-         return_string = "SaveRestoreServices::wait_for_federation_restore_to_complete() "
-                         "While waiting for restore of the federation "
-                         "a federate resigned before the federation restore "
-                         "completed!\nTERMINATING SIMULATION!";
-         return return_string;
-      } else {
-         sleep_timer.sleep(); // sleep until RTI responds...
-
-         if ( !this->restore_completed ) { // cppcheck-suppress [knownConditionTrueFalse]
-
-            // To be more efficient, we get the time once and share it.
-            int64_t const wallclock_time = sleep_timer.time();
-
-            if ( sleep_timer.timeout( wallclock_time ) ) {
-               sleep_timer.reset();
-               if ( !federate->is_execution_member() ) {
-                  ostringstream errmsg;
-                  errmsg << "SaveRestoreServices::wait_for_federation_restore_to_complete():" << __LINE__
-                         << " ERROR: Unexpectedly the Federate is no longer an execution member."
-                         << " This means we are either not connected to the"
-                         << " RTI or we are no longer joined to the federation"
-                         << " execution because someone forced our resignation at"
-                         << " the Central RTI Component (CRC) level!" << endl;
-                  DebugHandler::terminate( errmsg.str() );
-               }
-            }
-
-            if ( print_timer.timeout( wallclock_time ) ) {
-               print_timer.reset();
-               message_publish( MSG_NORMAL, "SaveRestoreServices::wait_for_federation_restore_to_complete():%d Waiting...\n",
-                                __LINE__ );
-            }
-         }
-      }
-   }
-
-   if ( this->restore_process == RESTORE_FAILED ) {
-      // after this federate restore blocking loop has finished, check if the RTI
-      // accepted the failure of the federate restore. build and return a message.
-      return_string = "SaveRestoreServices::wait_for_federation_restore_to_complete() "
-                      "Federation restore FAILED! Look at the message from the "
-                      "SaveRestoreServices::print_restore_failure_reason() routine "
-                      "for a reason why the federation restore failed.\n"
-                      "TERMINATING SIMULATION!";
-      return return_string;
-   }
-
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::wait_for_federation_restore_to_complete():%d Done.\n",
-                       __LINE__ );
-   }
-   return return_string;
-}
-
-void SaveRestoreServices::wait_for_restore_request_callback()
-{
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::wait_for_restore_request_callback():%d Waiting...\n",
-                       __LINE__ );
-   }
-
-   SleepTimeout print_timer( federate->wait_status_time );
-   SleepTimeout sleep_timer;
-
-   while ( !has_restore_process_restore_request_failed() && !has_restore_process_restore_request_succeeded() ) {
-
-      // Check for shutdown.
-      federate->check_for_shutdown_with_termination();
-
-      sleep_timer.sleep(); // sleep until RTI responds...
-
-      if ( !has_restore_process_restore_request_failed() && !has_restore_process_restore_request_succeeded() ) { // cppcheck-suppress [knownConditionTrueFalse]
-
-         // To be more efficient, we get the time once and share it.
-         int64_t const wallclock_time = sleep_timer.time();
-
-         if ( sleep_timer.timeout( wallclock_time ) ) {
-            sleep_timer.reset();
-            if ( !federate->is_execution_member() ) {
-               ostringstream errmsg;
-               errmsg << "SaveRestoreServices::wait_for_restore_request_callback():" << __LINE__
-                      << " ERROR: Unexpectedly the Federate is no longer an execution member."
-                      << " This means we are either not connected to the"
-                      << " RTI or we are no longer joined to the federation"
-                      << " execution because someone forced our resignation at"
-                      << " the Central RTI Component (CRC) level!" << endl;
-               DebugHandler::terminate( errmsg.str() );
-            }
-         }
-
-         if ( print_timer.timeout( wallclock_time ) ) {
-            print_timer.reset();
-            message_publish( MSG_NORMAL, "SaveRestoreServices::wait_for_restore_request_callback():%d Waiting...\n",
-                             __LINE__ );
-         }
-      }
-   }
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::wait_for_restore_request_callback():%d Done.\n",
-                       __LINE__ );
-   }
-}
-
-void SaveRestoreServices::wait_for_restore_status_to_complete()
-{
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::wait_for_restore_status_to_complete():%d Waiting...\n",
-                       __LINE__ );
-   }
-
-   SleepTimeout print_timer( federate->wait_status_time );
-   SleepTimeout sleep_timer;
-
-   while ( !this->restore_request_complete ) {
-
-      // Check for shutdown.
-      federate->check_for_shutdown_with_termination();
-
-      sleep_timer.sleep(); // sleep until RTI responds...
-
-      if ( !this->restore_request_complete ) { // cppcheck-suppress [knownConditionTrueFalse]
-
-         // To be more efficient, we get the time once and share it.
-         int64_t const wallclock_time = sleep_timer.time();
-
-         if ( sleep_timer.timeout( wallclock_time ) ) {
-            sleep_timer.reset();
-            if ( !federate->is_execution_member() ) {
-               ostringstream errmsg;
-               errmsg << "SaveRestoreServices::wait_for_restore_status_to_complete():" << __LINE__
-                      << " ERROR: Unexpectedly the Federate is no longer an execution member."
-                      << " This means we are either not connected to the"
-                      << " RTI or we are no longer joined to the federation"
-                      << " execution because someone forced our resignation at"
-                      << " the Central RTI Component (CRC) level!" << endl;
-               DebugHandler::terminate( errmsg.str() );
-            }
-         }
-
-         if ( print_timer.timeout( wallclock_time ) ) {
-            print_timer.reset();
-            message_publish( MSG_NORMAL, "SaveRestoreServices::wait_for_restore_status_to_complete():%d Waiting...\n",
-                             __LINE__ );
-         }
-      }
-   }
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::wait_for_restore_status_to_complete():%d Done.\n",
-                       __LINE__ );
-   }
-}
-
-void SaveRestoreServices::wait_for_save_status_to_complete()
-{
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::wait_for_save_status_to_complete():%d Waiting...\n",
-                       __LINE__ );
-   }
-
-   SleepTimeout print_timer( federate->wait_status_time );
-   SleepTimeout sleep_timer;
-
-   while ( !this->save_request_complete ) {
-
-      // Check for shutdown.
-      federate->check_for_shutdown_with_termination();
-
-      sleep_timer.sleep(); // sleep until RTI responds...
-
-      if ( !this->save_request_complete ) { // cppcheck-suppress [knownConditionTrueFalse]
-
-         // To be more efficient, we get the time once and share it.
-         int64_t const wallclock_time = sleep_timer.time();
-
-         if ( sleep_timer.timeout( wallclock_time ) ) {
-            sleep_timer.reset();
-            if ( !federate->is_execution_member() ) {
-               ostringstream errmsg;
-               errmsg << "SaveRestoreServices::wait_for_save_status_to_complete():" << __LINE__
-                      << " ERROR: Unexpectedly the Federate is no longer an execution member."
-                      << " This means we are either not connected to the"
-                      << " RTI or we are no longer joined to the federation"
-                      << " execution because someone forced our resignation at"
-                      << " the Central RTI Component (CRC) level!" << endl;
-               DebugHandler::terminate( errmsg.str() );
-            }
-         }
-
-         if ( print_timer.timeout( wallclock_time ) ) {
-            print_timer.reset();
-            message_publish( MSG_NORMAL, "SaveRestoreServices::wait_for_save_status_to_complete():%d Waiting...\n",
-                             __LINE__ );
-         }
-      }
-   }
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::wait_for_save_status_to_complete():%d Done.\n",
-                       __LINE__ );
-   }
-}
-
-void SaveRestoreServices::wait_for_federation_restore_failed_callback_to_complete()
-{
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::wait_for_federation_restore_failed_callback_to_complete():%d Waiting...\n",
-                       __LINE__ );
-   }
-
-   SleepTimeout print_timer( federate->wait_status_time );
-   SleepTimeout sleep_timer;
-
-   while ( !this->federation_restore_failed_callback_complete ) {
-
-      // Check for shutdown.
-      federate->check_for_shutdown_with_termination();
-
-      // if the federate has already been restored, do not wait for a signal
-      // from the RTI that the federation restore failed, you'll never get it!
-      if ( this->restore_completed ) {
-         if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-            message_publish( MSG_NORMAL, "SaveRestoreServices::wait_for_federation_restore_failed_callback_to_complete():%d Restore Complete, Done.\n",
-                             __LINE__ );
-         }
-         return;
-      }
-      sleep_timer.sleep(); // sleep until RTI responds...
-
-      if ( !this->federation_restore_failed_callback_complete ) { // cppcheck-suppress [knownConditionTrueFalse]
-
-         // To be more efficient, we get the time once and share it.
-         int64_t const wallclock_time = sleep_timer.time();
-
-         if ( sleep_timer.timeout( wallclock_time ) ) {
-            sleep_timer.reset();
-            if ( !federate->is_execution_member() ) {
-               ostringstream errmsg;
-               errmsg << "SaveRestoreServices::wait_for_federation_restore_failed_callback_to_complete():" << __LINE__
-                      << " ERROR: Unexpectedly the Federate is no longer an execution member."
-                      << " This means we are either not connected to the"
-                      << " RTI or we are no longer joined to the federation"
-                      << " execution because someone forced our resignation at"
-                      << " the Central RTI Component (CRC) level!" << endl;
-               DebugHandler::terminate( errmsg.str() );
-            }
-         }
-
-         if ( print_timer.timeout( wallclock_time ) ) {
-            print_timer.reset();
-            message_publish( MSG_NORMAL, "SaveRestoreServices::wait_for_federation_restore_failed_callback_to_complete():%d Waiting...\n",
-                             __LINE__ );
-         }
-      }
-   }
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::wait_for_federation_restore_failed_callback_to_complete():%d Done.\n",
-                       __LINE__ );
-   }
-}
-
 void SaveRestoreServices::request_federation_save_status() // cppcheck-suppress [functionStatic, unmatchedSuppression]
 {
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::request_federation_save_status():%d\n",
-                       __LINE__ );
+   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
    // Macro to save the FPU Control Word register value.
@@ -1311,428 +895,1303 @@ void SaveRestoreServices::request_federation_save_status() // cppcheck-suppress 
    try {
       federate->get_RTI_ambassador()->queryFederationSaveStatus();
    } catch ( FederateNotExecutionMember const &e ) {
-      message_publish( MSG_WARNING, "SaveRestoreServices::request_federation_save_status():%d EXCEPTION: FederateNotExecutionMember\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RestoreInProgress const &e ) {
-      message_publish( MSG_WARNING, "SaveRestoreServices::request_federation_save_status():%d EXCEPTION: RestoreInProgress\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
-      message_publish( MSG_WARNING, "SaveRestoreServices::request_federation_save_status():%d EXCEPTION: NotConnected\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       federate->set_connection_lost();
    } catch ( RTIinternalError const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-
-      message_publish( MSG_WARNING, "SaveRestoreServices::request_federation_save_status():%d EXCEPTION: RTIinternalError: '%s'\n",
-                       __LINE__, rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+
+   return;
 }
 
-void SaveRestoreServices::request_federation_restore_status() // cppcheck-suppress [functionStatic, unmatchedSuppression]
+//----------------------------------------------------------------------------
+// SaveRestoreService Restore functions.
+//----------------------------------------------------------------------------
+
+/*!
+ *  @job_class{scheduled}
+ */
+void SaveRestoreServices::restore_set_label(
+   wstring const &label )
 {
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::request_federation_restore_status():%d\n",
-                       __LINE__ );
+   // FIXME: May need some protections here.
+
+   // Copy the label.
+   restore_label = label;
+
+   return;
+}
+
+bool SaveRestoreServices::read_known_federates_from_file(
+   wstring const &label )
+{
+   std::string    file_name;
+   std::string    full_path;
+   std::wifstream file; // Note that this is a wide string file stream.
+   unsigned int   line_num;
+   wstring        num_feds_wstr = L"";
+   unsigned int   num_feds      = 0;
+
+   // Check the Save label.
+   if ( label.empty() ) {
+      // If no label is passed in, then we must have a label already set.
+      if ( this->restore_label.empty() ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "No Restore label set!\n" );
+      }
+      // Get the joined federates file name from the ExecutionControl service.
+      file_name = execution_control->map_save_label_to_federates_file_name( this->restore_label );
+   } else {
+      // Get the joined federates file name from the ExecutionControl service.
+      file_name = execution_control->map_save_label_to_federates_file_name( label );
+   }
+
+   // Create the full path to the federates file.
+   full_path = this->HLA_save_directory + "/" + file_name + ".feds";
+
+   // Try to open the known federates file for reading.
+   file.open( full_path.c_str(), ios::in ); // flawfinder: ignore
+
+   // Check if the file is open for reading.
+   if ( !file.is_open() ) {
+      ostringstream errmsg;
+      errmsg << "Failed to open file '" << full_path << "'!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+      return ( false );
+   }
+
+   //
+   // We're going to place the data into the known federates list.
+   //
+
+   // Clear the know federates list.
+   federate->known_federates.clear();
+
+   // Read in the number of known federates from the joined federates Save file.
+   if ( std::getline( file, num_feds_wstr ) ) {
+      line_num = 1;
+      try {
+         num_feds = stoi( num_feds_wstr );
+      } catch ( std::invalid_argument const &e ) {
+         std::wcerr << L"Invalid input: No conversion could be performed.\n";
+         ostringstream errmsg;
+         errmsg << "Reading number of known federates: "
+                << "'Invalid input: No conversion could be performed.'!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+
+         file.close();
+         return ( false );
+      } catch ( std::out_of_range const &e ) {
+         file.close();
+         std::wcerr << L"Number is out of range for an int.\n";
+         ostringstream errmsg;
+         errmsg << "Reading number of known federates: "
+                << "'Number is out of range for an int.'!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+         return ( false );
+      }
+   }
+
+   // Sanity check.  There has to be at least 1 federate.
+   if ( num_feds == 0 ) {
+      file.close();
+      ostringstream errmsg;
+      errmsg << "There has to be at least 1 federate. Read in "
+             << num_feds << " from '" << full_path << "'!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+      return ( false );
+   }
+
+   // Now read in each federate entry.
+   bool          read_error = false;
+   unsigned int  fed_count  = 0;
+   std::string   fed_name_str;
+   wstring       required_wstr;
+   KnownFederate known_federate;
+   while ( std::getline( file, known_federate.name ) ) {
+
+      // Get the federate name in string form for output.
+      StringUtilities::to_string( fed_name_str, known_federate.name );
+
+      // Increment the line count.
+      ++line_num;
+
+      // Read in the federate type.
+      if ( std::getline( file, known_federate.type ) ) {
+
+         // Increment the line count.
+         ++line_num;
+
+      } else {
+
+         // There must have been an error reading the file.
+         read_error = true;
+
+         // Let the user know that something went wrong.
+         ostringstream errmsg;
+         errmsg << "Error reading the type for known federate '"
+                << fed_name_str << "' at line " << line_num
+                << " from '" << full_path << "'!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+
+         // Break out of the read while loop.
+         break;
+      }
+
+      // Read in the federate required flag.
+      ++line_num;
+      if ( std::getline( file, required_wstr ) ) {
+
+         // Increment the line count.
+         ++line_num;
+
+         // Convert to boolean value.
+         int bool_val = 1;
+         try {
+
+            // Convert the string in the file to an integer.
+            bool_val = stoi( required_wstr );
+
+         } catch ( std::invalid_argument const &e ) {
+
+            // Let the user know that something went wrong.
+            ostringstream errmsg;
+            errmsg << "Error reading if known federate '"
+                   << fed_name_str << "' is required at line " << line_num
+                   << " from '" << full_path << "'!\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+         } catch ( std::out_of_range const &e ) {
+
+            // Let the user know that something went wrong.
+            std::wcerr << L"Number is out of range for an int.\n";
+
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Number is out of range for an int.\n", MSG_ERROR );
+         }
+
+         // NOTE that a boolean conversion error is NOT a read error.
+         // In the case of a conversion error, the federate is required.
+
+         // Convert to boolean values.
+         known_federate.required = ( bool_val != 0 ) ? true : false;
+
+      } else {
+
+         // There must have been an error reading the file.
+         read_error = true;
+
+         // Let the user know that something went wrong.
+         ostringstream errmsg;
+         errmsg << "Error reading if known federate '"
+                << fed_name_str << "' is required at line " << line_num
+                << " from '" << full_path << "'!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+
+         // Break out of the read while loop.
+         break;
+      }
+
+      // Increment the fed count.
+      ++fed_count;
+
+      // Add the known federate to the known federates list.
+      federate->known_federates.push_back( known_federate );
+   }
+
+   // We're done reading.  So, close the file.
+   file.close();
+
+   // Check for error while reading the known federates file.
+   if ( read_error ) {
+
+      // Clear the known federates list.
+      federate->known_federates.clear();
+
+      // Let the user know that something went wrong.
+      ostringstream errmsg;
+      errmsg << "Error reading the known federates file '" << full_path << "'!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+
+      return ( false );
+   }
+
+   // Check that the number of federates read in matches the number written.
+   if ( fed_count != num_feds ) {
+
+      // Let the user know that something went wrong.
+      ostringstream errmsg;
+      errmsg << "Federate file specified " << num_feds << " but read in "
+             << fed_count << "!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+
+      // NOTE that we are NOT clearing the known federates file.  We are just
+      // informing the user that there was a mismatch between the specified
+      // number of federates and the number read.  We also return false to
+      // indicate a discrepency.
+
+      return ( false );
+   }
+
+   return ( true );
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+bool SaveRestoreServices::restore_set_state(
+   THLARestoreProcessEnum state )
+{
+   // Check to make sure that Save and Restore is supported for this federate.
+   if ( ( !execution_control->is_save_and_restore_supported() )
+        && ( state != THLARestoreProcessEnum::RESTORE_UNSUPPORTED ) ) {
+
+      if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "HLA SaveRestore NOT supported!\n", MSG_WARNING );
+      }
+
+      // Make sure that the service state reflects the unsupported state.
+      this->restore_state = THLARestoreProcessEnum::RESTORE_UNSUPPORTED;
+
+      return ( false );
+   }
+
+   // Set the Save state.
+   restore_state = state;
+
+   return ( true );
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+void SaveRestoreServices::restore_request_status()
+{
+   // Just return if HLA save and restore is not supported by the simulation
+   // initialization scheme selected by the user.
+   if ( !execution_control->is_save_and_restore_supported() ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "HLA SaveRestore NOT supported!\n", MSG_WARNING );
+      }
+      return;
+   }
+
+   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
+   }
+
+   // Macro to save the FPU Control Word register value.
+   TRICKHLA_SAVE_FPU_CONTROL_WORD;
+
+   // Make the queryFederationRestoreStatus call to the RTI ambassador.
+   try {
+
+      // Clear the Federation Restore status response vector.
+      restore_status_response.clear();
+
+      // Make the RTI call.
+      federate->get_RTI_ambassador()->queryFederationRestoreStatus();
+
+      // Move the Restore process state to indicate that the Restore status has been requested.
+      this->restore_state = THLARestoreProcessEnum::RESTORE_REQUEST_STATUS;
+
+   } catch ( FederateNotExecutionMember const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( SaveInProgress const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( NotConnected const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      federate->set_connection_lost();
+   } catch ( RTIinternalError const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   }
+
+   // Macro to restore the saved FPU Control Word register value.
+   TRICKHLA_RESTORE_FPU_CONTROL_WORD;
+   TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+
+   return;
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+void SaveRestoreServices::restore_waiting_for_request_status()
+{
+   bool restore_conflict = false;
+
+   // Just return if HLA save and restore is not supported by the simulation
+   // execution control scheme selected by the user.
+   if ( !execution_control->is_save_and_restore_supported() ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "HLA SaveRestore NOT supported!\n", MSG_WARNING );
+      }
+      return;
+   }
+
+   // Just return if we are not in a Restore process state waiting for a status response.
+   if ( restore_state != THLARestoreProcessEnum::RESTORE_REQUEST_STATUS ) {
+      return;
+   }
+
+   // Check to see if we have received a Restore status response.
+   if ( restore_status_response.empty() ) {
+
+      // Check to see if we want to print out a wait message.
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         if ( execution_control->process_timer.timeout( execution_control->process_timer.time() ) ) {
+            execution_control->process_timer.reset();
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                         "Waiting for Restore status response...\n" );
+         }
+      }
+
+      // An empty Restore status response means we are still waiting for the
+      // FedAmb::federationRestoreStatusResponse callback.
+      return;
+
+   } else {
+
+      // Iterate through the response vector to check for ongoing restores.
+      for ( auto const &status : restore_status_response ) {
+         if ( status.status != NO_RESTORE_IN_PROGRESS ) { // cppcheck-suppress [useStlAlgorithm]
+            restore_conflict = true;
+            break;
+         }
+      }
+   }
+
+   // Check for Restore response status conflict.
+   if ( restore_conflict ) {
+
+      // Reset the Restore state.
+      restore_state = THLARestoreProcessEnum::RESTORE_NONE;
+
+      ostringstream errmsg;
+      errmsg << "Federation NOT in state to Restore:\n"
+             << to_string( restore_status_response ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+
+   } else {
+
+      // Set the Restore status to indicate that the status request is complete.
+      restore_state = THLARestoreProcessEnum::RESTORE_STATUS_COMPLETE;
+
+      if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "Restore status response complete.\n" );
+      }
+   }
+
+   return;
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+void SaveRestoreServices::restore_request(
+   wstring const &label )
+{
+   // Just return if HLA save and restore is not supported by the simulation
+   // initialization scheme selected by the user.
+   if ( !execution_control->is_save_and_restore_supported() ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         string label_str;
+         StringUtilities::to_string( label_str, label );
+         ostringstream errmsg;
+         errmsg << "HLA SaveRestore NOT supported!\n"
+                << " Label:'" << label_str << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      }
+      return;
+   }
+
+   // Just return if we are not in the proper restore state.
+   if ( restore_state != THLARestoreProcessEnum::RESTORE_STATUS_COMPLETE ) {
+      return;
+   }
+
+   // Check the Restore label.
+   if ( label.empty() ) {
+      // If no label is passed in, then we must have a label already set.
+      if ( this->restore_label.empty() ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "No Restore label set!\n" );
+      }
+   } else {
+      this->restore_label = label;
+   }
+
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+      string name_str;
+      StringUtilities::to_string( name_str, this->restore_label );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Requesting RTI to Restore Federation with label '" )
+                                      .append( name_str )
+                                      .append( "'.\n" ) );
    }
 
    // Macro to save the FPU Control Word register value.
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
    try {
-      federate->get_RTI_ambassador()->queryFederationRestoreStatus();
+
+      federate->get_RTI_ambassador()->requestFederationRestore( this->restore_label );
+      this->restore_state = THLARestoreProcessEnum::RESTORE_REQUESTED;
+
    } catch ( FederateNotExecutionMember const &e ) {
-      message_publish( MSG_WARNING, "SaveRestoreServices::request_federation_restore_status():%d EXCEPTION: FederateNotExecutionMember\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      this->restore_state = THLARestoreProcessEnum::RESTORE_NONE;
    } catch ( SaveInProgress const &e ) {
-      message_publish( MSG_WARNING, "SaveRestoreServices::request_federation_restore_status():%d EXCEPTION: SaveInProgress\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      this->restore_state = THLARestoreProcessEnum::RESTORE_NONE;
    } catch ( RestoreInProgress const &e ) {
-      message_publish( MSG_WARNING, "SaveRestoreServices::request_federation_restore_status():%d EXCEPTION: RestoreInProgress\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
-      message_publish( MSG_WARNING, "SaveRestoreServices::request_federation_restore_status():%d EXCEPTION: NotConnected\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       federate->set_connection_lost();
    } catch ( RTIinternalError const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-
-      message_publish( MSG_WARNING, "SaveRestoreServices::request_federation_restore_status():%d EXCEPTION: RTIinternalError: '%s'\n",
-                       __LINE__, rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      this->restore_state = THLARestoreProcessEnum::RESTORE_NONE;
    }
 
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+
+   return;
+}
+
+std::string SaveRestoreServices::to_string(
+   RTI1516_NAMESPACE::FederateRestoreStatusVector const &response )
+{
+   ostringstream response_msg;
+
+   // Iterate through the response vector to check for ongoing restores.
+   for ( auto const &status : response ) {
+
+      // Get the individual federate status string.
+      response_msg << to_string( status ) << "\n";
+   }
+
+   return ( response_msg.str() );
+}
+
+std::string SaveRestoreServices::to_string(
+   RTI1516_NAMESPACE::FederateRestoreStatus const &restore_status )
+{
+   std::ostringstream restore_status_str;
+
+   string id_name;
+   StringUtilities::to_string( id_name, restore_status.preRestoreHandle );
+   restore_status_str << "\tpre-restore fed_id: " << id_name << "\n";
+   StringUtilities::to_string( id_name, restore_status.postRestoreHandle );
+   restore_status_str << "\tpost-restore fed_id: " << id_name << "\n"
+                      << "\tstatus: ";
+
+   // Print the appropriate status string.
+   switch ( restore_status.status ) {
+
+      case NO_RESTORE_IN_PROGRESS:
+         restore_status_str << "NO_RESTORE_IN_PROGRESS";
+         break;
+
+      case FEDERATE_RESTORE_REQUEST_PENDING:
+         restore_status_str << "FEDERATE_RESTORE_REQUEST_PENDING";
+         break;
+
+      case FEDERATE_WAITING_FOR_RESTORE_TO_BEGIN:
+         restore_status_str << "FEDERATE_WAITING_FOR_RESTORE_TO_BEGIN";
+         break;
+
+      case FEDERATE_PREPARED_TO_RESTORE:
+         restore_status_str << "FEDERATE_PREPARED_TO_RESTORE";
+         break;
+
+      case FEDERATE_RESTORING:
+         restore_status_str << "FEDERATE_RESTORING";
+         break;
+
+      case FEDERATE_WAITING_FOR_FEDERATION_TO_RESTORE:
+         restore_status_str << "FEDERATE_WAITING_FOR_FEDERATION_TO_RESTORE";
+         break;
+
+      default:
+         restore_status_str << "UNKNOWN";
+         break;
+   }
+
+   return ( restore_status_str.str() );
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+void SaveRestoreServices::restore_waiting_for_request()
+{
+   // Just return if HLA save and restore is not supported by the simulation
+   // initialization scheme selected by the user.
+   if ( !execution_control->is_save_and_restore_supported() ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         string label_str;
+         StringUtilities::to_string( label_str, restore_label );
+         ostringstream errmsg;
+         errmsg << "SaveRestore NOT supported!\n Label:'" << label_str << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      }
+      return;
+   }
+
+   // Just return if we are not in the proper restore state.
+   if ( restore_state != THLARestoreProcessEnum::RESTORE_REQUESTED ) {
+      return;
+   }
+
+   // We're still waiting for the FedAmb callback from the
+   // RTIamb->requestFederationRestore call.
+
+   // Check to see if we want to print out a wait message.
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+      if ( execution_control->process_timer.timeout( execution_control->process_timer.time() ) ) {
+         execution_control->process_timer.reset();
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "Waiting for Restore request callback...\n" );
+      }
+   }
+
+   return;
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+void SaveRestoreServices::restore_waiting_for_begun()
+{
+   // Just return if HLA save and restore is not supported by the simulation
+   // initialization scheme selected by the user.
+   if ( !execution_control->is_save_and_restore_supported() ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         string label_str;
+         StringUtilities::to_string( label_str, restore_label );
+         ostringstream errmsg;
+         errmsg << "SaveRestore NOT supported!\n Label:'" << label_str << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      }
+      return;
+   }
+
+   // Just return if we are not in the proper restore state.
+   if ( restore_state != THLARestoreProcessEnum::RESTORE_REQUEST_SUCCEEDED ) {
+      return;
+   }
+
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+      if ( execution_control->process_timer.timeout( execution_control->process_timer.time() ) ) {
+         execution_control->process_timer.reset();
+
+         string label_str;
+         StringUtilities::to_string( label_str, restore_label );
+         ostringstream msg;
+         msg << "Waiting for Restore to begin for Label: '" << label_str << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
+      }
+   }
+
+   return;
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+void SaveRestoreServices::restore_request_failed()
+{
+
+   // Reset the Restore state.
+   restore_state = THLARestoreProcessEnum::RESTORE_NONE;
+
+   // Report the error.
+   string label_str;
+   StringUtilities::to_string( label_str, restore_label );
+   ostringstream errmsg;
+   errmsg << "Restore failed for Label: '" << label_str << "'\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+
+   return;
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+void SaveRestoreServices::restore_begun()
+{
+   // If Federation SaveRestore is not supported then return without action.
+   if ( this->restore_state == THLARestoreProcessEnum::RESTORE_UNSUPPORTED ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "HLA SaveRestore NOT supported!\n", MSG_WARNING );
+      }
+      return;
+   }
+
+   // We need to turn off all HLA data processing.
+   federate->publish_data = false;
+
+   // Set the Restore state to RESTORE_BEGUN.
+   restore_state = THLARestoreProcessEnum::RESTORE_BEGUN;
+
+   // Now we wait for the FedAmb::initiateFederateRestore callback to actually
+   // perform the federate Restore.
+
+   return;
+}
+
+/*! @brief Function called after Restore begun while waiting for initiation. */
+void SaveRestoreServices::restore_waiting_for_initiated()
+{
+   // Just return if HLA save and restore is not supported by the simulation
+   // initialization scheme selected by the user.
+   if ( !execution_control->is_save_and_restore_supported() ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         string label_str;
+         StringUtilities::to_string( label_str, restore_label );
+         ostringstream errmsg;
+         errmsg << "HLA SaveRestore NOT supported!\n Label:'" << label_str << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      }
+      return;
+   }
+
+   // Just return if we are not in the proper restore state.
+   if ( restore_state != THLARestoreProcessEnum::RESTORE_BEGUN ) {
+      return;
+   }
+
+   // Check to see if we want to print out a wait message.
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+      if ( execution_control->process_timer.timeout( execution_control->process_timer.time() ) ) {
+         execution_control->process_timer.reset();
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "Waiting for Restore initiated callback...\n" );
+      }
+   }
+
+   return;
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+void SaveRestoreServices::restore_initiated(
+   wstring const        &label,
+   wstring const        &federate_name,
+   FederateHandle const &new_federate_handle )
+{
+   string      restore_label_str;
+   string      checkpoint_file_name;
+   struct stat temp_buf;
+
+   // Just return if HLA save and restore is not supported by the simulation
+   // initialization scheme selected by the user.
+   if ( !execution_control->is_save_and_restore_supported() ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         string label_str;
+         StringUtilities::to_string( label_str, restore_label );
+         string fed_name_str;
+         StringUtilities::to_string( fed_name_str, federate_name );
+         string fed_handle_str;
+         StringUtilities::to_string( fed_handle_str, new_federate_handle );
+         ostringstream errmsg;
+         errmsg << "HLA SaveRestore NOT supported!\n Label:'" << label_str << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      }
+      return;
+   }
+
+   // Just return if we are not in the proper restore state.
+   if ( restore_state != THLARestoreProcessEnum::RESTORE_INITIATED ) {
+      ostringstream errmsg;
+      StringUtilities::to_string( restore_label_str, restore_label );
+      errmsg << "Unexpected Restore state for label: " << restore_label_str << "\n"
+             << "   Expected state: RESTORE_INITIATED\n"
+             << "   Current state : " << TrickHLA::to_string( restore_state ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+      return;
+   }
+
+   // We only permit an HLA Save or Restore when Trick is in Freeze.
+   SIM_MODE const exec_mode = exec_get_mode();
+   if ( exec_mode != Freeze ) {
+
+      // Mark this Restore as failed.
+      this->restore_state = THLARestoreProcessEnum::RESTORE_FAILED;
+
+      string label_str;
+      StringUtilities::to_string( label_str, restore_label );
+      string fed_name_str;
+      StringUtilities::to_string( fed_name_str, federate_name );
+      ostringstream errmsg;
+      errmsg << "Federate '" << fed_name_str << "' is not in Freeze!  Restore for label '" << label_str << "' rejected!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+
+      // Notify the Federation that we could not complete the Restore.
+      restore_failed_notification();
+
+      return;
+   }
+
+   // Set the Restore label.
+   this->restore_label = label;
+
+   // Map the Restore label to the associated Trick checkpoint file names.
+   checkpoint_file_name              = execution_control->map_label_to_checkpoint_file_name( label );
+   string const checkpoint_full_path = this->HLA_save_directory + "/" + checkpoint_file_name;
+
+   // Make sure that the checkpoint file exists.
+   if ( stat( checkpoint_full_path.c_str(), &temp_buf ) != 0 ) {
+
+      // Mark this Restore as failed.
+      this->restore_state = THLARestoreProcessEnum::RESTORE_FAILED;
+
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Could not find checkpoint file: '" )
+                                      .append( checkpoint_full_path )
+                                      .append( "'!\n" ),
+                                   MSG_ERROR );
+
+      StringUtilities::to_string( restore_label_str, restore_label );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Restore failed for label: '" )
+                                      .append( restore_label_str )
+                                      .append( "'!\n" ),
+                                   MSG_ERROR );
+
+      // Notify the Federation that we could not complete the Restore.
+      restore_failed_notification();
+
+      return;
+   }
+
+   // Report status to the user.
+   if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Restoring from checkpoint file: '" )
+                                      .append( checkpoint_file_name )
+                                      .append( "'\n" ) );
+   }
+
+   // Mark the Restore state as initiated.  We need to do this because the Trick checkpoint
+   // process is not thread safe.  This routine is triggered from the FedAmbassador call
+   // back on a separate thread.  Once the checkpoint file name is set below,  Trick will
+   // automatically start the load checkpoint process at the top of the next Run or Freeze
+   // frame.  The checkpoint preload routine will transition the state to RESTORE_CHECKPOINT
+   // while Trick is loading the checkpoint file.
+   restore_state = THLARestoreProcessEnum::RESTORE_INITIATED;
+
+   // Set the checkpoint file name.
+   the_cpr->load_checkpoint( checkpoint_full_path, true );
+
+   // Now Trick will initiate the load checkpoint process:
+   // 1. The “preload_checkpoint” jobs are called. These job-classes allow you to prepare
+   // your sim for a checkpoint-restore, in whatever way you see fit.
+   // 2. init_from_checkpoint( <filename> ) is called, which:
+   //    i.  Calls reset_memory to delete all dynamically allocated objects.
+   //    ii. Calls read_checkpoint( <filename> ) to read, parse, and restore
+   //        the state described in the checkpoint file.
+   //        • Read the definitions section of the checkpoint file, and allocate all of the
+   //          objects described there in.
+   //        • Clear all of the objects to 0, as appropriate to the data-type.
+   //        • Read the assignment statement section, and assign values to the objects.
+   // 3. Run the “restart” jobs. These too are user-defined jobs that “tidy up” the simulation
+   //    state. This is where the Federate::checkpoint_restart jobs are called.
+   //
+   // If this job where in the main Trick thread, we could call the the_cpr->load_checkpoint_job()
+   // directly.  However, that is not the case here.  So we mark the state above and leave
+   // it to Trick to call.
+   //
+   // We need to do this because the Trick checkpoint process is not thread safe.
+   // This routine is triggered from the FedAmbassador call back on a separate
+   // thread.  Once the checkpoint file name is set above,  Trick will
+   // automatically start the load checkpoint process at the top of the next Run
+   // or Freeze frame.  The checkpoint preload routine will transition the state
+   // to RESTORE_CHECKPOINT while Trick is loading the checkpoint file.
+
+   return;
 }
 
 /*!
  *  @job_class{freeze}
  */
-void SaveRestoreServices::requested_federation_restore_status(
-   bool status )
+void SaveRestoreServices::restore_waiting_for_checkpoint_load()
 {
-   if ( !status ) {
-      if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "SaveRestoreServices::requested_federation_restore_status():%d\n",
-                          __LINE__ );
+   // If Federation SaveRestore is not supported then return without action.
+   if ( this->restore_state == THLARestoreProcessEnum::RESTORE_UNSUPPORTED ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "HLA SaveRestore NOT supported!\n", MSG_WARNING );
       }
+      return;
+   }
+
+   // Check to see that the checkpoint_restart jobs ran successfully.
+   // If so, the restore_state should be THLARestoreProcessEnum::RESTORE_CHECKPOINT.
+   // If the restore_state is THLARestoreProcessEnum::RESTORE_FAILED then
+   // something went wrong and we need to notify the Federation.
+   if ( this->restore_state == THLARestoreProcessEnum::RESTORE_FAILED ) {
+      string restore_label_str;
+      StringUtilities::to_string( restore_label_str, restore_label );
+
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Restore failed for label: '" )
+                                      .append( restore_label_str )
+                                      .append( "'\n" ),
+                                   MSG_ERROR );
+
+      // Notify the Federation that we could not complete the Restore.
+      restore_failed_notification();
+
+      return;
+   }
+
+   // Check to see if we are still waiting for the Trick checkpoint to load.
+   // If so, the restore_state should be THLARestoreProcessEnum::RESTORE_INITIATED.
+   // If not, then we are not in the Restore state we think we should be in.
+   if ( this->restore_state == THLARestoreProcessEnum::RESTORE_INITIATED ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         if ( execution_control->process_timer.timeout( execution_control->process_timer.time() ) ) {
+            execution_control->process_timer.reset();
+            string restore_label_str;
+            StringUtilities::to_string( restore_label_str, restore_label );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                         string( "HLA Restore label: '" )
+                                            .append( restore_label_str )
+                                            .append( "'\n" ) );
+         }
+      }
+   } else {
+      string restore_label_str;
+      StringUtilities::to_string( restore_label_str, restore_label );
+      ostringstream errmsg;
+      errmsg << "Unexpected Restore state for label: " << restore_label_str << "\n"
+             << "   Expected state: RESTORE_INITIATED\n"
+             << "    Current state: " << TrickHLA::to_string( restore_state ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+   }
+
+   // NOTE: The Restore state will transition from RESTORE_INITIATED to
+   // RESTORE_CHECKPOINT once the Federate::checkpoint_preload job is called.
+
+   return;
+}
+
+/*!
+ * @job_class{scheduled}
+ */
+void SaveRestoreServices::restore_after_checkpoint_load()
+{
+   // If Federation SaveRestore is not supported then return without action.
+   if ( this->restore_state == THLARestoreProcessEnum::RESTORE_UNSUPPORTED ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "HLA SaveRestore NOT supported!\n", MSG_WARNING );
+      }
+      return;
+   }
+
+   // Make sure to reset the Save state.
+   if ( save_state != THLASaveProcessEnum::SAVE_NONE ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         string label_str;
+         StringUtilities::to_string( label_str, restore_label );
+         ostringstream errmsg;
+         errmsg << "Resetting Save state to THLASaveProcessEnum::SAVE_NONE!\n"
+                << " Label: '" << label_str << "'\n"
+                << " State: '" << TrickHLA::to_string( save_state ) << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      }
+      save_state = THLASaveProcessEnum::SAVE_NONE;
+   }
+
+   // Check to see if we are still waiting for the Trick checkpoint to load.
+   // If so, the restore_state should be THLARestoreProcessEnum::RESTORE_CHECKPOINT.
+   // If not, then we are not in the Restore state we think we should be in.
+   if ( this->restore_state != THLARestoreProcessEnum::RESTORE_CHECKPOINT ) {
+      string restore_label_str;
+      StringUtilities::to_string( restore_label_str, restore_label );
+      ostringstream errmsg;
+      errmsg << "Unexpected Restore state for label: '" << restore_label_str << "'\n"
+             << "   Expected state: RESTORE_CHECKPOINT\n"
+             << "    Current state: " << TrickHLA::to_string( restore_state ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+
+      return;
+   }
+
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Rebuilding HLA Handles.\n" );
+   }
+
+   // Restore the data constructs from loading the checkpoint file.
+   federate->restore_data_after_checkpoint();
+
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Rebuilt HLA federate state.\n" );
+   }
+
+   // Notify the Federation that we successfully completed the Restore.
+   restore_success_notification();
+
+   // Set the Restore state to RESTORE_WAITING_COMPLETION.
+   restore_state = THLARestoreProcessEnum::RESTORE_WAITING_COMPLETION;
+
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void SaveRestoreServices::restore_success_notification()
+{
+   if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+      string restore_label_str;
+      StringUtilities::to_string( restore_label_str, restore_label );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Restore succeeded for label: '" )
+                                      .append( restore_label_str )
+                                      .append( "'\n" ) );
+   }
+
+   // Macro to save the FPU Control Word register value.
+   TRICKHLA_SAVE_FPU_CONTROL_WORD;
+
+   // Tell the Federation that this federate completed the Restore.
+   try {
+      federate->get_RTI_ambassador()->federateRestoreComplete();
+   } catch ( RestoreNotRequested const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( FederateNotExecutionMember const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( SaveInProgress const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( NotConnected const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      federate->set_connection_lost();
+   } catch ( RTIinternalError const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   }
+
+   // Macro to restore the saved FPU Control Word register value.
+   TRICKHLA_RESTORE_FPU_CONTROL_WORD;
+   TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+
+   return;
+}
+
+/*!
+ *  @job_class{freeze}
+ */
+void SaveRestoreServices::restore_failed_notification()
+{
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+      string restore_label_str;
+      StringUtilities::to_string( restore_label_str, restore_label );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Restore failed for label: '" )
+                                      .append( restore_label_str )
+                                      .append( "'\n" ),
+                                   MSG_ERROR );
+   }
+
+   // Macro to save the FPU Control Word register value.
+   TRICKHLA_SAVE_FPU_CONTROL_WORD;
+
+   // Tell the Federation that this federate could not complete the Restore.
+   try {
+      federate->get_RTI_ambassador()->federateRestoreNotComplete();
+   } catch ( RestoreNotRequested const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( FederateNotExecutionMember const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( SaveInProgress const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( NotConnected const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      federate->set_connection_lost();
+   } catch ( RTIinternalError const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   }
+
+   // Macro to restore the saved FPU Control Word register value.
+   TRICKHLA_RESTORE_FPU_CONTROL_WORD;
+   TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+
+   return;
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+bool SaveRestoreServices::restore_waiting_for_completion()
+{
+   // If Federation SaveRestore is not supported then return without action.
+   if ( this->restore_state == THLARestoreProcessEnum::RESTORE_UNSUPPORTED ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "HLA SaveRestore NOT supported!\n", MSG_WARNING );
+      }
+      return ( false );
+   }
+
+   // If the restore_state is THLARestoreProcessEnum::RESTORE_FAILED then
+   // something went wrong and we need to notify the Federation.
+   if ( this->restore_state == THLARestoreProcessEnum::RESTORE_FAILED ) {
+      string restore_label_str;
+      StringUtilities::to_string( restore_label_str, restore_label );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Restore failed for label: '" )
+                                      .append( restore_label_str )
+                                      .append( "'\n" ),
+                                   MSG_ERROR );
+
+      // Notify the Federation that we could not complete the Restore.
+      restore_failed_notification();
+
+      return ( false );
+   }
+
+   // Check to see that the restore_after_checkpoint_load jobs ran successfully.
+   // If so, the restore_state should be either
+   // THLARestoreProcessEnum::RESTORE_WAITING_COMPLETION or
+   // THLARestoreProcessEnum::RESTORE_COMPLETE.
+   // If not, then we are not in the Restore state we think we should be in.
+   if ( ( this->restore_state != THLARestoreProcessEnum::RESTORE_WAITING_COMPLETION )
+        && ( this->restore_state != THLARestoreProcessEnum::RESTORE_COMPLETE ) ) {
+      string restore_label_str;
+      StringUtilities::to_string( restore_label_str, restore_label );
+      ostringstream errmsg;
+      errmsg << "Unexpected Restore state for label: '" << restore_label_str << "'\n"
+             << "   Expected state: RESTORE_WAITING_COMPLETION\n"
+             << "    Current state: " << TrickHLA::to_string( restore_state ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+
+      return ( false );
+   }
+
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+      if ( execution_control->process_timer.timeout( execution_control->process_timer.time() ) ) {
+         execution_control->process_timer.reset();
+         string restore_label_str;
+         StringUtilities::to_string( restore_label_str, restore_label );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "HLA Restore in progress for label: '" )
+                                         .append( restore_label_str )
+                                         .append( "'\n" ) );
+      }
+   }
+
+   return ( true );
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+void SaveRestoreServices::restore_succeeded()
+{
+
+   // Just return if HLA save and restore is not supported by the simulation
+   // initialization scheme selected by the user.
+   if ( !execution_control->is_save_and_restore_supported() ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         string label_str;
+         StringUtilities::to_string( label_str, restore_label );
+         ostringstream errmsg;
+         errmsg << "HLA SaveRestore NOT supported!\n Label:'" << label_str << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      }
+      return;
+   }
+
+   // Just return if we are not in the proper restore state.
+   if ( restore_state != THLARestoreProcessEnum::RESTORE_COMPLETE ) {
+      return;
+   }
+
+   //
+   // Now that the Federation has been Restored, we need to rebuild
+   // the Object and Interaction instances.
+   //
+
+   // Reset RTI data to the state it was in when Saved
+   object_service->setup_object_ref_attributes();
+   interaction_service->setup_interaction_ref_attributes();
+
+   object_service->setup_object_RTI_handles();
+   interaction_service->setup_interaction_RTI_handles();
+
+   object_service->set_all_object_instance_handles_by_name();
+
+   // Restore the federate handles for the joined federates.
+   restore_joined_federates();
+
+   // TODO: Does this need to be implemented?
+   // Restore interactions and sync points
+   // reinstate_sync_pts();
+
+   // Macro to save the FPU Control Word register value.
+   TRICKHLA_SAVE_FPU_CONTROL_WORD;
+   try {
+      HLAinteger64Time time;
+      federate->get_RTI_ambassador()->queryLogicalTime( time );
+      federate->time_management_service.set_granted_time( time );
+   } catch ( FederateNotExecutionMember const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( SaveInProgress const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( RestoreInProgress const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( NotConnected const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      federate->set_connection_lost();
+   } catch ( RTIinternalError const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   }
+
+   federate->time_management_service.set_requested_time_to_granted_time();
+
+   // Macro to restore the saved FPU Control Word register value.
+   TRICKHLA_RESTORE_FPU_CONTROL_WORD;
+   TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+
+   // TODO: Load the checkpoint base time units into the Int64BaseTime class
+   // so that all the HLA time representations use the correct base time.
+   //
+   // Refresh the HLA time constants given the HLA base time from the Save.
+   time_management_service->refresh_HLA_time_constants();
+
+   // Resume publishing HLA data.
+   federate->publish_data = true;
+
+   // The Restore is successfully completed!  So, return to nominal state.
+   restore_state = THLARestoreProcessEnum::RESTORE_NONE;
+
+   return;
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+void SaveRestoreServices::restore_failed()
+{
+   ostringstream errmsg;
+   string        restore_label_str;
+   StringUtilities::to_string( restore_label_str, restore_label );
+
+   // Just return if HLA save and restore is not supported by the simulation
+   // initialization scheme selected by the user.
+   if ( !execution_control->is_save_and_restore_supported() ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
+         errmsg << "HLA SaveRestore NOT supported!\n"
+                << " Label:'" << restore_label_str << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      }
+      return;
+   }
+
+   // Just return if we are not in the proper restore state.
+   if ( restore_state != THLARestoreProcessEnum::RESTORE_FAILED ) {
+      errmsg << "Unexpected Restore state for label: '" << restore_label_str << "'\n"
+             << "   Expected state: RESTORE_FAILED\n"
+             << "    Current state: " << TrickHLA::to_string( restore_state ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
+      return;
+   }
+
+   // Really all we can do from here is to resign and shutdown.
+   federate->resign();
+   federate->destroy();
+
+   // We don't know what the state of memory is in the simulation.
+   // As a result, we cannot count on the TrickHLA shutdown jobs
+   // working as expected.  In fact, they wil most likely generate
+   // a SIGSEGV.  So, we tell TrickHLA to bypass the shutdown jobs
+   // that it knows about.
+   federate->shutdown_called = true;
+
+   // Tell Trick NOT to generate a terminating checkpoint.
+   // This would call the TrickHLA checkpoint jobs.  We DO NOT
+   // want that.
+   the_cpr->set_end_checkpoint( false );
+
+   // Print out message and terminate.
+   errmsg << "Restore failed for label: " << restore_label_str << "\n";
+   DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+
+   return;
+}
+
+/*!
+ *  @job_class{scheduled}
+ */
+void SaveRestoreServices::restore_joined_federates()
+{
+   // Loop through the joined federates.
+   for ( auto &joined_fed_item : federate->joined_federates_map ) {
+
+      // Get the known federate reference.
+      KnownFederate &joined_federate = joined_fed_item.second;
 
       // Macro to save the FPU Control Word register value.
       TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
-      federate->get_fed_ambassador()->set_federation_restore_status_response_to_echo();
+      // Get the federate handle by name from the RTI ambassador.
       try {
-         federate->get_RTI_ambassador()->queryFederationRestoreStatus();
+         joined_federate.federate_handle = federate->get_RTI_ambassador()->getFederateHandle( joined_federate.name );
+      } catch ( NameNotFound const &e ) {
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( FederateNotExecutionMember const &e ) {
-         message_publish( MSG_WARNING, "SaveRestoreServices::requested_federation_restore_status():%d EXCEPTION: FederateNotExecutionMember\n",
-                          __LINE__ );
-      } catch ( SaveInProgress const &e ) {
-         message_publish( MSG_WARNING, "SaveRestoreServices::requested_federation_restore_status():%d EXCEPTION: SaveInProgress\n",
-                          __LINE__ );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( NotConnected const &e ) {
-         message_publish( MSG_WARNING, "SaveRestoreServices::requested_federation_restore_status():%d EXCEPTION: NotConnected\n",
-                          __LINE__ );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
          federate->set_connection_lost();
       } catch ( RTIinternalError const &e ) {
-         message_publish( MSG_WARNING, "SaveRestoreServices::requested_federation_restore_status():%d EXCEPTION: RTIinternalError\n",
-                          __LINE__ );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       }
 
       // Macro to restore the saved FPU Control Word register value.
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
    }
+
+   return;
 }
 
-void SaveRestoreServices::print_requested_federation_restore_status(
-   FederateRestoreStatusVector const &status_vector )
-{
-   FederateRestoreStatusVector::const_iterator vector_iter;
-
-   // dump the contents...
-   ostringstream msg;
-   // load the first element from 'theFederateRestoreStatusVector'.
-   vector_iter = status_vector.begin();
-
-   // Determine if were successful.
-   while ( vector_iter != status_vector.end() ) {
-
-      // dump the contents, for now...
-      string id_name;
-      StringUtilities::to_string( id_name, vector_iter->preRestoreHandle );
-      msg << "SaveRestoreServices::print_requested_federation_restore_status() " << __LINE__
-          << "pre-restore fed_id=" << id_name;
-      StringUtilities::to_string( id_name, vector_iter->postRestoreHandle );
-      msg << ", post-restore fed_id =" << id_name
-          << ", status matrix:" << endl
-          << "   NO_RESTORE_IN_PROGRESS="
-          << ( vector_iter->status == NO_RESTORE_IN_PROGRESS ) << endl
-          << "   FEDERATE_RESTORE_REQUEST_PENDING="
-          << ( vector_iter->status == FEDERATE_RESTORE_REQUEST_PENDING ) << endl
-          << "   FEDERATE_WAITING_FOR_RESTORE_TO_BEGIN="
-          << ( vector_iter->status == FEDERATE_WAITING_FOR_RESTORE_TO_BEGIN ) << endl
-          << "   FEDERATE_PREPARED_TO_RESTORE="
-          << ( vector_iter->status == FEDERATE_PREPARED_TO_RESTORE ) << endl
-          << "   FEDERATE_RESTORING="
-          << ( vector_iter->status == FEDERATE_RESTORING ) << endl
-          << "   FEDERATE_WAITING_FOR_FEDERATION_TO_RESTORE="
-          << ( vector_iter->status == FEDERATE_WAITING_FOR_FEDERATION_TO_RESTORE )
-          << endl;
-      // Load the next element from 'theFederateRestoreStatusVector'.
-      ++vector_iter;
-   }
-   message_publish( MSG_NORMAL, msg.str().c_str() );
-}
-
-void SaveRestoreServices::process_requested_federation_restore_status(
-   FederateRestoreStatusVector const &status_vector )
-{
-   FederateRestoreStatusVector::const_iterator vector_iter;
-   FederateRestoreStatusVector::const_iterator vector_end;
-   vector_iter = status_vector.begin();
-   vector_end  = status_vector.end();
-
-   // If any of our federates have a restore in progress, we will NOT initiate restore
-   this->initiate_restore_flag = true;
-
-   // while there are elements in Federate Restore Status Vector...
-   while ( vector_iter != vector_end ) {
-      if ( vector_iter->status != NO_RESTORE_IN_PROGRESS ) {
-         this->initiate_restore_flag = false;
-         break;
-      }
-      ++vector_iter;
-   }
-
-   // only initiate if all federates do not have restore in progress
-   if ( this->initiate_restore_flag ) {
-      this->restore_process = INITIATE_RESTORE;
-   }
-
-   // indicate that the request has completed...
-   restore_request_complete = true;
-}
-
-void SaveRestoreServices::process_requested_federation_save_status(
-   FederateHandleSaveStatusPairVector const &status_vector )
-{
-   FederateHandleSaveStatusPairVector::const_iterator vector_iter;
-   FederateHandleSaveStatusPairVector::const_iterator vector_end;
-   vector_iter = status_vector.begin();
-   vector_end  = status_vector.end();
-
-   // If any of our federates have a save in progress, we will NOT initiate save
-   initiate_save_flag = true;
-
-   // while there are elements in Federate Save Status Vector...
-   while ( initiate_save_flag && ( vector_iter != vector_end ) ) {
-      if ( vector_iter->second != RTI1516_NAMESPACE::NO_SAVE_IN_PROGRESS ) {
-         initiate_save_flag = false;
-      }
-      ++vector_iter;
-   }
-
-   // indicate that the request has completed...
-   save_request_complete = true;
-}
-
-void SaveRestoreServices::print_restore_failure_reason(
+void SaveRestoreServices::restore_failed_print_reason(
    RestoreFailureReason reason )
 {
-   // dump the contents...
-   ostringstream msg;
-
-   if ( reason == RTI_UNABLE_TO_RESTORE ) {
-      msg << "SaveRestoreServices::print_restore_failure_reason():" << __LINE__
-          << " failure reason=\"RTI_UNABLE_TO_RESTORE\"" << endl;
+   switch ( reason ) {
+      case RTI_UNABLE_TO_RESTORE:
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failure reason: RTI_UNABLE_TO_RESTORE\n" );
+         break;
+      case FEDERATE_REPORTED_FAILURE_DURING_RESTORE:
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failure reason: FEDERATE_REPORTED_FAILURE_DURING_RESTORE\n" );
+         break;
+      case FEDERATE_RESIGNED_DURING_RESTORE:
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failure reason: FEDERATE_RESIGNED_DURING_RESTORE\n" );
+         break;
+      case RTI_DETECTED_FAILURE_DURING_RESTORE:
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failure reason: RTI_DETECTED_FAILURE_DURING_RESTORE\n" );
+         break;
+      case RESTORE_ABORTED:
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failure reason: RESTORE_ABORTED\n" );
+         break;
+      default:
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failure reason: UNKNOWN\n" );
+         break;
    }
-   if ( reason == FEDERATE_REPORTED_FAILURE_DURING_RESTORE ) {
-      msg << "SaveRestoreServices::print_restore_failure_reason():" << __LINE__
-          << " failure reason=\"FEDERATE_REPORTED_FAILURE_DURING_RESTORE\"" << endl;
-   }
-   if ( reason == FEDERATE_RESIGNED_DURING_RESTORE ) {
-      msg << "SaveRestoreServices::print_restore_failure_reason():" << __LINE__
-          << " failure reason=\"FEDERATE_RESIGNED_DURING_RESTORE\"" << endl;
-   }
-   if ( reason == RTI_DETECTED_FAILURE_DURING_RESTORE ) {
-      msg << "SaveRestoreServices::print_restore_failure_reason():" << __LINE__
-          << " failure reason=\"RTI_DETECTED_FAILURE_DURING_RESTORE\"" << endl;
-   }
-   message_publish( MSG_NORMAL, msg.str().c_str() );
-
-   this->federation_restore_failed_callback_complete = true;
-}
-
-void SaveRestoreServices::print_save_failure_reason(
-   SaveFailureReason reason )
-{
-   // dump the contents...
-   ostringstream msg;
-
-   if ( reason == RTI_UNABLE_TO_SAVE ) {
-      msg << "SaveRestoreServices::print_save_failure_reason():" << __LINE__
-          << " failure reason=\"RTI_UNABLE_TO_SAVE\"" << endl;
-   }
-   if ( reason == FEDERATE_REPORTED_FAILURE_DURING_SAVE ) {
-      msg << "SaveRestoreServices::print_save_failure_reason():" << __LINE__
-          << " failure reason=\"FEDERATE_REPORTED_FAILURE_DURING_SAVE\"" << endl;
-   }
-   if ( reason == FEDERATE_RESIGNED_DURING_SAVE ) {
-      msg << "SaveRestoreServices::print_save_failure_reason():" << __LINE__
-          << " failure reason=\"FEDERATE_RESIGNED_DURING_SAVE\"" << endl;
-   }
-   if ( reason == RTI_DETECTED_FAILURE_DURING_SAVE ) {
-      msg << "SaveRestoreServices::print_save_failure_reason():" << __LINE__
-          << " failure reason=\"=RTI_DETECTED_FAILURE_DURING_SAVE\"" << endl;
-   }
-   if ( reason == SAVE_TIME_CANNOT_BE_HONORED ) {
-      msg << "SaveRestoreServices::print_save_failure_reason():" << __LINE__
-          << " failure reason=\"SAVE_TIME_CANNOT_BE_HONORED\"" << endl;
-   }
-   message_publish( MSG_NORMAL, msg.str().c_str() );
-}
-
-/*!
- *  @job_class{environment}
- */
-void SaveRestoreServices::set_checkpoint_file_name(
-   string const &name ) // IN: -- checkpoint file name
-{
-   this->checkpoint_file_name = name;
-   StringUtilities::to_wstring( this->save_name, name );
-}
-
-/*!
- *  @job_class{environment}
- */
-void SaveRestoreServices::initiate_save_announce()
-{
-   // Just return if HLA save and restore is not supported by the simulation
-   // initialization scheme selected by the user.
-   if ( !federate->get_execution_control()->is_save_and_restore_supported() ) {
-      return;
-   }
-
-   if ( this->save_label_generated ) {
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_WARNING, "SaveRestoreServices::initiate_save_announce():%d save_label already generated for federate '%s'\n",
-                          __LINE__, federate->get_federate_name().c_str() );
-      }
-      return;
-   }
-
-   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::initiate_save_announce():%d Checkpoint filename:'%s'\n",
-                       __LINE__, checkpoint_file_name.c_str() );
-   }
-
-   // Save the checkpoint_file_name into 'save_label'
-   this->save_label = this->checkpoint_file_name;
-
-   this->save_label_generated = true;
-}
-
-void SaveRestoreServices::initiate_restore_announce(
-   string const &restore_name_label )
-{
-   // Just return if HLA save and restore is not supported by the simulation
-   // initialization scheme selected by the user.
-   if ( !federate->get_execution_control()->is_save_and_restore_supported() ) {
-      return;
-   }
-
-   this->restore_label = restore_name_label;
-
-   // Wide String restore label
-   wstring ws_restore_label;
-   StringUtilities::to_wstring( ws_restore_label, this->restore_label );
-
-   // Macro to save the FPU Control Word register value.
-   TRICKHLA_SAVE_FPU_CONTROL_WORD;
-
-   // figure out if anybody else requested a RESTORE before initiating the RESTORE!
-   // change context to process for the status request...
-   this->restore_request_complete = false;
-   federate->get_fed_ambassador()->set_federation_restore_status_response_to_process();
-   request_federation_restore_status();
-   wait_for_restore_status_to_complete();
-
-   if ( this->restore_process == INITIATE_RESTORE ) {
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         string name_str;
-         StringUtilities::to_string( name_str, ws_restore_label );
-         message_publish( MSG_NORMAL, "SaveRestoreServices::initiate_restore_announce():%d \
-restore_process == INITIATE_RESTORE, Telling RTI to request federation \
-restore with label '%s'.\n",
-                          __LINE__, name_str.c_str() );
-      }
-      try {
-         federate->get_RTI_ambassador()->requestFederationRestore( ws_restore_label );
-         this->restore_process = RESTORE_IN_PROGRESS;
-
-         // Save the # of running_feds at the time federation restore is initiated.
-         // this way, when the count decreases, we know someone has resigned!
-         this->running_feds_count_at_time_of_restore = this->running_feds_count;
-      } catch ( FederateNotExecutionMember const &e ) {
-         message_publish( MSG_WARNING, "SaveRestoreServices::initiate_restore_announce():%d EXCEPTION: FederateNotExecutionMember\n",
-                          __LINE__ );
-         this->restore_process = NO_RESTORE;
-      } catch ( SaveInProgress const &e ) {
-         message_publish( MSG_WARNING, "SaveRestoreServices::initiate_restore_announce():%d EXCEPTION: SaveInProgress\n",
-                          __LINE__ );
-         this->restore_process = NO_RESTORE;
-      } catch ( RestoreInProgress const &e ) {
-         message_publish( MSG_WARNING, "SaveRestoreServices::initiate_restore_announce():%d EXCEPTION: RestoreInProgress\n",
-                          __LINE__ );
-      } catch ( NotConnected const &e ) {
-         message_publish( MSG_WARNING, "SaveRestoreServices::initiate_restore_announce():%d EXCEPTION: NotConnected\n",
-                          __LINE__ );
-         federate->set_connection_lost();
-      } catch ( RTIinternalError const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-
-         message_publish( MSG_WARNING, "SaveRestoreServices::initiate_restore_announce():%d EXCEPTION: RTIinternalError: '%s'\n",
-                          __LINE__, rti_err_msg.c_str() );
-         this->restore_process = NO_RESTORE;
-      }
-   } else {
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_WARNING, "SaveRestoreServices::initiate_restore_announce():%d \
-After communicating with RTI, restore_process != INITIATE_RESTORE, \
-Something went WRONG!\n",
-                          __LINE__ );
-      }
-   }
-
-   // Macro to restore the saved FPU Control Word register value.
-   TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-   TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-}
-
-void SaveRestoreServices::complete_restore()
-{
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "SaveRestoreServices::complete_restore():%d\n",
-                       __LINE__ );
-   }
-
-   if ( this->restore_process != RESTORE_IN_PROGRESS ) {
-      if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "SaveRestoreServices::complete_restore():%d Restore Process != RESTORE_IN_PROGRESS.\n",
-                          __LINE__ );
-      }
-      return;
-   }
-
-   if ( !this->start_to_restore ) {
-      if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "SaveRestoreServices::complete_restore():%d Start to restore flag is false so set restore_completed = true.\n",
-                          __LINE__ );
-      }
-      restore_completed = true;
-   }
-}
-
-/*!
- *  @job_class{checkpoint}
- */
-void SaveRestoreServices::convert_sync_pts()
-{
-   // Dispatch to the ExecutionControl specific process.
-   federate->get_execution_control()->convert_loggable_sync_pts();
-}
-
-void SaveRestoreServices::reinstate_logged_sync_pts()
-{
-   // Dispatch to the ExecutionControl specific process.
-   federate->get_execution_control()->reinstate_logged_sync_pts();
-}
-
-void SaveRestoreServices::check_HLA_save_directory()
-{
-   // If the save directory is not specified, set it to the current RUN directory
-   if ( HLA_save_directory.empty() ) {
-
-      string const run_dir = command_line_args_get_output_dir();
-      string const def_dir = command_line_args_get_default_dir();
-
-      // build a absolute path to the RUN directory by combining default_dir
-      // and run_dir from the EXECUTIVE.
-      this->HLA_save_directory = def_dir + "/" + run_dir;
-   }
-}
-
-/*! @brief Set the federate has begun execution state. */
-void SaveRestoreServices::set_federate_has_begun_execution()
-{
-   execution_has_begun = true;
-   federate->joined_federate_name_map.clear(); // clear out joined federate names
-   check_HLA_save_directory();
 }

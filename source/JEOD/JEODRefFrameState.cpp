@@ -24,7 +24,6 @@ NASA, Johnson Space Center\n
 
 @tldh
 @trick_link_dependency{../SpaceFOM/RefFrameBase.cpp}
-@trick_link_dependency{JEODRefFrameState.cpp}
 
 @revs_title
 @revs_begin
@@ -34,27 +33,25 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
-#include <ostream>
 #include <sstream>
+#include <string>
 
 // JEOD model includes.
 #include "environment/time/include/time_tt.hh"
-#include "utils/quaternion/include/quat.hh"
-#include "utils/ref_frames/include/ref_frame_state.hh"
+#include "utils/quaternion/include/quat.hh"            // NOLINT(misc-header-include-cycle)
+#include "utils/ref_frames/include/ref_frame_state.hh" // NOLINT(misc-header-include-cycle)
 
 // JEOD includes.
 #include "JEOD/JEODRefFrameState.hh"
 
 // Trick includes.
 #include "trick/exec_proto.h"
-#include "trick/message_proto.h"
-#include "trick/message_type.h"
 
 // SpaceFOM includes.
 #include "SpaceFOM/QuaternionData.hh"
 #include "SpaceFOM/RefFrameBase.hh"
 #include "SpaceFOM/RefFrameData.hh"
+#include "SpaceFOM/SpaceTimeCoordinateData.hh"
 
 // TrickHLA includes.
 #include "TrickHLA/Attribute.hh"
@@ -64,16 +61,13 @@ using namespace std;
 using namespace TrickHLA;
 using namespace SpaceFOM;
 
-#define REF_FRAME_PACKING_DEBUG 0
-#define REF_FRAME_PACKING_EXTRA_DEBUG 0
-
 /*!
  * @job_class{initialization}
  */
 JEODRefFrameState::JEODRefFrameState()
    : RefFrameBase(),
-     time_tt( NULL ),
-     ref_frame_state( NULL )
+     time_tt( nullptr ),
+     ref_frame_state( nullptr )
 {
    return;
 }
@@ -105,19 +99,19 @@ JEODRefFrameState::~JEODRefFrameState()
 void JEODRefFrameState::initialize()
 {
    // Check for the reference frame data.
-   if ( this->ref_frame_state == NULL ) {
+   if ( this->ref_frame_state == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::JEODRefFrameState::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL reference frame data: " << this->packing_data.name << "\n";
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Unexpected nullptr reference frame data: "
+             << this->packing_data.name << "\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Check for the JEOD time reference.
-   if ( this->time_tt == NULL ) {
+   if ( this->time_tt == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::JEODRefFrameState::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL time reference: " << this->packing_data.name << "\n";
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Unexpected nullptr time reference: "
+             << this->packing_data.name << "\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Mark this as initialized.
@@ -132,13 +126,13 @@ void JEODRefFrameState::pack_from_working_data()
    int iinc;
 
    // Set the reference frame name and parent frame name.
-   // if ( packing_data.name != NULL ) {
+   // if ( packing_data.name != nullptr ) {
    // NOTE: We don't currently support renaming an ReferenceFrame for JEOD
    // based applications.  The changed name is updated in the RefFrameBase
    // name attribute but we do not do anything with it now.
    //}
 
-   // if ( packing_data.parent_name != NULL ) {
+   // if ( packing_data.parent_name != nullptr ) {
    // NOTE: We don't currently support reparenting a ReferenceFrame for JEOD
    // based applications.  The changed the ReferencFrame parent name is
    // ignored for now.
@@ -162,7 +156,7 @@ void JEODRefFrameState::pack_from_working_data()
 
    if ( debug ) {
       ostringstream msg;
-      msg << "JEODRefFrameState::pack_from_working_data():" << __LINE__ << "\n"
+      msg << "\n"
           << "\tSim Sec: " << exec_get_sim_time() << "\n"
           << "\tSeconds: " << ( time_tt->trunc_julian_time * 86400.0 ) << "\n"
           << "\tDate: " << time_tt->calendar_year
@@ -172,7 +166,7 @@ void JEODRefFrameState::pack_from_working_data()
           << ":" << time_tt->calendar_minute
           << ":" << time_tt->calendar_second << "\n"
           << "\n";
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 
@@ -222,7 +216,7 @@ void JEODRefFrameState::unpack_into_working_data()
 
    if ( debug ) {
       ostringstream msg;
-      msg << "JEODRefFrameState::unpack_into_working_data():" << __LINE__ << "\n"
+      msg << "\n"
           << "\tSim Sec: " << exec_get_sim_time() << "\n"
           << "\tSeconds: " << ( time_tt->trunc_julian_time * 86400.0 ) << "\n"
           << "\tDate: " << time_tt->calendar_year
@@ -232,7 +226,7 @@ void JEODRefFrameState::unpack_into_working_data()
           << ":" << time_tt->calendar_minute
           << ":" << time_tt->calendar_second << "\n"
           << "\n";
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 
@@ -243,22 +237,20 @@ void JEODRefFrameState::set_data(
    jeod::TimeTT        *time_tt_in,
    jeod::RefFrameState *ref_frame_state_ptr )
 {
-
    // Set the reference to the reference frame.
-   if ( ref_frame_state_ptr == NULL ) {
+   if ( ref_frame_state_ptr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::JEODRefFrameState::pre_initialize():" << __LINE__
-             << " ERROR: Unexpected NULL reference frame: " << this->packing_data.name << "\n";
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Unexpected nullptr reference frame: " << this->packing_data.name << "\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
    this->ref_frame_state = ref_frame_state_ptr;
 
    // Set the JEOD time reference.
-   if ( time_tt_in == NULL ) {
+   if ( time_tt_in == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::JEODRefFrameState::pre_initialize():" << __LINE__
-             << " ERROR: Unexpected NULL time reference: " << this->packing_data.name << "\n";
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Unexpected nullptr time reference: "
+             << this->packing_data.name << "\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
    time_tt = time_tt_in;
 }

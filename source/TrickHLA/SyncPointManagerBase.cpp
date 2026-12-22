@@ -36,25 +36,33 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstddef>
-#include <ostream>
+#include <cstdint>
 #include <sstream>
 #include <string>
 
 // Trick includes.
-#include "trick/memorymanager_c_intf.h"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // TrickHLA includes.
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/Federate.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
+#include "TrickHLA/MemoryServices.hh"
+#include "TrickHLA/MemoryServices_impl.hh" // NOLINT(misc-include-cleaner)
+#include "TrickHLA/SyncPoint.hh"
 #include "TrickHLA/SyncPointList.hh"
 #include "TrickHLA/SyncPointManagerBase.hh"
 #include "TrickHLA/Types.hh"
-#include "TrickHLA/time/Int64Time.hh"
+#include "TrickHLA/utils/MutexLock.hh"
 #include "TrickHLA/utils/MutexProtection.hh"
+#include "TrickHLA/utils/SleepTimeout.hh"
 #include "TrickHLA/utils/StringUtilities.hh"
+#include "TrickHLA/utils/Utilities.hh"
+
+namespace TrickHLA
+{
+class Int64Time;
+}
 
 // C++11 deprecated dynamic exception specifications for a function so we need
 // to silence the warnings coming from the IEEE 1516 declared functions.
@@ -66,8 +74,14 @@ NASA, Johnson Space Center\n
 
 // HLA include files.
 #include "RTI/Enums.h"
-#include "RTI/Typedefs.h"
-#include "RTI/VariableLengthData.h"
+#include "RTI/Exception.h"
+#include "RTI/RTIambassador.h"
+#include "RTI/Typedefs.h" // IWYU pragma: keep
+
+namespace RTI1516_NAMESPACE
+{
+class VariableLengthData;
+}
 
 #if defined( IEEE_1516_2010 )
 #   pragma GCC diagnostic pop
@@ -82,13 +96,8 @@ using namespace TrickHLA;
  */
 SyncPointManagerBase::SyncPointManagerBase()
    : mutex(),
-#if SYNC_POINT_LIST_TMM_ARRAY
-     sync_pnt_lists( NULL ),
-     sync_pnt_lists_count( 0 ),
-#else
      sync_pnt_lists(),
-#endif
-     federate( NULL )
+     federate( nullptr )
 {
    return;
 }
@@ -99,12 +108,7 @@ SyncPointManagerBase::SyncPointManagerBase()
 SyncPointManagerBase::SyncPointManagerBase(
    Federate *fed )
    : mutex(),
-#if SYNC_POINT_LIST_TMM_ARRAY
-     sync_pnt_lists( NULL ),
-     sync_pnt_lists_count( 0 ),
-#else
      sync_pnt_lists(),
-#endif
      federate( fed )
 {
    return;
@@ -128,148 +132,65 @@ void SyncPointManagerBase::setup(
 {
    this->federate = fed;
 
-   if ( this->federate == NULL ) {
-      ostringstream errmsg;
-      errmsg << "SyncPointManagerBase::setup():" << __LINE__
-             << " ERROR: Unexpected NULL federate pointer." << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( this->federate == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr federate pointer.\n" );
       return;
-   }
-
-#if SYNC_POINT_LIST_TMM_ARRAY
-   for ( int index = 0; index < sync_pnt_lists_count; ++index ) {
-#else
-   for ( int index = 0; index < sync_pnt_lists.size(); ++index ) {
-#endif
-      sync_pnt_lists[index]->setup( this->federate );
    }
 }
 
 void SyncPointManagerBase::clear()
 {
-#if SYNC_POINT_LIST_TMM_ARRAY
-   if ( sync_pnt_lists != NULL ) {
-      for ( int index = 0; index < sync_pnt_lists_count; ++index ) {
-         if ( sync_pnt_lists[index] != NULL ) {
-            sync_pnt_lists[index]->clear();
-            TMM_delete_var_a( sync_pnt_lists[index] );
-            sync_pnt_lists[index] = NULL;
-         }
-      }
-      TMM_delete_var_a( sync_pnt_lists );
-      sync_pnt_lists_count = 0;
-      sync_pnt_lists       = NULL;
-   }
-#else
    // Clear/remove everything from the list.
    while ( !sync_pnt_lists.empty() ) {
-      if ( *sync_pnt_lists.begin() != NULL ) {
-         delete ( *sync_pnt_lists.begin() );
-         sync_pnt_lists.erase( sync_pnt_lists.begin() );
-      }
+      MemoryServices::delete_var( sync_pnt_lists.back() );
+      sync_pnt_lists.back() = nullptr;
+      sync_pnt_lists.pop_back();
    }
    sync_pnt_lists.clear();
-#endif
-}
-
-int SyncPointManagerBase::get_list_index_for_sync_point(
-   wstring const &label )
-{
-   MutexProtection const auto_unlock_mutex( &mutex );
-
-#if SYNC_POINT_LIST_TMM_ARRAY
-   for ( int index = 0; index < sync_pnt_lists_count; ++index ) {
-#else
-   for ( int index = 0; index < sync_pnt_lists.size(); ++index ) {
-#endif
-      if ( sync_pnt_lists[index]->contains( label ) ) {
-         return index;
-      }
-   }
-   return -1;
-}
-
-int SyncPointManagerBase::get_list_index_for_list_name(
-   string const &list_name )
-{
-   MutexProtection const auto_unlock_mutex( &mutex );
-
-#if SYNC_POINT_LIST_TMM_ARRAY
-   for ( int index = 0; index < sync_pnt_lists_count; ++index ) {
-#else
-   for ( int index = 0; index < sync_pnt_lists.size(); ++index ) {
-#endif
-      if ( list_name.compare( sync_pnt_lists[index]->get_list_name() ) == 0 ) {
-         return index;
-      }
-   }
-   return -1;
 }
 
 SyncPtStateEnum SyncPointManagerBase::get_sync_point_state(
-   std::wstring const &label )
+   wstring const &label )
 {
-#if SYNC_POINT_LIST_TMM_ARRAY
-   for ( int index = 0; index < sync_pnt_lists_count; ++index ) {
-#else
-   for ( int index = 0; index < sync_pnt_lists.size(); ++index ) {
-#endif
-      if ( sync_pnt_lists[index]->contains( label ) ) {
-         return sync_pnt_lists[index]->get_state( label );
-      }
-   }
-   return TrickHLA::SYNC_PT_STATE_UNKNOWN;
+   SyncPoint const *sp = get_sync_point( label );
+   return ( ( sp != nullptr ) ? sp->get_state() : TrickHLA::SYNC_PT_STATE_UNKNOWN );
 }
 
 bool SyncPointManagerBase::add_sync_point_list(
    string const &list_name )
 {
+
    MutexProtection const auto_unlock_mutex( &mutex );
 
    // Create the named list only if it does not already exist.
    if ( !contains_sync_point_list_name( list_name ) ) {
 
-#if SYNC_POINT_LIST_TMM_ARRAY
-      // Use a Trick memory managed allocation so we can checkpoint it.
-      if ( sync_pnt_lists == NULL ) {
-         // Allocate the list.
-         sync_pnt_lists = static_cast< SyncPointList ** >( TMM_declare_var_1d( "TrickHLA::SyncPointList *", 1 ) );
-      } else {
-         // Resize the list.
-         sync_pnt_lists = static_cast< SyncPointList ** >( TMM_resize_array_1d_a( sync_pnt_lists, ( sync_pnt_lists_count + 1 ) ) );
-      }
-      if ( sync_pnt_lists == NULL ) {
+      // Allocate a new sync point list and add it to the sync_pnt_lists.
+      // FIXME: We need to use a named allocation to keep Trick STL checkpoint happy.
+      size_t       cdims[]              = { 1 };
+      string const sync_point_list_name = string( "SyncPointList_" ) + list_name;
+
+      SyncPointList *list = nullptr;
+      list                = MemoryServices::declare_var( list,
+                                                         "TrickHLA::SyncPointList",
+                                                         0,
+                                                         sync_point_list_name,
+                                                         1,
+                                                         cdims );
+      if ( list == nullptr ) {
          ostringstream errmsg;
-         errmsg << "SyncPointManagerBase::add_sync_point_list():" << __LINE__
-                << " ERROR: Could not allocate memory for the sync-point lists!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         errmsg << "Cannot allocate Trick Managed Memory for TrickHLA::SyncPointList named '"
+                << list_name << "'!\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return false;
       }
 
-      // Allocate the new Sync-Point List and add it to the end of the array.
-      sync_pnt_lists[sync_pnt_lists_count] = static_cast< SyncPointList * >( TMM_declare_var_1d( "TrickHLA::SyncPointList", 1 ) );
-      if ( sync_pnt_lists[sync_pnt_lists_count] == NULL ) {
-         ostringstream errmsg;
-         errmsg << "SyncPointManagerBase::add_sync_point_list():" << __LINE__
-                << " ERROR: Could not allocate memory for the sync-point list at array index:"
-                << sync_pnt_lists_count << " for sync-point list '"
-                << list_name << "'!" << endl;
-         DebugHandler::terminate( errmsg.str() );
-         return false;
-      }
-      sync_pnt_lists[sync_pnt_lists_count]->set_list_name( list_name );
-      sync_pnt_lists[sync_pnt_lists_count]->set_mutex( this->mutex );
-      sync_pnt_lists[sync_pnt_lists_count]->set_federate( this->federate );
-
-      // Update the count to match the successful new array allocation.
-      ++sync_pnt_lists_count;
-
-#else
-      sync_pnt_lists.push_back( new SyncPointList( list_name, this->mutex, this->federate ) );
-#endif
+      list->set_list_name( list_name );
+      sync_pnt_lists.push_back( list );
 
       return true;
    }
+
    return false;
 }
 
@@ -279,44 +200,40 @@ bool SyncPointManagerBase::add_sync_point(
 {
    MutexProtection const auto_unlock_mutex( &mutex );
 
+   // Check for the label being in any of the lists.
    if ( contains_sync_point( label ) ) {
       string label_str;
       StringUtilities::to_string( label_str, label );
       ostringstream errmsg;
-      errmsg << "SyncPointManagerBase::add_sync_point():" << __LINE__
-             << " ERROR: The sync-point label '" << label_str
-             << "' has already been added!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "The sync-point label '" << label_str
+             << "' has already been added!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return false;
    }
 
-   // Add the named list if it does not exist.
-   int index = get_list_index_for_list_name( list_name );
-   if ( index < 0 ) {
+   SyncPointList *sp_list = get_sync_point_list( list_name );
+   if ( sp_list == nullptr ) {
       if ( !add_sync_point_list( list_name ) ) {
          ostringstream errmsg;
-         errmsg << "SyncPointManagerBase::add_sync_point():" << __LINE__
-                << " ERROR: Could not add the named sync-point list for '"
-                << list_name << "'!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         errmsg << "Could not add the named sync-point list for '"
+                << list_name << "'!\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return false;
       }
-      index = get_list_index_for_list_name( list_name );
+      sp_list = get_sync_point_list( list_name );
    }
 
-   // Add the sync-point label to the named list.
-   if ( ( index >= 0 ) && sync_pnt_lists[index]->add( label ) ) {
+   if ( ( sp_list != nullptr ) && sp_list->add( label ) ) {
       return true;
    }
 
    string label_str;
    StringUtilities::to_string( label_str, label );
    ostringstream errmsg;
-   errmsg << "SyncPointManagerBase::add_sync_point():" << __LINE__
-          << " ERROR: Could not add the sync-point label '"
+   errmsg << "Could not add the sync-point label '"
           << label_str << "' to the named sync-point list '"
-          << list_name << "'!" << endl;
-   DebugHandler::terminate( errmsg.str() );
+          << list_name << "'!\n";
+   DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    return false;
 }
 
@@ -331,40 +248,37 @@ bool SyncPointManagerBase::add_sync_point(
       string label_str;
       StringUtilities::to_string( label_str, label );
       ostringstream errmsg;
-      errmsg << "SyncPointManagerBase::add_sync_point():" << __LINE__
-             << " ERROR: The sync-point label '" << label_str
-             << "' has already been added!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "The sync-point label '" << label_str
+             << "' has already been added!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return false;
    }
 
    // Add the named list if it does not exist.
-   int index = get_list_index_for_list_name( list_name );
-   if ( index < 0 ) {
+   SyncPointList *sp_list = get_sync_point_list( list_name );
+   if ( sp_list == nullptr ) {
       if ( !add_sync_point_list( list_name ) ) {
          ostringstream errmsg;
-         errmsg << "SyncPointManagerBase::add_sync_point():" << __LINE__
-                << " ERROR: Could not add the named sync-point list for '"
-                << list_name << "'!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         errmsg << "Could not add the named sync-point list for '"
+                << list_name << "'!\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return false;
       }
-      index = get_list_index_for_list_name( list_name );
+      sp_list = get_sync_point_list( list_name );
    }
 
    // Add the sync-point label with time to the named list.
-   if ( ( index >= 0 ) && sync_pnt_lists[index]->add( label, time ) ) {
+   if ( ( sp_list != nullptr ) && sp_list->add( label, time ) ) {
       return true;
    }
 
    string label_str;
    StringUtilities::to_string( label_str, label );
    ostringstream errmsg;
-   errmsg << "SyncPointManagerBase::add_sync_point():" << __LINE__
-          << " ERROR: Could not add the sync-point label '"
+   errmsg << "Could not add the sync-point label '"
           << label_str << "' to the named sync-point list '"
-          << list_name << "'!" << endl;
-   DebugHandler::terminate( errmsg.str() );
+          << list_name << "'!\n";
+   DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    return false;
 }
 
@@ -373,12 +287,8 @@ bool SyncPointManagerBase::contains_sync_point(
 {
    MutexProtection const auto_unlock_mutex( &mutex );
 
-#if SYNC_POINT_LIST_TMM_ARRAY
-   for ( int index = 0; index < sync_pnt_lists_count; ++index ) {
-#else
-   for ( int index = 0; index < sync_pnt_lists.size(); ++index ) {
-#endif
-      if ( sync_pnt_lists[index]->contains( label ) ) {
+   for ( auto const &sync_pnt_list : sync_pnt_lists ) { // cppcheck-suppress [useStlAlgorithm]
+      if ( sync_pnt_list->contains( label ) ) {
          return true;
       }
    }
@@ -394,8 +304,8 @@ bool SyncPointManagerBase::contains_sync_point(
 {
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   int const index = get_list_index_for_list_name( list_name );
-   return ( ( index >= 0 ) && sync_pnt_lists[index]->contains( label ) );
+   SyncPointList *sp_list = get_sync_point_list( list_name );
+   return ( ( sp_list != nullptr ) && sp_list->contains( label ) );
 }
 
 bool SyncPointManagerBase::contains_sync_point_list_name(
@@ -403,7 +313,7 @@ bool SyncPointManagerBase::contains_sync_point_list_name(
 {
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   return ( get_list_index_for_list_name( list_name ) >= 0 );
+   return ( get_sync_point_list( list_name ) != nullptr );
 }
 
 bool SyncPointManagerBase::is_sync_point_list_empty(
@@ -411,8 +321,8 @@ bool SyncPointManagerBase::is_sync_point_list_empty(
 {
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   int const index = get_list_index_for_list_name( list_name );
-   return ( ( index < 0 ) || sync_pnt_lists[index]->empty() );
+   SyncPointList *sp_list = get_sync_point_list( list_name );
+   return ( ( sp_list == nullptr ) || sp_list->empty() );
 }
 
 bool SyncPointManagerBase::is_sync_point_registered(
@@ -420,8 +330,8 @@ bool SyncPointManagerBase::is_sync_point_registered(
 {
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   int const index = get_list_index_for_sync_point( label );
-   return ( ( index >= 0 ) && sync_pnt_lists[index]->is_registered( label ) );
+   SyncPoint const *sp = get_sync_point( label );
+   return ( ( sp != nullptr ) && sp->is_registered() );
 }
 
 /*!
@@ -430,12 +340,14 @@ bool SyncPointManagerBase::is_sync_point_registered(
 bool SyncPointManagerBase::mark_sync_point_registered(
    wstring const &label )
 {
-   // When auto_unlock_mutex goes out of scope it automatically unlocks the
-   // mutex even if there is an exception.
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   int const index = get_list_index_for_sync_point( label );
-   return ( ( index >= 0 ) && sync_pnt_lists[index]->mark_registered( label ) );
+   SyncPoint *sp = get_sync_point( label );
+   if ( sp != nullptr ) {
+      sp->mark_registered();
+      return true;
+   }
+   return false;
 }
 
 bool SyncPointManagerBase::register_sync_point(
@@ -443,72 +355,192 @@ bool SyncPointManagerBase::register_sync_point(
 {
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   int index = get_list_index_for_sync_point( label );
+   SyncPoint *sp = get_sync_point( label );
 
    // Unknown sync point if it is not contained in any list.
-   if ( index < 0 ) {
+   if ( sp == nullptr ) {
       // Add the unknown sync-point to the unknown list so it can be registered.
       if ( !add_sync_point( label, TrickHLA::UNKNOWN_SYNC_POINT_LIST ) ) {
          string label_str;
          StringUtilities::to_string( label_str, label );
          ostringstream errmsg;
-         errmsg << "SyncPointManagerBase::register_sync_point():" << __LINE__
-                << " ERROR: Failed to add sync-point '" << label_str
-                << "' to '" << TrickHLA::UNKNOWN_SYNC_POINT_LIST << "' list!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         errmsg << "Failed to add sync-point '" << label_str
+                << "' to '" << TrickHLA::UNKNOWN_SYNC_POINT_LIST << "' list!\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return false;
       }
-      index = get_list_index_for_sync_point( label );
+      sp = get_sync_point( label );
    }
-
-   return ( ( index >= 0 ) && sync_pnt_lists[index]->register_sync_point( label ) );
+   return register_sync_point( sp );
 }
 
 bool SyncPointManagerBase::register_sync_point(
-   wstring const           &label,
-   FederateHandleSet const &handle_set )
+   wstring const                              &label,
+   RTI1516_NAMESPACE::FederateHandleSet const &handle_set )
 {
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   int index = get_list_index_for_sync_point( label );
+   SyncPoint *sp = get_sync_point( label );
 
    // Unknown sync point if it is not contained in any list.
-   if ( index < 0 ) {
+   if ( sp == nullptr ) {
       // Add the unknown sync-point to the unknown list so it can be registered.
       if ( !add_sync_point( label, TrickHLA::UNKNOWN_SYNC_POINT_LIST ) ) {
          string label_str;
          StringUtilities::to_string( label_str, label );
          ostringstream errmsg;
-         errmsg << "SyncPointManagerBase::register_sync_point():" << __LINE__
-                << " ERROR: Failed to add sync-point '" << label_str
-                << "' to '" << TrickHLA::UNKNOWN_SYNC_POINT_LIST << "' list!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         errmsg << "Failed to add sync-point '" << label_str
+                << "' to '" << TrickHLA::UNKNOWN_SYNC_POINT_LIST << "' list!\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return false;
       }
-      index = get_list_index_for_sync_point( label );
+      sp = get_sync_point( label );
+   }
+   return register_sync_point( sp, handle_set );
+}
+
+bool SyncPointManagerBase::register_sync_point(
+   SyncPoint *sp )
+{
+   if ( sp == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr SyncPoint!\n" );
+      return false;
+   }
+   if ( this->federate == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr federate pointer!\n" );
+      return false;
    }
 
-   return ( ( index >= 0 ) && sync_pnt_lists[index]->register_sync_point( label, handle_set ) );
+   // Macro to save the FPU Control Word register value.
+   TRICKHLA_SAVE_FPU_CONTROL_WORD;
+
+   RTIambassador *RTI_amb = federate->get_RTI_ambassador();
+
+   // Register the sync-point label.
+   bool registered = false;
+   try {
+      RTI_amb->registerFederationSynchronizationPoint( sp->get_label(),
+                                                       sp->encode_user_supplied_tag() );
+      // Mark the sync-point as registered.
+      sp->mark_registered();
+
+      registered = true;
+
+   } catch ( RTI1516_NAMESPACE::Exception const &e ) {
+
+      // Macro to restore the saved FPU Control Word register value.
+      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
+      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+
+      string label_str;
+      StringUtilities::to_string( label_str, sp->get_label() );
+      string rti_err_msg;
+      StringUtilities::to_string( rti_err_msg, e.what() );
+      ostringstream errmsg;
+      errmsg << "Failed to register '" << label_str
+             << "' synchronization point with RTI with "
+             << rti_err_msg << "!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+      return false;
+   }
+
+   // Macro to restore the saved FPU Control Word register value.
+   TRICKHLA_RESTORE_FPU_CONTROL_WORD;
+   TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+
+   return registered;
+}
+
+bool SyncPointManagerBase::register_sync_point(
+   SyncPoint                                  *sp,
+   RTI1516_NAMESPACE::FederateHandleSet const &handle_set )
+{
+   if ( sp == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr SyncPoint!\n" );
+      return false;
+   }
+   if ( this->federate == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr federate pointer!\n" );
+      return false;
+   }
+
+   // Macro to save the FPU Control Word register value.
+   TRICKHLA_SAVE_FPU_CONTROL_WORD;
+
+   RTIambassador *RTI_amb = federate->get_RTI_ambassador();
+
+   // Register the sync-point label.
+   bool registered = false;
+   try {
+      RTI_amb->registerFederationSynchronizationPoint( sp->get_label(),
+                                                       sp->encode_user_supplied_tag(),
+                                                       handle_set );
+      // Mark the sync-point as registered.
+      sp->mark_registered();
+
+      registered = true;
+
+   } catch ( RTI1516_NAMESPACE::Exception const &e ) {
+
+      // Macro to restore the saved FPU Control Word register value.
+      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
+      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+
+      string label_str;
+      StringUtilities::to_string( label_str, sp->get_label() );
+      string rti_err_msg;
+      StringUtilities::to_string( rti_err_msg, e.what() );
+      ostringstream errmsg;
+      errmsg << "Failed to register '" << label_str
+             << "' synchronization point with RTI with "
+             << rti_err_msg << "!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+      return false;
+   }
+
+   // Macro to restore the saved FPU Control Word register value.
+   TRICKHLA_RESTORE_FPU_CONTROL_WORD;
+   TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+
+   return registered;
 }
 
 // True if at least one sync-point is registered.
 bool SyncPointManagerBase::register_all_sync_points(
    string const &list_name )
 {
+   bool                  status = false;
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   int const index = get_list_index_for_list_name( list_name );
-   return ( ( index >= 0 ) && sync_pnt_lists[index]->register_all() );
+   SyncPointList const *sp_list = get_sync_point_list( list_name );
+
+   if ( sp_list != nullptr ) {
+      for ( auto const &sp : sp_list->list ) {
+         if ( register_sync_point( sp ) ) {
+            status = true;
+         }
+      }
+   }
+   return status;
 }
 
 bool SyncPointManagerBase::register_all_sync_points(
-   string const            &list_name,
-   FederateHandleSet const &handle_set )
+   string const                               &list_name,
+   RTI1516_NAMESPACE::FederateHandleSet const &handle_set )
 {
+   bool                  status = false;
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   int const index = get_list_index_for_list_name( list_name );
-   return ( ( index >= 0 ) && sync_pnt_lists[index]->register_all( handle_set ) );
+   SyncPointList const *sp_list = get_sync_point_list( list_name );
+
+   if ( sp_list != nullptr ) {
+      for ( auto const &sp : sp_list->list ) {
+         if ( register_sync_point( sp, handle_set ) ) {
+            status = true;
+         }
+      }
+   }
+   return status;
 }
 
 bool SyncPointManagerBase::is_sync_point_announced(
@@ -516,60 +548,163 @@ bool SyncPointManagerBase::is_sync_point_announced(
 {
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   int const index = get_list_index_for_sync_point( label );
-   return ( ( index >= 0 ) && sync_pnt_lists[index]->is_announced( label ) );
+   SyncPoint const *sp = get_sync_point( label );
+   return ( ( sp != nullptr ) && sp->is_announced() );
 }
 
 bool SyncPointManagerBase::mark_sync_point_announced(
    wstring const            &label,
    VariableLengthData const &user_supplied_tag )
 {
-   // When auto_unlock_mutex goes out of scope it automatically unlocks the
-   // mutex even if there is an exception.
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   int const index = get_list_index_for_sync_point( label );
-   return ( ( index >= 0 ) && sync_pnt_lists[index]->mark_announced( label, user_supplied_tag ) );
+   SyncPoint *sp = get_sync_point( label );
+   if ( sp != nullptr ) {
+      sp->mark_announced( user_supplied_tag );
+      return true;
+   }
+   return false;
 }
 
 bool SyncPointManagerBase::wait_for_sync_point_announced(
    wstring const &label )
 {
-   int index;
+   SyncPoint *sp;
    {
       // Scope this mutex lock because locking over the blocking wait call
       // below will cause deadlock.
       MutexProtection const auto_unlock_mutex( &mutex );
 
-      index = get_list_index_for_sync_point( label );
+      sp = get_sync_point( label );
 
       // If the sync-point index is negative it is unknown.
-      if ( index < 0 ) {
+      if ( sp == nullptr ) {
          // Add the unknown sync-point to the unknown list so it can be tracked.
          if ( !add_sync_point( label, TrickHLA::UNKNOWN_SYNC_POINT_LIST ) ) {
             string label_str;
             StringUtilities::to_string( label_str, label );
             ostringstream errmsg;
-            errmsg << "SyncPointManagerBase::wait_for_sync_point_announced():" << __LINE__
-                   << " ERROR: Failed to add sync-point '" << label_str
-                   << "' to '" << TrickHLA::UNKNOWN_SYNC_POINT_LIST << "' list!" << endl;
-            DebugHandler::terminate( errmsg.str() );
+            errmsg << "Failed to add sync-point '" << label_str
+                   << "' to '" << TrickHLA::UNKNOWN_SYNC_POINT_LIST << "' list!\n";
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             return false;
          }
-         index = get_list_index_for_sync_point( label );
+         sp = get_sync_point( label );
       }
    }
 
-   return ( ( index >= 0 ) && sync_pnt_lists[index]->wait_for_announced( label ) );
+   return wait_for_announced( sp );
+}
+
+bool SyncPointManagerBase::wait_for_announced(
+   SyncPoint *sp )
+{
+   if ( sp == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr SyncPoint!\n" );
+      return false;
+   }
+   if ( this->federate == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr federate pointer!\n" );
+      return false;
+   }
+
+   bool announced = false;
+
+   // Critical code section.
+   {
+      MutexProtection const auto_unlock_mutex( &mutex );
+
+      announced = sp->is_announced();
+
+      if ( !announced && !sp->is_valid() ) {
+         ostringstream errmsg;
+         errmsg << "Bad sync-point state for sync-point!"
+                << " Sync-point: " << sp->to_string() << "\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+         return false;
+      }
+   }
+
+   bool         print_summary = DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE );
+   SleepTimeout print_timer;
+   SleepTimeout sleep_timer;
+
+   // Wait for the sync-point to be announced.
+   while ( !announced ) {
+
+      if ( print_summary ) {
+         print_summary = false;
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "Sync-point: '" )
+                                         .append( sp->to_string() )
+                                         .append( "'\n" ) );
+      }
+
+      // Always check to see is a shutdown was received.
+      federate->check_for_shutdown_with_termination();
+
+      sleep_timer.sleep();
+
+      // Critical code section.
+      {
+         MutexProtection const auto_unlock_mutex( &mutex );
+         announced = sp->is_announced();
+      }
+
+      if ( !announced ) {
+
+         // To be more efficient, we get the time once and share it.
+         int64_t const wallclock_time = sleep_timer.time();
+
+         // Check to make sure we're still a member of the federation execution.
+         if ( sleep_timer.timeout( wallclock_time ) ) {
+            sleep_timer.reset();
+            if ( !federate->is_execution_member() ) {
+               ostringstream errmsg;
+               errmsg << "Unexpectedly the Federate is no longer an execution"
+                      << " member. This means we are either not connected to the"
+                      << " RTI or we are no longer joined to the federation"
+                      << " execution because someone forced our resignation at"
+                      << " the Central RTI Component (CRC) level!\n";
+               DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+               return false;
+            }
+         }
+
+         // Determine if we should print a summary.
+         if ( print_timer.timeout( wallclock_time ) ) {
+            print_timer.reset();
+            print_summary = true;
+         }
+      }
+   }
+
+   if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Sync-point announced: '" )
+                                      .append( sp->to_string() )
+                                      .append( "'\n" ) );
+   }
+
+   return announced;
 }
 
 bool SyncPointManagerBase::wait_for_all_sync_points_announced(
    string const &list_name )
 {
-   // NOTE: Locking the mutex while waiting can cause deadlock for callbacks.
+   // NOTE: Locking mutex while waiting can cause deadlock for FedAmb callbacks.
+   bool status = false;
 
-   int const index = get_list_index_for_list_name( list_name );
-   return ( ( index >= 0 ) && sync_pnt_lists[index]->wait_for_all_announced() );
+   SyncPointList const *sp_list = get_sync_point_list( list_name );
+
+   if ( sp_list != nullptr ) {
+      for ( auto const &sp : sp_list->list ) {
+         if ( wait_for_announced( sp ) ) {
+            status = true;
+         }
+      }
+   }
+   return status;
 }
 
 bool SyncPointManagerBase::is_sync_point_achieved(
@@ -577,8 +712,8 @@ bool SyncPointManagerBase::is_sync_point_achieved(
 {
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   int const index = get_list_index_for_sync_point( label );
-   return ( ( index >= 0 ) && sync_pnt_lists[index]->is_achieved( label ) );
+   SyncPoint const *sp = get_sync_point( label );
+   return ( ( sp != nullptr ) && sp->is_achieved() );
 }
 
 bool SyncPointManagerBase::achieve_sync_point(
@@ -588,47 +723,184 @@ bool SyncPointManagerBase::achieve_sync_point(
 }
 
 bool SyncPointManagerBase::achieve_sync_point(
-   std::wstring const       &label,
-   VariableLengthData const &user_supplied_tag )
+   wstring const                               &label,
+   RTI1516_NAMESPACE::VariableLengthData const &user_supplied_tag )
 {
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   int index = get_list_index_for_sync_point( label );
+   SyncPoint *sp = get_sync_point( label );
 
-   // If the sync-point list index is negative it is unknown.
-   if ( index < 0 ) {
+   // If the sync-point is nullptr it is unknown.
+   if ( sp == nullptr ) {
       // Add the unknown sync-point to the Unknown list so it will be achieved.
       if ( !add_sync_point( label, TrickHLA::UNKNOWN_SYNC_POINT_LIST ) ) {
          string label_str;
          StringUtilities::to_string( label_str, label );
          ostringstream errmsg;
-         errmsg << "SyncPointManagerBase::achieve_sync_point():" << __LINE__
-                << " ERROR: Failed to add sync-point '" << label_str
-                << "' to '" << TrickHLA::UNKNOWN_SYNC_POINT_LIST << "' list!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         errmsg << "Failed to add sync-point '" << label_str
+                << "' to '" << TrickHLA::UNKNOWN_SYNC_POINT_LIST << "' list!\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return false;
       }
-      index = get_list_index_for_sync_point( label );
-      if ( index >= 0 ) {
+      sp = get_sync_point( label );
+      if ( sp != nullptr ) {
          // Mark unknown sync-point as announced otherwise it will not be achieved.
-         sync_pnt_lists[index]->mark_announced( label, user_supplied_tag );
+         sp->mark_announced( user_supplied_tag );
       }
-   } else if ( TrickHLA::UNKNOWN_SYNC_POINT_LIST.compare( sync_pnt_lists[index]->get_list_name() ) ) {
+   } else if ( contains_sync_point( label, TrickHLA::UNKNOWN_SYNC_POINT_LIST ) ) {
       // Mark any sync-point already in the Unknown list as announced so that
       // it will be achieved.
-      sync_pnt_lists[index]->mark_announced( label, user_supplied_tag );
+      sp->mark_announced( user_supplied_tag );
    }
 
-   return ( ( index >= 0 ) && sync_pnt_lists[index]->achieve( label ) );
+   return achieve_sync_point( sp );
+}
+
+bool SyncPointManagerBase::achieve_sync_point(
+   SyncPoint *sp )
+{
+   if ( sp == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr SyncPoint!\n" );
+      return false;
+   }
+   if ( this->federate == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr federate pointer!\n" );
+      return false;
+   }
+
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Known Sync-point: '" )
+                                      .append( sp->to_string() )
+                                      .append( "'\n" ) );
+   }
+
+   bool achieved = false;
+
+   if ( sp->is_announced() ) {
+
+      // Macro to save the FPU Control Word register value.
+      TRICKHLA_SAVE_FPU_CONTROL_WORD;
+
+      RTIambassador *RTI_amb = federate->get_RTI_ambassador();
+
+      try {
+         // When auto_unlock_mutex goes out of scope it automatically unlocks the
+         // mutex even if there is an exception.
+         MutexProtection const auto_unlock_mutex( &mutex );
+
+         RTI_amb->synchronizationPointAchieved( sp->get_label() );
+
+         // Mark the sync-point as achieved.
+         sp->mark_achieved();
+
+         achieved = true;
+
+      } catch ( SynchronizationPointLabelNotAnnounced const &e ) {
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      } catch ( FederateNotExecutionMember const &e ) {
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      } catch ( SaveInProgress const &e ) {
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      } catch ( RestoreInProgress const &e ) {
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      } catch ( NotConnected const &e ) {
+         // Keep sync-point state the same, and return false.
+         string rti_err_msg;
+         StringUtilities::to_string( rti_err_msg, e.what() );
+         ostringstream msg;
+         msg << "For Known Sync-point '" << sp->to_string()
+             << "', Not Connected to RTI with " << rti_err_msg << "!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
+         if ( federate != nullptr ) {
+            federate->set_connection_lost();
+         }
+      } catch ( RTIinternalError const &e ) {
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      }
+
+      // Macro to restore the saved FPU Control Word register value.
+      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
+      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+
+   } else if ( sp->is_achieved() ) {
+
+      // If the synchronization point is already achieved then print out
+      // a message.
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+         string label_str;
+         StringUtilities::to_string( label_str, sp->get_label() );
+         ostringstream errmsg;
+         errmsg << "Sync-point '" << label_str
+                << "' has already been achieved with the RTI!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      }
+
+      achieved = true;
+
+   } else if ( sp->is_synchronized() ) {
+      // If the synchronization point is already synchronized, then print
+      // out a message and return.
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+         string label_str;
+         StringUtilities::to_string( label_str, sp->get_label() );
+         ostringstream errmsg;
+         errmsg << "Sync-point '" << label_str
+                << "' has already been synchronized with the RTI!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      }
+
+      achieved = true;
+
+   } else if ( sp->is_registered() ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+         string label_str;
+         StringUtilities::to_string( label_str, sp->get_label() );
+         ostringstream errmsg;
+         errmsg << "Sync-point '" << label_str
+                << "' is registered but has not been announced by the RTI!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      }
+   } else if ( sp->is_known() ) {
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+         string label_str;
+         StringUtilities::to_string( label_str, sp->get_label() );
+         ostringstream errmsg;
+         errmsg << "Sync-point '" << label_str
+                << "' is known but has not been registered or announced!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      }
+   } else {
+      // Sync-point is unknown.
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
+         string label_str;
+         StringUtilities::to_string( label_str, sp->get_label() );
+         ostringstream errmsg;
+         errmsg << "Sync-point '" << label_str << "' is unknown!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      }
+   }
+
+   return achieved;
 }
 
 bool SyncPointManagerBase::achieve_all_sync_points(
    string const &list_name )
 {
+   bool status = false;
+
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   int const index = get_list_index_for_list_name( list_name );
-   return ( ( index >= 0 ) && sync_pnt_lists[index]->achieve_all() );
+   SyncPointList const *sp_list = get_sync_point_list( list_name );
+
+   if ( sp_list != nullptr ) {
+      for ( auto const &sp : sp_list->list ) {
+         if ( achieve_sync_point( sp ) ) {
+            status = true;
+         }
+      }
+   }
+   return status;
 }
 
 bool SyncPointManagerBase::is_sync_point_synchronized(
@@ -636,8 +908,8 @@ bool SyncPointManagerBase::is_sync_point_synchronized(
 {
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   int const index = get_list_index_for_sync_point( label );
-   return ( ( index >= 0 ) && sync_pnt_lists[index]->is_synchronized( label ) );
+   SyncPoint const *sp = get_sync_point( label );
+   return ( ( sp != nullptr ) && sp->is_synchronized() );
 }
 
 bool SyncPointManagerBase::is_all_sync_points_synchronized(
@@ -645,8 +917,8 @@ bool SyncPointManagerBase::is_all_sync_points_synchronized(
 {
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   int const index = get_list_index_for_list_name( list_name );
-   return ( ( index >= 0 ) && sync_pnt_lists[index]->is_all_synchronized() );
+   SyncPointList *sp_list = get_sync_point_list( list_name );
+   return ( ( sp_list != nullptr ) && sp_list->is_all_synchronized() );
 }
 
 /*!
@@ -655,62 +927,146 @@ bool SyncPointManagerBase::is_all_sync_points_synchronized(
 bool SyncPointManagerBase::mark_sync_point_synchronized(
    wstring const &label )
 {
-   // When auto_unlock_mutex goes out of scope it automatically unlocks the
-   // mutex even if there is an exception.
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   int const index = get_list_index_for_sync_point( label );
-   return ( ( index >= 0 ) && sync_pnt_lists[index]->mark_synchronized( label ) );
+   SyncPoint *sp = get_sync_point( label );
+   if ( sp != nullptr ) {
+      sp->mark_synchronized();
+      return true;
+   }
+   return false;
 }
 
 bool SyncPointManagerBase::wait_for_sync_point_synchronized(
    wstring const &label )
 {
-   int index;
+   SyncPoint const *sp;
    {
       // Scope this mutex lock because locking over the blocking wait call
       // below will cause deadlock.
       MutexProtection const auto_unlock_mutex( &mutex );
 
-      index = get_list_index_for_sync_point( label );
+      sp = get_sync_point( label );
 
-      // If the sync-point is null then it is unknown.
-      if ( index < 0 ) {
+      // If the sync-point is nullptr then it is unknown.
+      if ( sp == nullptr ) {
          // Add the unknown sync-point to the unknown list so it can be tracked.
          if ( !add_sync_point( label, TrickHLA::UNKNOWN_SYNC_POINT_LIST ) ) {
             string label_str;
             StringUtilities::to_string( label_str, label );
             ostringstream errmsg;
-            errmsg << "SyncPointManagerBase::wait_for_sync_point_synchronized():" << __LINE__
-                   << " ERROR: Failed to add sync-point '" << label_str
-                   << "' to '" << TrickHLA::UNKNOWN_SYNC_POINT_LIST << "' list!" << endl;
-            DebugHandler::terminate( errmsg.str() );
+            errmsg << "Failed to add sync-point '" << label_str
+                   << "' to '" << TrickHLA::UNKNOWN_SYNC_POINT_LIST << "' list!\n";
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             return false;
          }
-         index = get_list_index_for_sync_point( label );
+         sp = get_sync_point( label );
       }
    }
 
-   return ( ( index >= 0 ) && sync_pnt_lists[index]->wait_for_synchronized( label ) );
+   return wait_for_synchronized( sp );
 }
 
 bool SyncPointManagerBase::wait_for_all_sync_points_synchronized(
    string const &list_name )
 {
-   // NOTE: Locking the mutex while waiting can cause deadlock for callbacks.
+   // NOTE: Locking mutex while waiting can cause deadlock for FedAmb callbacks.
+   bool status = false;
 
-   int const index = get_list_index_for_list_name( list_name );
-   return ( ( index >= 0 ) && sync_pnt_lists[index]->wait_for_all_synchronized() );
+   SyncPointList const *sp_list = get_sync_point_list( list_name );
+
+   // First check to insure that the list exists.
+   if ( sp_list != nullptr ) {
+      // The list exists; so, wait for all the sync points to synchronize.
+      for ( auto const *sp : sp_list->list ) {
+         if ( wait_for_synchronized( sp ) ) {
+            status = true;
+         }
+      }
+   }
+   return status;
+}
+
+bool SyncPointManagerBase::wait_for_synchronized(
+   SyncPoint const *sp )
+{
+   if ( sp == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr SyncPoint!\n" );
+      return false;
+   }
+   if ( this->federate == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr federate pointer!\n" );
+      return false;
+   }
+
+   bool         print_summary = DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE );
+   bool         synchronized;
+   SleepTimeout print_timer;
+   SleepTimeout sleep_timer;
+
+   // Wait for the federation to synchronize on the sync-point.
+   do {
+      if ( print_summary ) {
+         print_summary = false;
+         string label_str;
+         StringUtilities::to_string( label_str, sp->get_label() );
+         ostringstream msg;
+         msg << "Sync-point '" << label_str << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
+      }
+
+      // Critical code section.
+      {
+         // When auto_unlock_mutex goes out of scope it automatically unlocks
+         // the mutex even if there is an exception.
+         MutexProtection const auto_unlock_mutex( &mutex );
+         synchronized = sp->is_synchronized();
+      }
+
+      if ( !synchronized ) {
+
+         // Always check to see if a shutdown was received.
+         federate->check_for_shutdown_with_termination();
+
+         sleep_timer.sleep();
+
+         // To be more efficient, we get the time once and share it.
+         int64_t const wallclock_time = sleep_timer.time();
+
+         // Check to make sure we're still a member of the federation execution.
+         if ( sleep_timer.timeout( wallclock_time ) ) {
+            sleep_timer.reset();
+            if ( !federate->is_execution_member() ) {
+               ostringstream errmsg;
+               errmsg << "Unexpectedly the Federate is no longer an execution"
+                      << " member. This means we are either not connected to the"
+                      << " RTI or we are no longer joined to the federation"
+                      << " execution because someone forced our resignation at"
+                      << " the Central RTI Component (CRC) level!\n";
+               DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+               return false;
+            }
+         }
+
+         // Print a summary if we timeout waiting.
+         if ( print_timer.timeout( wallclock_time ) ) {
+            print_timer.reset();
+            print_summary = true;
+         }
+      }
+   } while ( !synchronized );
+
+   return true;
 }
 
 bool SyncPointManagerBase::achieve_sync_point_and_wait_for_synchronization(
-   std::wstring const &label )
+   wstring const &label )
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
       string label_str;
       StringUtilities::to_string( label_str, label );
-      message_publish( MSG_NORMAL, "SyncPointManagerBase::achieve_sync_point_and_wait_for_synchronization():%d Label:'%s'\n",
-                       __LINE__, label_str.c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Label:'" ).append( label_str ).append( "'\n" ) );
    }
 
    if ( achieve_sync_point( label ) ) {
@@ -718,18 +1074,16 @@ bool SyncPointManagerBase::achieve_sync_point_and_wait_for_synchronization(
          string label_str;
          StringUtilities::to_string( label_str, label );
          ostringstream errmsg;
-         errmsg << "SyncPointManagerBase::achieve_sync_point_and_wait_for_synchronization():" << __LINE__
-                << " ERROR: Failed to wait for sync-point '" << label_str << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         errmsg << "Failed to wait for sync-point '" << label_str << "'\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return false;
       }
    } else {
       string label_str;
       StringUtilities::to_string( label_str, label );
       ostringstream errmsg;
-      errmsg << "SyncPointManagerBase::achieve_sync_point_and_wait_for_synchronization():" << __LINE__
-             << " ERROR: Failed to achieve sync-point '" << label_str << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Failed to achieve sync-point '" << label_str << "'\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return false;
    }
 
@@ -739,76 +1093,95 @@ bool SyncPointManagerBase::achieve_sync_point_and_wait_for_synchronization(
    return true;
 }
 
+bool SyncPointManagerBase::achieve_and_wait_for_all_sync_points_synchronized(
+   string const &list_name )
+{
+   // NOTE: Locking mutex while waiting can cause deadlock for FedAmb callbacks.
+   bool status = false;
+
+   SyncPointList const *sp_list = get_sync_point_list( list_name );
+
+   if ( sp_list != nullptr ) {
+      if ( sp_list->achieve_list_behavior == TrickHLA::SYNC_PT_LIST_ACHIEVE_ONE_AT_A_TIME ) {
+         // Achieve and wait for synchronization for each sync-point one at a time.
+         for ( auto const *sp : sp_list->list ) {
+            if ( achieve_sync_point_and_wait_for_synchronization( sp->get_label() ) ) {
+               status = true;
+            }
+         }
+      } else {
+         // Achieve sync-points all at once then wait for synchronized.
+         achieve_all_sync_points( list_name );
+         status = wait_for_all_sync_points_synchronized( list_name );
+      }
+   }
+   return status;
+}
+
+void SyncPointManagerBase::set_achieve_sync_point_list_behavior(
+   SyncPtListAchieveBehaviorEnum const behavior,
+   std::string const                  &list_name )
+{
+   SyncPointList *sp_list = get_sync_point_list( list_name );
+   if ( sp_list != nullptr ) {
+      sp_list->set_achieve_sync_point_list_behavior( behavior );
+   }
+}
+
 string SyncPointManagerBase::to_string()
 {
    ostringstream msg;
 
    // Critical code section.
    {
-      // When auto_unlock_mutex goes out of scope it automatically unlocks the
-      // mutex even if there is an exception.
       MutexProtection const auto_unlock_mutex( &mutex );
 
-#if SYNC_POINT_LIST_TMM_ARRAY
-      msg << "SyncPointManagerBase::to_string():" << __LINE__
-          << " Number of Sync-Point Lists:" << sync_pnt_lists_count << endl;
+      msg << StringUtilities::format( __PRETTY_FUNCTION__, __LINE__ )
+          << " Number of Sync-Point Lists:" << sync_pnt_lists.size() << "\n";
 
-      for ( int index = 0; index < sync_pnt_lists_count; ++index ) {
-#else
-      msg << "SyncPointManagerBase::to_string():" << __LINE__
-          << " Number of Sync-Point Lists:" << sync_pnt_lists.size() << endl;
-
-      for ( int index = 0; index < sync_pnt_lists.size(); ++index ) {
-#endif
-         msg << sync_pnt_lists[index]->to_string();
+      for ( auto const &sync_pnt_list : sync_pnt_lists ) {
+         msg << sync_pnt_list->to_string();
       }
    }
    return msg.str();
 }
 
 string SyncPointManagerBase::to_string(
-   std::wstring const &label )
+   wstring const &label )
 {
-   // When auto_unlock_mutex goes out of scope it automatically unlocks the
-   // mutex even if there is an exception.
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   int const index = get_list_index_for_sync_point( label );
-   if ( index >= 0 ) {
-      return sync_pnt_lists[index]->to_string( label );
+   SyncPoint *sp = get_sync_point( label );
+   if ( sp != nullptr ) {
+      return sp->to_string();
    }
 
    string label_str;
    StringUtilities::to_string( label_str, label );
    ostringstream msg;
-   msg << "SyncPointManagerBase::to_string():" << __LINE__
-       << " Unknown sync-point label:'" << label_str << "'" << endl;
+   msg << StringUtilities::format( __PRETTY_FUNCTION__, __LINE__ )
+       << " Unknown sync-point label:'" << label_str << "'\n";
    return msg.str();
 }
 
 string SyncPointManagerBase::to_string(
    string const &list_name )
 {
-   // When auto_unlock_mutex goes out of scope it automatically unlocks the
-   // mutex even if there is an exception.
    MutexProtection const auto_unlock_mutex( &mutex );
 
-   // Add the named list if it does not exist.
-   int const index = get_list_index_for_list_name( list_name );
-
-   if ( index >= 0 ) {
-      return sync_pnt_lists[index]->to_string();
+   SyncPointList *sp_list = get_sync_point_list( list_name );
+   if ( sp_list != nullptr ) {
+      return sp_list->to_string();
    }
-   return "SyncPointManagerBase::to_string():" + std::to_string( __LINE__ )
-          + " Unknown list name '" + list_name + "'";
+
+   return StringUtilities::format( __PRETTY_FUNCTION__, __LINE__ )
+          + " Unknown list name '" + list_name + "'\n";
 }
 
 void SyncPointManagerBase::print_sync_points()
 {
-   ostringstream msg;
-   msg << "SyncPointManagerBase::print_sync_points():" << __LINE__ << endl
-       << to_string();
-   message_publish( MSG_NORMAL, msg.str().c_str() );
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                string( "\n" ).append( to_string() ) );
 }
 
 // Callback from FedAmb.
@@ -819,17 +1192,16 @@ void SyncPointManagerBase::sync_point_registration_succeeded(
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
          string label_str;
          StringUtilities::to_string( label_str, label );
-         message_publish( MSG_NORMAL, "SyncPointManagerBase::sync_point_registration_succeeded():%d Label:'%s'\n",
-                          __LINE__, label_str.c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "Label:'" ).append( label_str ).append( "'\n" ) );
       }
    } else {
       string label_str;
       StringUtilities::to_string( label_str, label );
       ostringstream errmsg;
-      errmsg << "SyncPointManagerBase::sync_point_registration_succeeded():" << __LINE__
-             << " ERROR: Failed to mark sync-point '" << label_str
-             << "' as registered!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Failed to mark sync-point '" << label_str
+             << "' as registered!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 }
 
@@ -849,26 +1221,23 @@ void SyncPointManagerBase::sync_point_registration_failed(
             if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
                string label_str;
                StringUtilities::to_string( label_str, label );
-               message_publish( MSG_NORMAL, "SyncPointManagerBase::sync_point_registration_failed():%d Label:'%s' already exists.\n",
-                                __LINE__, label_str.c_str() );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                            string( "Label:'" ).append( label_str ).append( "' already exists.\n" ) );
             }
          } else {
             string label_str;
             StringUtilities::to_string( label_str, label );
             ostringstream errmsg;
-            errmsg << "SyncPointManagerBase::sync_point_registration_failed():" << __LINE__
-                   << " ERROR: Failed to mark sync-point '" << label_str
-                   << "' as registered." << endl;
-            DebugHandler::terminate( errmsg.str() );
+            errmsg << "Failed to mark sync-point '" << label_str
+                   << "' as registered.\n";
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          }
       } else {
          string label_str;
          StringUtilities::to_string( label_str, label );
          ostringstream errmsg;
-         errmsg << "SyncPointManagerBase::sync_point_registration_failed():" << __LINE__
-                << " ERROR: Failed to register sync-point label '" << label_str
-                << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         errmsg << "Failed to register sync-point label '" << label_str << "'\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
    } else {
       // The registration failed, which means we should know this sync-point
@@ -878,10 +1247,9 @@ void SyncPointManagerBase::sync_point_registration_failed(
          string label_str;
          StringUtilities::to_string( label_str, label );
          ostringstream errmsg;
-         errmsg << "SyncPointManagerBase::sync_point_registration_failed():" << __LINE__
-                << " ERROR: Failed to add sync-point '" << label_str
-                << "' to '" << TrickHLA::UNKNOWN_SYNC_POINT_LIST << "' list!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         errmsg << "Failed to add sync-point '" << label_str
+                << "' to '" << TrickHLA::UNKNOWN_SYNC_POINT_LIST << "' list!\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
    }
 }
@@ -899,8 +1267,8 @@ void SyncPointManagerBase::sync_point_announced(
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
          string label_str;
          StringUtilities::to_string( label_str, label );
-         message_publish( MSG_NORMAL, "SyncPointManagerBase::sync_point_announced():%d Unrecognized sync-point:'%s', which will be achieved.\n",
-                          __LINE__, label_str.c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "Unrecognized sync-point:'" ).append( label_str ).append( "', which will be achieved.\n" ) );
       }
 
       // Achieve all Unrecognized sync-points but don't wait for the
@@ -908,8 +1276,9 @@ void SyncPointManagerBase::sync_point_announced(
       if ( !achieve_sync_point( label, user_supplied_tag ) ) {
          string label_str;
          StringUtilities::to_string( label_str, label );
-         message_publish( MSG_WARNING, "SyncPointManagerBase::sync_point_announced():%d Failed to achieve unrecognized sync-point:'%s'.\n",
-                          __LINE__, label_str.c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "Failed to achieve unrecognized sync-point:'" ).append( label_str ).append( "'\n" ),
+                                      MSG_WARNING );
       }
    } else {
       // Known sync-point that is already in one of the sync-point lists.
@@ -919,17 +1288,16 @@ void SyncPointManagerBase::sync_point_announced(
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
             string label_str;
             StringUtilities::to_string( label_str, label );
-            message_publish( MSG_NORMAL, "SyncPointManagerBase::sync_point_announced():%d Marked sync-point announced:'%s'\n",
-                             __LINE__, label_str.c_str() );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                         string( "Marked sync-point announced:'" ).append( label_str ).append( "'\n" ) );
          }
       } else {
          string label_str;
          StringUtilities::to_string( label_str, label );
          ostringstream errmsg;
-         errmsg << "SyncPointManagerBase::sync_point_announced():" << __LINE__
-                << " ERROR: Failed to mark sync-point '" << label_str
-                << "' as announced." << endl;
-         DebugHandler::terminate( errmsg.str() );
+         errmsg << "Failed to mark sync-point '" << label_str
+                << "' as announced.\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
    }
 }
@@ -943,8 +1311,8 @@ void SyncPointManagerBase::sync_point_federation_synchronized(
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
          string label_str;
          StringUtilities::to_string( label_str, label );
-         message_publish( MSG_NORMAL, "SyncPointManagerBase::sync_point_federation_synchronized():%d Sync-point synchronized:'%s'\n",
-                          __LINE__, label_str.c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "Sync-point synchronized:'" ).append( label_str ).append( "'\n" ) );
       }
    } else {
       // Sync-point should have been announced and at least managed in the
@@ -952,46 +1320,68 @@ void SyncPointManagerBase::sync_point_federation_synchronized(
       string label_str;
       StringUtilities::to_string( label_str, label );
       ostringstream errmsg;
-      errmsg << "SyncPointManagerBase::sync_point_federation_synchronized():" << __LINE__
-             << " ERROR: Unexpected unmanaged sync-point '" << label_str << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Unexpected unmanaged sync-point '" << label_str << "'\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 }
+
+SyncPoint *SyncPointManagerBase::get_sync_point(
+   wstring const &label )
+{
+   for ( auto const &sp_list : sync_pnt_lists ) {
+      if ( sp_list != nullptr ) {
+         SyncPoint *sp = sp_list->get( label );
+         if ( sp != nullptr ) {
+            return sp;
+         }
+      }
+   }
+   return nullptr;
+}
+
+SyncPointList *SyncPointManagerBase::get_sync_point_list(
+   string const &list_name )
+{
+   for ( auto const &sp_list : sync_pnt_lists ) {
+      if ( ( sp_list != nullptr ) && list_name.compare( sp_list->get_list_name() ) == 0 ) { // cppcheck-suppress [useStlAlgorithm]
+         return sp_list;
+      }
+   }
+   return nullptr;
+}
+
+//-------------------------------------------------------------------------
+// CheckpointConversionBase Interface.
+//-------------------------------------------------------------------------
 
 /*! @brief Encode the variables to a form Trick can checkpoint. */
 void SyncPointManagerBase::convert_data_before_checkpoint()
 {
-   free_converted_data_for_checkpoint();
-
-#if SYNC_POINT_LIST_TMM_ARRAY
-   for ( int index = 0; index < sync_pnt_lists_count; ++index ) {
-#else
-   for ( int index = 0; index < sync_pnt_lists.size(); ++index ) {
-#endif
-      sync_pnt_lists[index]->convert_data_before_checkpoint();
+   for ( auto const &sync_pnt_list : sync_pnt_lists ) {
+      sync_pnt_list->convert_data_before_checkpoint();
    }
 }
 
 /*! @brief Decode the state of this class from the Trick checkpoint. */
 void SyncPointManagerBase::restore_data_after_checkpoint()
 {
-#if SYNC_POINT_LIST_TMM_ARRAY
-   for ( int index = 0; index < sync_pnt_lists_count; ++index ) {
-#else
-   for ( int index = 0; index < sync_pnt_lists.size(); ++index ) {
-#endif
-      sync_pnt_lists[index]->restore_data_after_checkpoint();
+   for ( auto const &sync_pnt_list : sync_pnt_lists ) {
+      sync_pnt_list->restore_data_after_checkpoint();
    }
 }
 
 /*! @brief Free/release the memory used for the checkpoint data structures. */
 void SyncPointManagerBase::free_converted_data_for_checkpoint()
 {
-#if SYNC_POINT_LIST_TMM_ARRAY
-   for ( int index = 0; index < sync_pnt_lists_count; ++index ) {
-#else
-   for ( int index = 0; index < sync_pnt_lists.size(); ++index ) {
-#endif
-      sync_pnt_lists[index]->free_converted_data_for_checkpoint();
+   for ( auto const &sync_pnt_list : sync_pnt_lists ) {
+      sync_pnt_list->free_converted_data_for_checkpoint();
    }
+}
+
+/*!
+ *  @job_class{restart}
+ */
+void SyncPointManagerBase::checkpoint_restart()
+{
+   return;
 }

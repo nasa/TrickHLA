@@ -1,5 +1,5 @@
 /*!
-@file Ball/WallsPacking.hh
+@file Ball/include/WallsPacking.hh
 @ingroup Ball
 @brief Definition of the TrickHLA Walls packing class.
 
@@ -39,10 +39,14 @@ NASA, Johnson Space Center\n
 #include <iostream>
 
 // TrickHLA include files.
-#include "TrickHLA/Attribute.hh"
-#include "TrickHLA/Object.hh"
 #include "TrickHLA/OpaqueBuffer.hh"
 #include "TrickHLA/Packing.hh"
+
+namespace TrickHLA
+{
+class Attribute;
+class Object;
+} // namespace TrickHLA
 
 // Walls model include files.
 #include "Ball/include/ball_walls.h"
@@ -69,14 +73,13 @@ class WallsPacking : public TrickHLA::Packing, public TrickHLA::OpaqueBuffer
    // Public constructors and destructors.
    WallsPacking();                                     // Default constructor.
    explicit WallsPacking( BallWalls &ball_walls_ref ); // Initialization constructor.
-   virtual ~WallsPacking();                            // Destructor.
+   virtual ~WallsPacking() override;                   // Destructor.
 
    // Default data.
    /*! @brief Sets up the attributes for a Walls using default values.
     *  @param sim_obj_name Name of SimObject containing this Walls.
-    *  @param entity_obj_name Name of the Walls object in the SimObject.
-    *  @param entity_name Name of the Walls instance.
-    *  @param parent_ref_frame_name Name of the parent ReferenceFrame for this Walls instance.
+    *  @param walls_obj_name Name of the Walls object in the SimObject.
+    *  @param walls_name Name of the Walls instance.
     *  @param publishes Does this federate publish this Walls.
     *  @param mngr_object TrickHLA::Object associated with this Walls.
     *  */
@@ -84,22 +87,22 @@ class WallsPacking : public TrickHLA::Packing, public TrickHLA::OpaqueBuffer
                              char const       *walls_obj_name,
                              char const       *walls_name,
                              bool              publishes,
-                             TrickHLA::Object *mngr_object = NULL );
+                             TrickHLA::Object *mngr_object = nullptr );
 
    /*! @brief Entity instance initialization routine. */
-   virtual void initialize();
+   virtual void initialize() override;
 
    /*! @brief Initialization callback as part of the TrickHLA::Packing functions.
     *  @param obj Object associated with this packing class. */
-   virtual void initialize_callback( TrickHLA::Object *obj );
+   virtual void initialize_callback( TrickHLA::Object *obj ) override;
 
    // From the TrickHLA::Packing class.
    /*! @brief Called to pack the data before the data is sent to the RTI. */
-   virtual void pack();
+   virtual void pack() override;
 
    // From the TrickHLA::Packing class.
    /*! @brief Called to unpack the data after data is received from the RTI. */
-   virtual void unpack();
+   virtual void unpack() override;
 
    /*! @brief Packs the packing data object from the working data object(s),
     *  @details Called from the pack() function to pack the data from the working
@@ -112,7 +115,7 @@ class WallsPacking : public TrickHLA::Packing, public TrickHLA::OpaqueBuffer
    virtual void unpack_into_working_data();
 
    /*! @brief Set the reference to the physical entity data.
-    *  @param physical_data_ptr Pointer to the PhysicalEntity data instance. */
+    *  @param walls_data_ptr Pointer to the PhysicalEntity data instance. */
    virtual void set_data( BallWalls *walls_data_ptr )
    {
       walls = walls_data_ptr;

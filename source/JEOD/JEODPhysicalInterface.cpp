@@ -2,7 +2,7 @@
 @file JEOD/JEODPhysicalInterface.cpp
 @ingroup JEOD
 @brief This class provides data packing for the SpaceFOM PhysicalInterface and
-the interface with a JEOD DynBody instance.
+the interface with a JEOD MassPoint instance.
 
 @copyright Copyright 2023 United States Government as represented by the
 Administrator of the National Aeronautics and Space Administration.
@@ -16,9 +16,7 @@ NASA, Johnson Space Center\n
 2101 NASA Parkway, Houston, TX  77058
 
 @tldh
-@trick_link_dependency{../TrickHLA/Packing.cpp}
-@trick_link_dependency{JEODPhysicalInterface.cpp}
-
+@trick_link_dependency{../SpaceFOM/PhysicalInterfaceBase.cpp}
 
 @revs_title
 @revs_begin
@@ -28,8 +26,6 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
-#include <ostream>
 #include <sstream>
 #include <string>
 
@@ -43,8 +39,6 @@ NASA, Johnson Space Center\n
 #include "JEOD/JEODPhysicalInterface.hh"
 
 // Trick includes.
-#include "trick/MemoryManager.hh"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // SpaceFOM includes.
@@ -55,6 +49,8 @@ NASA, Johnson Space Center\n
 // TrickHLA includes.
 #include "TrickHLA/Attribute.hh"
 #include "TrickHLA/DebugHandler.hh"
+#include "TrickHLA/MemoryServices.hh"
+#include "TrickHLA/MemoryServices_impl.hh"
 
 using namespace std;
 using namespace TrickHLA;
@@ -64,9 +60,9 @@ using namespace SpaceFOM;
  * @job_class{initialization}
  */
 JEODPhysicalInterface::JEODPhysicalInterface()
-   : dyn_body( NULL ),
-     vehicle_point_id( NULL ),
-     vehicle_point_data( NULL )
+   : dyn_body( nullptr ),
+     vehicle_point_id( nullptr ),
+     vehicle_point_data( nullptr )
 {
    return;
 }
@@ -77,8 +73,8 @@ JEODPhysicalInterface::JEODPhysicalInterface()
 JEODPhysicalInterface::JEODPhysicalInterface(
    jeod::DynBody &dyn_body_ref )
    : dyn_body( &dyn_body_ref ),
-     vehicle_point_id( NULL ),
-     vehicle_point_data( NULL )
+     vehicle_point_id( nullptr ),
+     vehicle_point_data( nullptr )
 {
    return;
 }
@@ -90,7 +86,7 @@ JEODPhysicalInterface::JEODPhysicalInterface(
    jeod::DynBody      &dyn_body_ref,
    jeod::BodyRefFrame &vehicle_point_ref )
    : dyn_body( &dyn_body_ref ),
-     vehicle_point_id( NULL ),
+     vehicle_point_id( nullptr ),
      vehicle_point_data( &vehicle_point_ref )
 {
    return;
@@ -101,15 +97,14 @@ JEODPhysicalInterface::JEODPhysicalInterface(
  */
 JEODPhysicalInterface::~JEODPhysicalInterface()
 {
-   dyn_body           = NULL;
-   vehicle_point_data = NULL;
+   dyn_body           = nullptr;
+   vehicle_point_data = nullptr;
 
-   if ( this->vehicle_point_id != NULL ) {
-      if ( trick_MM->delete_var( static_cast< void * >( this->vehicle_point_id ) ) ) {
-         message_publish( MSG_WARNING, "SpaceFOM::JEODPhysicalInterface::~JEODPhysicalInterface():%d WARNING failed to delete Trick Memory for 'this->vehicle_point_id'\n",
-                          __LINE__ );
+   if ( this->vehicle_point_id != nullptr ) {
+      if ( !MemoryServices::delete_var( this->vehicle_point_id ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to delete Trick memory for 'this->vehicle_point_id'\n", MSG_WARNING );
       }
-      this->vehicle_point_id = NULL;
+      this->vehicle_point_id = nullptr;
    }
 }
 
@@ -119,37 +114,33 @@ JEODPhysicalInterface::~JEODPhysicalInterface()
 void JEODPhysicalInterface::initialize()
 {
    // Check if the DynBody is set.
-   if ( this->dyn_body == NULL ) {
+   if ( this->dyn_body == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::JEODPhysicalInterface::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL dyn_body reference: for interface '"
+      errmsg << "Unexpected nullptr dyn_body reference: for interface '"
              << this->packing_data.name << "'.\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Make sure that we have a vehicle point ID to work with.
-   if ( this->vehicle_point_id == NULL ) {
+   if ( this->vehicle_point_id == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::JEODPhysicalInterface::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL vehicle_point_id for interface '"
+      errmsg << "Unexpected nullptr vehicle_point_id for interface '"
              << this->packing_data.name << "'.\n";
-      // Print message and terminate.
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Check to make sure the JEODPhysicalInterface data is set.
-   if ( this->vehicle_point_data == NULL ) {
+   if ( this->vehicle_point_data == nullptr ) {
       // It is not already set; so, let's try to look it up.
       this->vehicle_point_data = dyn_body->find_vehicle_point( vehicle_point_id );
    }
 
    // Make sure that we found the vehicle point.
-   if ( this->vehicle_point_data == NULL ) {
+   if ( this->vehicle_point_data == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::JEODPhysicalInterface::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL vehicle_point_data for interface '"
+      errmsg << "Unexpected nullptr vehicle_point_data for interface '"
              << vehicle_point_id << "'.\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Mark this as initialized.
@@ -160,12 +151,10 @@ void JEODPhysicalInterface::pack_from_working_data()
 {
    int iinc;
 
-   // Check for NULL vehicle point.
+   // Check for nullptr vehicle point.
    // Note: This should never be true, but just in case.
-   if ( this->vehicle_point_data == NULL ) {
-      message_publish( MSG_WARNING,
-                       "SpaceFOM::JEODPhysicalInterface::pack():%d NULL vehicle point data!\n",
-                       __LINE__ );
+   if ( this->vehicle_point_data == nullptr ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr vehicle point data!\n", MSG_WARNING );
       return;
    }
 
@@ -174,10 +163,7 @@ void JEODPhysicalInterface::pack_from_working_data()
 
    // Check for initialization.
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "JEODPhysicalInterface::pack() ERROR: The initialize() function"
-             << " has not been called!\n";
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n", MSG_WARNING );
    }
 
    // NOTE: Because TrickHLA handles the bundling of locally owned attributes
@@ -205,12 +191,10 @@ void JEODPhysicalInterface::unpack_into_working_data()
 {
    jeod::MassPoint *mass_point_ptr;
 
-   // Check for NULL vehicle point.
+   // Check for nullptr vehicle point.
    // Note: This should never be true, but just in case.
-   if ( this->vehicle_point_data == NULL ) {
-      message_publish( MSG_WARNING,
-                       "SpaceFOM::JEODPhysicalInterface::unpack():%d NULL vehicle point data!\n",
-                       __LINE__ );
+   if ( this->vehicle_point_data == nullptr ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr vehicle point data!\n", MSG_WARNING );
       return;
    }
 
@@ -264,15 +248,15 @@ void JEODPhysicalInterface::unpack_into_working_data()
 /*!
  * @job_class{initialization}
  */
-void JEODPhysicalInterface::set_vehicle_point_id( char const *new_id )
+void JEODPhysicalInterface::set_vehicle_point_id(
+   char const *new_id )
 {
-   if ( this->vehicle_point_id != NULL ) {
-      if ( trick_MM->delete_var( static_cast< void * >( this->vehicle_point_id ) ) ) {
-         message_publish( MSG_WARNING, "SpaceFOM::JEODPhysicalInterface::set_vehicle_point_id():%d WARNING failed to delete Trick Memory for 'this->vehicle_point_id'\n",
-                          __LINE__ );
+   if ( this->vehicle_point_id != nullptr ) {
+      if ( !MemoryServices::delete_var( this->vehicle_point_id ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to delete Trick Memory for 'this->vehicle_point_id'\n", MSG_WARNING );
       }
    }
-   vehicle_point_id = trick_MM->mm_strdup( new_id );
+   vehicle_point_id = MemoryServices::cstrdup( new_id );
 }
 
 /*!
@@ -282,32 +266,29 @@ void JEODPhysicalInterface::set_data(
    jeod::DynBody *dyn_body_ptr ) // cppcheck-suppress [constParameterPointer]
 {
    // Make sure that we have a vehicle point ID to work with.
-   if ( this->vehicle_point_id == NULL ) {
+   if ( this->vehicle_point_id == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::JEODPhysicalInterface::set_data():" << __LINE__
-             << " ERROR: Unexpected NULL vehicle_point_id for interface "
+      errmsg << "Unexpected nullptr vehicle_point_id for interface "
              << this->packing_data.name << "\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Look up the vehicle point by name.
-   if ( dyn_body_ptr == NULL ) {
+   if ( dyn_body_ptr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::JEODPhysicalInterface::set_data():" << __LINE__
-             << " ERROR: Unexpected NULL dyn_body_ptr: for interface "
+      errmsg << "Unexpected nullptr dyn_body_ptr: for interface "
              << this->packing_data.name << "\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    } else {
       this->vehicle_point_data = dyn_body_ptr->find_vehicle_point( vehicle_point_id );
    }
 
    // Make sure that we found the vehicle point.
-   if ( this->vehicle_point_data == NULL ) {
+   if ( this->vehicle_point_data == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::JEODPhysicalInterface::set_data():" << __LINE__
-             << " ERROR: Unexpected NULL vehicle_point_data for interface "
+      errmsg << "Unexpected nullptr vehicle_point_data for interface "
              << vehicle_point_id << "\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    return;
@@ -320,12 +301,11 @@ void JEODPhysicalInterface::set_data(
    jeod::BodyRefFrame const *vehicle_point_ptr )
 {
    // Set the reference to the JEODPhysicalInterface data.
-   if ( vehicle_point_ptr == NULL ) {
+   if ( vehicle_point_ptr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::JEODPhysicalInterface::set_data():" << __LINE__
-             << " ERROR: Unexpected NULL vehicle_point_ptr: "
+      errmsg << "Unexpected nullptr vehicle_point_ptr: "
              << this->packing_data.name << "\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
    this->vehicle_point_data = vehicle_point_ptr;
 
@@ -340,23 +320,21 @@ void JEODPhysicalInterface::set_data(
    jeod::BodyRefFrame const *vehicle_point_ptr )
 {
    // Make sure that we have a dyn_body pointer to assign.
-   if ( dyn_body_ptr == NULL ) {
+   if ( dyn_body_ptr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::JEODPhysicalInterface::set_data():" << __LINE__
-             << " ERROR: Unexpected NULL dyn_body_ptr: for interface "
+      errmsg << "Unexpected nullptr dyn_body_ptr: for interface "
              << this->packing_data.name << "\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    } else {
       this->dyn_body = dyn_body_ptr;
    }
 
    // Set the reference to the JEODPhysicalInterface data.
-   if ( vehicle_point_ptr == NULL ) {
+   if ( vehicle_point_ptr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::JEODPhysicalInterface::set_data():" << __LINE__
-             << " ERROR: Unexpected NULL vehicle_point_ptr: "
+      errmsg << "Unexpected nullptr vehicle_point_ptr: "
              << this->packing_data.name << "\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    } else {
       this->vehicle_point_data = vehicle_point_ptr;
    }

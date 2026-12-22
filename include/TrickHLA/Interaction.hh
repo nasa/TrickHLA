@@ -21,9 +21,8 @@ NASA, Johnson Space Center\n
 @tldh
 @trick_link_dependency{../../source/TrickHLA/Federate.cpp}
 @trick_link_dependency{../../source/TrickHLA/Interaction.cpp}
-@trick_link_dependency{../../source/TrickHLA/InteractionItem.cpp}
 @trick_link_dependency{../../source/TrickHLA/InteractionHandler.cpp}
-@trick_link_dependency{../../source/TrickHLA/Manager.cpp}
+@trick_link_dependency{../../source/TrickHLA/InteractionItem.cpp}
 @trick_link_dependency{../../source/TrickHLA/Parameter.cpp}
 @trick_link_dependency{../../source/TrickHLA/Types.cpp}
 @trick_link_dependency{../../source/TrickHLA/time/Int64Interval.cpp}
@@ -42,18 +41,13 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_INTERACTION_HH
 #define TRICKHLA_INTERACTION_HH
 
-// System includes.
-#include <string>
-
-// Trick includes.
-#include "trick/MemoryManager.hh"
-#include "trick/message_proto.h"
-#include "trick/message_type.h"
-
 // TrickHLA includes.
+#include "TrickHLA/CheckpointConversionBase.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
+#include "TrickHLA/InteractionHandler.hh"
+#include "TrickHLA/InteractionItem.hh"
+#include "TrickHLA/Parameter.hh"
 #include "TrickHLA/Types.hh"
-#include "TrickHLA/time/Int64Time.hh"
 #include "TrickHLA/utils/MutexLock.hh"
 
 // C++11 deprecated dynamic exception specifications for a function so we need
@@ -73,19 +67,6 @@ NASA, Johnson Space Center\n
 #   pragma GCC diagnostic pop
 #endif
 
-// Special handling of SWIG limitations for forward declarations.
-#ifdef SWIG
-#   include "TrickHLA/Parameter.hh"
-#else
-namespace TrickHLA
-{
-// NOTE: This forward declaration of TrickHLA::Parameter is here to go with
-// the #ifdef SWIG include. Normally, it would go with the other forward
-// declarations below.
-class Parameter;
-} // namespace TrickHLA
-#endif // SWIG
-
 namespace TrickHLA
 {
 
@@ -93,11 +74,8 @@ namespace TrickHLA
 // through pointers, these classes are included as forward declarations. This
 // helps to limit issues with recursive includes.
 class Federate;
-class Manager;
-class InteractionItem;
-class InteractionHandler;
 
-class Interaction
+class Interaction : public CheckpointConversionBase
 {
    // Let the Trick input processor access protected and private data.
    // InputProcessor is really just a marker class (does not really
@@ -137,15 +115,27 @@ class Interaction
    /*! @brief Default constructor for the TrickHLA Interaction class. */
    Interaction();
    /*! @brief Destructor for the TrickHLA Interaction class. */
-   virtual ~Interaction();
+   virtual ~Interaction() override;
 
   public:
    //
    // Post-constructor initialization stuff
    //
    /*! @brief Initializes the TrickHLA Interaction class.
-    *  @param trickhla_mgr Pointer to the associated TrickHLA::Manager class. */
-   void initialize( Manager *trickhla_mgr );
+    *  @param fed Pointer to the associated TrickHLA::Federate class. */
+   void initialize( Federate *fed );
+
+   //
+   // CheckpointConversionBase Interface.
+   //
+   /*! @brief Encode/setup the checkpoint data structures. */
+   virtual void convert_data_before_checkpoint() override;
+
+   /*! @brief Restore the state of this class from the Trick checkpoint. */
+   virtual void restore_data_after_checkpoint() override;
+
+   /*! @brief Clear/release the memory used for the checkpoint data structures. */
+   virtual void free_converted_data_for_checkpoint() override;
 
    //
    // RTI
@@ -277,26 +267,6 @@ class Interaction
       this->handler = ptr;
    }
 
-   // needed so that my InteractionHandler can signal the Manager to do something...
-   /*! @brief Get the associated TrickHLA::Manager instance.
-    *  @return Pointer to the associated TrickHLA::Manager instance. */
-   Manager *get_manager() const
-   {
-      return manager;
-   }
-
-   /*! @brief Returns a pointer to our federate, or NULL if one does not exist yet.
-    *  @return A pointer to this federate's TrickHLA::Federate instance. */
-   Federate *get_federate() const;
-
-   /*! @brief Returns a pointer to the RTI ambassador, or NULL if one does not exist yet.
-    *  @return Pointer to this federate's associated RTIambassador instance. */
-   RTI1516_NAMESPACE::RTIambassador *get_RTI_ambassador() const;
-
-   /*! @brief Check if federate is shutdown function was called.
-    *  @return True if the manager is shutting down the federate. */
-   bool is_shutdown_called() const;
-
    /*! @brief Set the FOM name for this interaction.
     *  @param in_name The FOM name for this interaction. */
    void set_FOM_name( std::string const &in_name )
@@ -310,16 +280,18 @@ class Interaction
     *  @param tag_size Size of the user supplied tag. */
    void set_user_supplied_tag( unsigned char const *tag, std::size_t tag_size );
 
-   /*! @brief Mark this interaction as published. */
-   void set_publish()
+   /*! @brief Set the interaction publish flag.
+    *  @param enable Flag to set the publish state. */
+   void set_publish( bool const enable )
    {
-      publish = true;
+      this->publish = enable;
    }
 
-   /*! @brief Mark this interaction as subscribed. */
-   void set_subscribe()
+   /*! @brief Set this interaction subscribe flkag.
+    *  @param enable Flag to set the publish state. */
+   void set_subscribe( bool const enable )
    {
-      subscribe = true;
+      this->subscribe = enable;
    }
 
    /*! @brief Set the interaction parameter count.
@@ -343,16 +315,18 @@ class Interaction
       return preferred_order;
    }
 
-   MutexLock mutex; ///< @trick_io{**} Mutex to lock thread over critical code sections.
+   Federate *get_federate() const;
 
   private:
+   MutexLock mutex; ///< @trick_io{**} Mutex to lock thread over critical code sections.
+
    bool changed; ///< @trick_units{--} Flag indicating the data has changed.
 
    bool received_as_TSO; ///< @trick_units{--} True if received interaction as Timestamp order.
 
    Int64Time time; ///< @trick_units{--} Time used for Timestamp Order interaction.
 
-   Manager *manager; ///< @trick_units{--} TrickHLA Manager.
+   Federate *federate; ///< @trick_units{--} TrickHLA Federate.
 
    RTI1516_NAMESPACE::InteractionClassHandle class_handle; ///< @trick_io{**} RTI Interaction Class handle.
 

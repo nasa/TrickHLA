@@ -29,14 +29,14 @@ NASA, Johnson Space Center\n
 */
 
 // System include files.
-#include <cmath>
-#include <cstdlib>
-#include <math.h>
+#include <math.h> // IWYU pragma: keep
+#include <sstream>
+#include <string>
+// IWYU pragma: no_include <cmath>
 
 // Trick include files.
 #include "trick/MemoryManager.hh"
 #include "trick/integrator_c_intf.h"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 #include "trick/trick_math.h"
 
@@ -47,6 +47,7 @@ NASA, Johnson Space Center\n
 // Model include files.
 #include "sine/include/SineData.hh"
 
+using namespace std;
 using namespace TrickHLA;
 using namespace TrickHLAModel;
 
@@ -61,9 +62,9 @@ SineData::SineData()
      freq( 2.0 * M_PI ),
      amp( 1.0 ),
      tol( 0.001 ),
-     name( NULL )
+     name( nullptr )
 {
-   // We don't want a NULL name by default (Trick Memory Manager allocated).
+   // We don't want a nullptr name by default (Trick Memory Manager allocated).
    set_name( "" );
 
    // Compute the value.
@@ -87,9 +88,9 @@ SineData::SineData(
      freq( omega ),
      amp( mag ),
      tol( 0.001 ),
-     name( NULL )
+     name( nullptr )
 {
-   // We don't want a NULL name by default (Trick Memory Manager allocated).
+   // We don't want a nullptr name by default (Trick Memory Manager allocated).
    set_name( "" );
 
    // Compute the value.
@@ -105,11 +106,11 @@ SineData::SineData(
 SineData::~SineData()
 {
    // Make sure we free the memory used by the name.
-   if ( name != NULL ) {
+   if ( name != nullptr ) {
       if ( trick_MM->delete_var( static_cast< void * >( name ) ) ) {
-         message_publish( MSG_WARNING, "TrickHLAModel::SineData::~SineData():%d WARNING failed to delete Trick Memory for 'name'\n", __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to delete Trick Memory for 'name'\n", MSG_WARNING );
       }
-      name = NULL;
+      name = nullptr;
    }
 }
 
@@ -120,29 +121,26 @@ SineData::~SineData()
 void SineData::set_name( char const *new_name )
 {
    if ( new_name != this->name ) {
-      if ( this->name != NULL ) {
+      if ( this->name != nullptr ) {
          if ( trick_MM->delete_var( static_cast< void * >( this->name ) ) ) {
-            message_publish( MSG_ERROR, "TrickHLAModel::SineData::set_name():%d ERROR deleting Trick Memory for 'this->name'\n", __LINE__ );
-            exit( -1 );
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Failed to delete Trick Memory for 'name'\n" );
          }
       }
-      if ( new_name != NULL ) {
+      if ( new_name != nullptr ) {
          this->name = trick_MM->mm_strdup( new_name );
-         if ( this->name == NULL ) {
-            message_publish( MSG_ERROR, "TrickHLAModel::SineData::set_name():%d ERROR cannot allocate Trick Memory for 'this->name'\n", __LINE__ );
-            exit( -1 );
+         if ( this->name == nullptr ) {
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Could not allocate Trick Memory for 'name'\n" );
          }
       } else {
-         this->name = NULL;
+         this->name = nullptr;
       }
    }
 
-   // We don't want a NULL name by default (Trick Memory Manager allocated).
-   if ( this->name == NULL ) {
+   // We don't want a nullptr name by default (Trick Memory Manager allocated).
+   if ( this->name == nullptr ) {
       this->name = trick_MM->mm_strdup( "" );
-      if ( this->name == NULL ) {
-         message_publish( MSG_ERROR, "TrickHLAModel::SineData::set_name():%d ERROR cannot allocate Trick Memory for 'this->name'\n", __LINE__ );
-         exit( -1 );
+      if ( this->name == nullptr ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Could not allocate Trick Memory for 'name'\n" );
       }
    }
 }
@@ -235,8 +233,9 @@ void SineData::adjust_phase() // RETURN: -- None.
       phase -= fmod( ( freq * time ), ( 2.0 * M_PI ) );
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
-         message_publish( MSG_NORMAL, "SineData::adjust_phase():%d Adjusting phase, old=%f, new=%f\n",
-                          __LINE__, old_phase, phase );
+         ostringstream msg;
+         msg << "Adjusting phase, old:" << old_phase << ", new:" << phase << "\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    }
 }
@@ -257,16 +256,16 @@ void SineData::adjust_phase(
 int SineData::integration()
 {
    // Load the current sine state.
-   load_state( &value, NULL ); // cppcheck-suppress [varFuncNullUB,unmatchedSuppression]
+   load_state( &value, nullptr ); // cppcheck-suppress [varFuncNullUB,unmatchedSuppression]
 
    // Load the current state derivative.
-   load_deriv( &dvdt, NULL ); // cppcheck-suppress [varFuncNullUB,unmatchedSuppression]
+   load_deriv( &dvdt, nullptr ); // cppcheck-suppress [varFuncNullUB,unmatchedSuppression]
 
    // Call the Trick integration service.
    int const ipass = integrate();
 
    // Unload the new propagated state value.
-   unload_state( &value, NULL ); // cppcheck-suppress [varFuncNullUB,unmatchedSuppression]
+   unload_state( &value, nullptr ); // cppcheck-suppress [varFuncNullUB,unmatchedSuppression]
 
    // Return the intermediate step ID.
    return ( ipass );

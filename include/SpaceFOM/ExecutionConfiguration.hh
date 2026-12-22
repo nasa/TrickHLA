@@ -38,7 +38,6 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstdint>
-#include <string>
 
 // SpaceFOM includes.
 #include "SpaceFOM/Types.hh"
@@ -116,20 +115,23 @@ class ExecutionConfiguration : public TrickHLA::ExecutionConfigurationBase
    /*! @brief Initialization constructor for the TrickHLA ExecutionConfiguration class.
     *  @param s_define_name Full path name in the S_define for this ExecutionConfiguration instance. */
    explicit ExecutionConfiguration( std::string const &s_define_name );
-   /*! @brief Pure virtual destructor for the SpaceFOM ExecutionConfiguration class. */
-   virtual ~ExecutionConfiguration();
+   /*! @brief Virtual destructor for the SpaceFOM ExecutionConfiguration class. */
+   virtual ~ExecutionConfiguration() override;
 
    // Default data.
    /*! @brief Sets up the attributes for the ExCO using default values.
     *  These can be overridden in the input file. */
-   virtual void configure_attributes();
+   virtual void configure_attributes() override;
 
    /*! @brief Configure the execution configuration object. */
-   virtual void configure();
+   virtual void configure() override;
 
    // From the TrickHLA::Packing class.
-   virtual void pack();
-   virtual void unpack();
+   virtual void pack() override;
+   virtual void unpack() override;
+
+   /*! @brief Verify the ExCO data is valid. */
+   virtual void verify_ExCO_data();
 
    // FOM data public accessor interface.
    /*! @brief Set the root reference frame name.
@@ -144,56 +146,56 @@ class ExecutionConfiguration : public TrickHLA::ExecutionConfigurationBase
 
    /*! @brief Set the scenario time line epoch.
     *  @param scenario_time Scenario time line epoch. */
-   virtual void set_scenario_time_epoch( double scenario_time );
+   virtual void set_scenario_time_epoch( double const scenario_time );
    /*! @brief Get the scenario time line epoch.
     *  @return The scenario time line epoch. */
-   virtual double get_scenario_time_epoch()
+   virtual double get_scenario_time_epoch() const
    {
       return scenario_time_epoch;
    }
 
    /*! @brief Set the scenario time for the next mode transition.
     *  @param next_mode_time Scenario time for next mode transition. */
-   virtual void set_next_mode_scenario_time( double next_mode_time );
+   virtual void set_next_mode_scenario_time( double const next_mode_time );
    /*! @brief Get the next mode scenario time.
     *  @return The next mode scenario time. */
-   virtual double get_next_mode_scenario_time()
+   virtual double get_next_mode_scenario_time() const
    {
       return next_mode_scenario_time;
    }
 
    /*! @brief Set the next mode CTE time.
     *  @param cte_time CTE time for next mode transition. */
-   virtual void set_next_mode_cte_time( double cte_time );
+   virtual void set_next_mode_cte_time( double const cte_time );
    /*! @brief Get the next mode CTE time.
     *  @return The next mode CTE time. */
-   virtual double get_next_mode_cte_time()
+   virtual double get_next_mode_cte_time() const
    {
       return next_mode_cte_time;
    }
 
    /*! @brief Sets the current ExCO run mode.
     *  @param mode Current Execution configuration run mode integer value. */
-   virtual void set_current_execution_mode( short mode );
+   virtual void set_current_execution_mode( short const mode );
    /*! @brief Sets the current ExCO run mode.
     * @param mode Current Execution configuration run mode enumeration value. */
    virtual void set_current_execution_mode( SpaceFOM::ExecutionModeEnum mode );
    /*! @brief Get the current execution mode.
     *  @return The current execution mode as an integer. */
-   virtual short get_current_execution_mode()
+   virtual short get_current_execution_mode() const
    {
       return current_execution_mode;
    }
 
    /*! @brief Sets the next ExCO execution mode.
     *  @param mode Next Execution configuration execution mode from an integer. */
-   virtual void set_next_execution_mode( short mode );
+   virtual void set_next_execution_mode( short const mode );
    /*! @brief Sets the next ExCO execution mode.
     *  @param mode Next Execution configuration execution mode from an enumeration value. */
    virtual void set_next_execution_mode( SpaceFOM::ExecutionModeEnum mode );
    /*! @brief Get the next execution mode.
     *  @return The next execution mode as an integer. */
-   virtual short get_next_execution_mode()
+   virtual short get_next_execution_mode() const
    {
       return this->next_execution_mode;
    }
@@ -204,21 +206,18 @@ class ExecutionConfiguration : public TrickHLA::ExecutionConfigurationBase
 
    /*! @brief Get the value of the least common time step.
     *  @return The value of the least common time step. */
-   virtual int64_t get_least_common_time_step()
+   virtual int64_t get_least_common_time_step() const
    {
       return this->least_common_time_step;
    }
 
    // ExecutionConfiguration specific functions.
-   /*! @brief Setup the Trick Ref Attributes for the ExCO object.
-    *  @param packing_obj Associated packing object. */
-   virtual void setup_ref_attributes( TrickHLA::Packing *packing_obj );
    /*! @brief Print the current ExCO state to the console. */
-   virtual void print_execution_configuration() const;
+   virtual void print_execution_configuration() const override;
 
    /*! @brief Wait on an ExCO update.
     *  @return True for successful wait. */
-   virtual bool wait_for_update();
+   virtual bool wait_for_update() override;
 
   private:
    // Do not allow the copy constructor or assignment operator.

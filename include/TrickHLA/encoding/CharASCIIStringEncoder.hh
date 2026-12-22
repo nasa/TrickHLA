@@ -33,10 +33,6 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_CHAR_ASCII_STRING_ENCODER_HH
 #define TRICKHLA_CHAR_ASCII_STRING_ENCODER_HH
 
-// System includes.
-#include <cstddef>
-#include <string>
-
 // Trick includes
 #include "trick/attributes.h"
 
@@ -84,20 +80,23 @@ class CharASCIIStringEncoder : public VariableArrayEncoderBase
                            std::string const &name );
 
    /*! @brief Destructor for the TrickHLA CharASCIIStringEncoder class. */
-   virtual ~CharASCIIStringEncoder();
+   virtual ~CharASCIIStringEncoder() override;
 
-   virtual void update_before_encode();
+   virtual void update_before_encode() override;
 
-   virtual void update_after_decode();
+   virtual void update_after_decode() override;
 
-   virtual std::size_t get_data_size()
+   virtual std::size_t get_data_size() override
    {
       return string_data.size();
    }
 
-   virtual std::string to_string()
+   virtual std::string to_string() override
    {
-      return "CharASCIIStringEncoder[" + data_name + "]";
+      update_before_encode();
+      return "CharASCIIStringEncoder[size:" + std::to_string( var_element_count )
+             + ", bytes:" + std::to_string( get_data_size() )
+             + ", " + data_name + "]";
    }
 
   protected:

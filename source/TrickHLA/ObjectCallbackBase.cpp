@@ -30,21 +30,23 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstring>
 #include <limits>
-#include <ostream>
 #include <sstream>
 #include <string>
 
 // TrickHLA includes.
-#include "TrickHLA/Attribute.hh"
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/ExecutionControlBase.hh"
 #include "TrickHLA/Federate.hh"
 #include "TrickHLA/Object.hh"
 #include "TrickHLA/ObjectCallbackBase.hh"
-#include "TrickHLA/time/Int64Interval.hh"
-#include "TrickHLA/time/Int64Time.hh"
+
+namespace TrickHLA
+{
+class Attribute;
+class Int64Interval;
+class Int64Time;
+} // namespace TrickHLA
 
 using namespace std;
 using namespace TrickHLA;
@@ -54,9 +56,9 @@ using namespace TrickHLA;
  */
 ObjectCallbackBase::ObjectCallbackBase()
    : initialized( false ),
-     object( NULL ),
+     object( nullptr ),
      callback_name(),
-     exec_control( NULL )
+     exec_control( nullptr )
 {
    return;
 }
@@ -64,9 +66,9 @@ ObjectCallbackBase::ObjectCallbackBase()
 ObjectCallbackBase::ObjectCallbackBase(
    string name )
    : initialized( false ),
-     object( NULL ),
-     callback_name( name ),
-     exec_control( NULL )
+     object( nullptr ),
+     callback_name( name ), // NOLINT(performance-unnecessary-value-param)
+     exec_control( nullptr )
 {
    return;
 }
@@ -84,12 +86,11 @@ ObjectCallbackBase::~ObjectCallbackBase()
  */
 void ObjectCallbackBase::initialize()
 {
-   if ( ( this->object != NULL ) && this->object->name.empty() ) {
+   if ( ( this->object != nullptr ) && this->object->name.empty() ) {
       ostringstream errmsg;
-      errmsg << "TrickHLA::ObjectCallbackBase::initialize():" << __LINE__
-             << " ERROR: No Object name found, and it needs to be set"
-             << " before calling the initialize() function!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "No Object name found, and it needs to be set"
+             << " before calling the initialize() function!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    this->initialized = true;
@@ -114,12 +115,8 @@ void ObjectCallbackBase::set_object(
 {
    // Check for initialization.
    if ( initialized ) {
-      ostringstream errmsg;
-      errmsg << "TrickHLA::ObjectCallbackBase::set_object():" << __LINE__
-             << " ERROR: The initialize() function has already been called!"
-             << endl;
-      // Print message and terminate.
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                               "The initialize() function has already been called!\n" );
    }
 
    // Assign the object.
@@ -135,7 +132,7 @@ void ObjectCallbackBase::set_object(
 Attribute *ObjectCallbackBase::get_attribute(
    string const &attr_FOM_name )
 {
-   return ( object != NULL ) ? object->get_attribute( attr_FOM_name ) : NULL;
+   return ( object != nullptr ) ? object->get_attribute( attr_FOM_name ) : nullptr;
 }
 
 /*!
@@ -148,27 +145,24 @@ Attribute *ObjectCallbackBase::get_attribute_and_validate(
 {
    // Make sure the FOM name is not empty.
    if ( attr_FOM_name.empty() ) {
-      ostringstream errmsg;
-      errmsg << "ObjectCallbackBase::get_attribute_and_validate():" << __LINE__
-             << " ERROR: No attribute FOM name specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                               "No attribute FOM name specified.\n" );
    }
 
    // Get the attribute by FOM name.
    Attribute *attr = get_attribute( attr_FOM_name );
 
    // Make sure we have found the attribute.
-   if ( attr == NULL ) {
+   if ( attr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "ObjectCallbackBase::get_attribute_and_validate():" << __LINE__
-             << " ERROR: For FOM object '"
-             << ( ( object != NULL ) ? object->get_FOM_name() : "NULL" )
+      errmsg << "For FOM object '"
+             << ( ( object != nullptr ) ? object->get_FOM_name() : "nullptr" )
              << "', failed to find the TrickHLA Attribute for an attribute named"
              << " '" << attr_FOM_name << "'. Make sure the FOM attribute name is"
              << " correct, the FOM contains an attribute named '"
              << attr_FOM_name << "' and that your input.py file is properly"
-             << " configured for this attribute." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " configured for this attribute.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
    return attr;
 }
@@ -195,8 +189,8 @@ Int64Time const &ObjectCallbackBase::get_granted_time() const
  */
 double ObjectCallbackBase::get_scenario_time() const
 {
-   return ( exec_control != NULL ) ? exec_control->get_scenario_time()
-                                   : -std::numeric_limits< double >::max();
+   return ( exec_control != nullptr ) ? exec_control->get_scenario_time()
+                                      : std::numeric_limits< double >::lowest();
 }
 
 /*!
@@ -205,8 +199,8 @@ double ObjectCallbackBase::get_scenario_time() const
  */
 double ObjectCallbackBase::get_cte_time() const
 {
-   return ( exec_control != NULL ) ? exec_control->get_cte_time()
-                                   : -std::numeric_limits< double >::max();
+   return ( exec_control != nullptr ) ? exec_control->get_cte_time()
+                                      : std::numeric_limits< double >::lowest();
 }
 
 /*!
@@ -214,9 +208,9 @@ double ObjectCallbackBase::get_cte_time() const
  */
 void ObjectCallbackBase::update_exec_control_ptr()
 {
-   if ( object != NULL ) {
+   if ( object != nullptr ) {
       Federate *fed = object->get_federate();
-      if ( fed != NULL ) {
+      if ( fed != nullptr ) {
          exec_control = fed->get_execution_control();
       }
    }

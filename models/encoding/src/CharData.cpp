@@ -28,9 +28,10 @@ NASA, Johnson Space Center\n
 // System include files.
 #include <cctype>
 #include <cstring>
-#include <ostream>
 #include <sstream>
 #include <string>
+// IWYU pragma: no_include <_ctype.h>
+// IWYU pragma: no_include <_string.h>
 
 // Trick include files.
 #include "trick/memorymanager_c_intf.h"
@@ -81,7 +82,7 @@ CharData::CharData(
    for ( int i = 0; i < str.size(); ++i ) {
       ptr_char[i] = str.at( i );
    }
-   ptr_char[ptr_char_size - 1] = '\0'; // Must be NULL terminated
+   ptr_char[ptr_char_size - 1] = '\0'; // Must be nullptr terminated
 #endif
 }
 
@@ -100,7 +101,7 @@ bool CharData::compare(
    bool equal_values = true;
 
    ostringstream msg;
-   msg << "CharData::compare():" << __LINE__ << "\n";
+   msg << StringUtilities::format( __PRETTY_FUNCTION__, __LINE__ ) << "\n";
 
    if ( this->_char == data._char ) {
       msg << "this->char (" << (int)this->_char << ") == (" << (int)data._char << ") data.char\n";
@@ -133,8 +134,8 @@ bool CharData::compare(
       }
    }
 
-   size_t const data1_ptr_char_size = strlen( this->ptr_char ); // flawfinder: ignore
-   size_t const data2_ptr_char_size = strlen( data.ptr_char );  // flawfinder: ignore
+   size_t const data1_ptr_char_size = std::strlen( this->ptr_char ); // flawfinder: ignore
+   size_t const data2_ptr_char_size = std::strlen( data.ptr_char );  // flawfinder: ignore
    size_t const min_ptr_char_size   = ( data1_ptr_char_size <= data2_ptr_char_size )
                                          ? data1_ptr_char_size
                                          : data2_ptr_char_size;
@@ -171,7 +172,7 @@ bool CharData::compare(
 string CharData::to_string()
 {
    ostringstream msg;
-   msg << "CharData::to_string():" << __LINE__ << "\n"
+   msg << StringUtilities::format( __PRETTY_FUNCTION__, __LINE__ ) << "\n"
        << "char:" << (int)_char << "\n";
 
    for ( int i = 0; i < 3; ++i ) {

@@ -18,3 +18,15 @@ endif
 TRICK_CFLAGS   += -I.
 TRICK_CXXFLAGS += -I.
 
+all: build_FOM_links
+build_FOM_links:
+	ln -s -fn  ${TRICKHLA_HOME}/FOMs/SpaceFOM/${HLA_FOM_VERSION} FOMs/SpaceFOM
+	ln -s -fn  ${TRICKHLA_HOME}/models/sine/FOMs/${HLA_FOM_VERSION} FOMs/sine
+	ln -s -fn  ${TRICKHLA_HOME}/models/FixedRecord/FOMs/${HLA_FOM_VERSION} FOMs/FixedRecord
+
+spotless: clean_FOMs
+
+clean_FOMs:
+	@echo "Cleaning up the FOM module links."
+	@cd FOMs; rm -f SpaceFOM sine FixedRecord
+

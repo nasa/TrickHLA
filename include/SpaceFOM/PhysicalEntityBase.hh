@@ -47,26 +47,26 @@ NASA, Johnson Space Center\n
 // TrickHLA includes.
 #include "TrickHLA/CompileConfig.hh"
 #include "TrickHLA/Packing.hh"
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
 #   include "TrickHLA/OpaqueBuffer.hh"
 #endif
 
 // SpaceFOM includes.
 #include "SpaceFOM/PhysicalEntityData.hh"
 #include "SpaceFOM/SpaceTimeCoordinateData.hh"
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
 #   include "SpaceFOM/QuaternionEncoder.hh"
 #   include "SpaceFOM/SpaceTimeCoordinateEncoder.hh"
-#endif // USE_SPACEFOM_ENCODERS
+#endif // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
 
 namespace SpaceFOM
 {
 
 class PhysicalEntityBase : public TrickHLA::Packing
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
    ,
                            public TrickHLA::OpaqueBuffer
-#endif // USE_SPACEFOM_ENCODERS
+#endif // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
 {
    // Let the Trick input processor access protected and private data.
    // InputProcessor is really just a marker class (does not really
@@ -86,8 +86,8 @@ class PhysicalEntityBase : public TrickHLA::Packing
 
   public:
    // Public constructors and destructors.
-   PhysicalEntityBase();          // Default constructor.
-   virtual ~PhysicalEntityBase(); // Destructor.
+   PhysicalEntityBase();                   // Default constructor.
+   virtual ~PhysicalEntityBase() override; // Destructor.
 
    // Default data.
    /*! @brief Sets up the attributes for a PhysicalEntity using default values.
@@ -103,16 +103,16 @@ class PhysicalEntityBase : public TrickHLA::Packing
                              std::string const &sim_obj_name,
                              std::string const &entity_pkg_name,
                              std::string const &entity_fed_name,
-                             TrickHLA::Object  *mngr_object = NULL,
+                             TrickHLA::Object  *mngr_object = nullptr,
                              bool const         publish     = false,
                              bool const         subscribe   = false );
 
    /*! @brief Entity instance initialization routine. */
-   virtual void initialize();
+   virtual void initialize() override;
 
    /*! @brief Initialization callback as part of the TrickHLA::Packing functions.
     *  @param obj Object associated with this packing class. */
-   virtual void initialize_callback( TrickHLA::Object *obj );
+   virtual void initialize_callback( TrickHLA::Object *obj ) override;
 
    // Access functions.
    /*! @brief Set the name of the PhysicalEntity object instance.
@@ -169,11 +169,11 @@ class PhysicalEntityBase : public TrickHLA::Packing
 
    // From the TrickHLA::Packing class.
    /*! @brief Called to pack the data before the data is sent to the RTI. */
-   virtual void pack();
+   virtual void pack() override;
 
    // From the TrickHLA::Packing class.
    /*! @brief Called to unpack the data after data is received from the RTI. */
-   virtual void unpack();
+   virtual void unpack() override;
 
    /*! @brief Packs the packing data object from the working data object(s),
     *  @details Called from the pack() function to pack the data from the working
@@ -210,10 +210,10 @@ class PhysicalEntityBase : public TrickHLA::Packing
    PhysicalEntityData pe_packing_data; ///< @trick_units{--} Physical entity packing data.
 
    // Instantiate the aggregate data encoders
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
    SpaceTimeCoordinateEncoder stc_encoder;  ///< @trick_units{--} Entity state encoder.
    QuaternionEncoder          quat_encoder; ///< @trick_units{--} Attitude quaternion encoder.
-#endif                                      // USE_SPACEFOM_ENCODERS
+#endif                                      // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
 
    /*! @brief Print out the packing data debug information.
     *  @param stream Output stream. */

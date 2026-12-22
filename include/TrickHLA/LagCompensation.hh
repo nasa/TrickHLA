@@ -37,16 +37,14 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_LAG_COMPENSATION_HH
 #define TRICKHLA_LAG_COMPENSATION_HH
 
-// System includes.
-#include <string>
-
 // TrickHLA includes.
+#include "TrickHLA/CheckpointConversionBase.hh"
 #include "TrickHLA/ObjectCallbackBase.hh"
 
 namespace TrickHLA
 {
 
-class LagCompensation : public ObjectCallbackBase
+class LagCompensation : public ObjectCallbackBase, public CheckpointConversionBase
 {
    // Let the Trick input processor access protected and private data.
    // InputProcessor is really just a marker class (does not really
@@ -67,7 +65,7 @@ class LagCompensation : public ObjectCallbackBase
    /*! @brief Constructor for the TrickHLA LagCompensation class with a name. */
    explicit LagCompensation( std::string name );
    /*! @brief Destructor for the TrickHLA LagCompensation class. */
-   virtual ~LagCompensation();
+   virtual ~LagCompensation() override;
 
    //-----------------------------------------------------------------
    // These are virtual functions and must be defined by a full class.
@@ -90,6 +88,27 @@ class LagCompensation : public ObjectCallbackBase
     * make sure to check the lag-comp data was received before copying to
     * the sim-data otherwise you will be copying stale data. */
    virtual void bypass_receive_lag_compensation() = 0;
+
+   //
+   // CheckpointConversionBase Interface.
+   //
+   /*! @brief Convert data to a form Trick can checkpoint. */
+   virtual void convert_data_before_checkpoint() override
+   {
+      return;
+   }
+
+   /*! @brief Restore data structures after loading a Trick checkpoint. */
+   virtual void restore_data_after_checkpoint() override
+   {
+      return;
+   }
+
+   /*! @brief Clear/release the memory used for the conversion data for the checkpoint. */
+   virtual void free_converted_data_for_checkpoint() override
+   {
+      return;
+   }
 
   private:
    // Do not allow the copy constructor or assignment operator.

@@ -1,5 +1,5 @@
 /*!
-@ingroup Sine
+@ingroup FixedRecord
 @file models/FixedRecord/src/FixedRecPacking.cpp
 @brief This class provides data packing for the FixedRecData data.
 
@@ -35,7 +35,6 @@ NASA, Johnson Space Center\n
 #include <string>
 
 // Trick includes.
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // TrickHLA includes.
@@ -57,7 +56,7 @@ using namespace TrickHLAModel;
 FixedRecPacking::FixedRecPacking()
    : FixedRecData(),
      TrickHLA::Packing(),
-     sim_data( NULL )
+     sim_data( nullptr )
 {
    return;
 }
@@ -73,10 +72,7 @@ FixedRecPacking::~FixedRecPacking()
 void FixedRecPacking::pack()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "FixedRecPacking::pack():" << __LINE__
-             << " ERROR: The initialize() function has not been called!\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
    }
 
    // MainFixedRecObject
@@ -97,40 +93,36 @@ void FixedRecPacking::pack()
    // Use the inherited debug-handler to allow debug comments to be turned
    // on and off from a setting in the input file.
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_PACKING ) ) {
-      string        obj_name = ( this->object != NULL ) ? object->get_name() : "";
+      string        obj_name = ( this->object != nullptr ) ? object->get_name() : "";
       ostringstream msg;
-      msg << "FixedRecPacking::pack():" << __LINE__ << "\n"
-          << "Object-Name:'" << obj_name << "'\n"
+      msg << "\nObject-Name:'" << obj_name << "'\n"
           << "\t sim_data:" << sim_data->to_string()
           << "\t ----------\n"
           << "\t pack:" << to_string();
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 
 void FixedRecPacking::unpack()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "FixedRecPacking::unpack():" << __LINE__
-             << " ERROR: The initialize() function has not been called!\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
    }
 
    // MainFixedRecObject
-   if ( field_1_string != NULL ) {
+   if ( field_1_string != nullptr ) {
       sim_data->field_1_string = StringUtilities::mm_strdup_string( field_1_string );
    }
    sim_data->field_2_float64 = field_2_float64;
 
    // MainFixedRecord
-   if ( elem_1_string != NULL ) {
+   if ( elem_1_string != nullptr ) {
       sim_data->elem_1_string = StringUtilities::mm_strdup_string( elem_1_string );
    }
    sim_data->elem_2_float64 = elem_2_float64;
 
    // SecondaryFixedRecord
-   if ( element_2_name != NULL ) {
+   if ( element_2_name != nullptr ) {
       sim_data->element_2_name = StringUtilities::mm_strdup_string( element_2_name );
    }
    sim_data->element_1_count = element_1_count;
@@ -139,16 +131,15 @@ void FixedRecPacking::unpack()
    // on and off from a setting in the input file.
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_PACKING ) ) {
 
-      string obj_name = ( this->object != NULL ) ? object->get_name() : "";
+      string obj_name = ( this->object != nullptr ) ? object->get_name() : "";
 
       ostringstream msg;
-      msg << "FixedRecPacking::unpack():" << __LINE__ << "\n"
-          << "Object-Name:'" << obj_name << "'\n"
+      msg << "\nObject-Name:'" << obj_name << "'\n"
           << "\t sim_data:" << sim_data->to_string()
           << "\t ----------\n"
           << "\t unpack:" << to_string();
 
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 

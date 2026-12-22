@@ -33,10 +33,8 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstdlib>
-#include <cstring>
-#include <ostream>
 #include <sstream>
+#include <string>
 
 // SpaceFOM includes.
 #include "SpaceFOM/QuaternionData.hh"
@@ -53,15 +51,12 @@ using namespace std;
 using namespace TrickHLA;
 using namespace SpaceFOM;
 
-#define REF_FRAME_PACKING_DEBUG 0
-#define REF_FRAME_PACKING_EXTRA_DEBUG 0
-
 /*!
  * @job_class{initialization}
  */
 RefFrameState::RefFrameState()
    : RefFrameBase(),
-     ref_frame_data( NULL )
+     ref_frame_data( nullptr )
 {
    return;
 }
@@ -92,12 +87,11 @@ void RefFrameState::set_data(
    RefFrameData *ref_frame_data_ptr )
 {
    // Set the reference to the reference frame.
-   if ( ref_frame_data_ptr == NULL ) {
+   if ( ref_frame_data_ptr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::RefFrameState::pre_initialize():" << __LINE__
-             << " ERROR: Unexpected NULL reference frame: " << this->packing_data.name << endl;
-      // Print message and terminate.
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << " Unexpected nullptr reference frame: "
+             << this->packing_data.name << "\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
    this->ref_frame_data = ref_frame_data_ptr;
@@ -112,12 +106,11 @@ void RefFrameState::set_data(
 void RefFrameState::initialize()
 {
    // Set the reference to the reference frame.
-   if ( ref_frame_data == NULL ) {
+   if ( ref_frame_data == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::RefFrameState::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL reference frame: " << this->packing_data.name << endl;
-      // Print message and terminate.
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Unexpected nullptr reference frame: "
+             << this->packing_data.name << "\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 

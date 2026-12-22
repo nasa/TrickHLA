@@ -24,11 +24,10 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{../../source/TrickHLA/Conditional.cpp}
 @trick_link_dependency{../../source/TrickHLA/Federate.cpp}
 @trick_link_dependency{../../source/TrickHLA/LagCompensation.cpp}
-@trick_link_dependency{../../source/TrickHLA/Manager.cpp}
+@trick_link_dependency{../../source/TrickHLA/ObjectServices.cpp}
 @trick_link_dependency{../../source/TrickHLA/ObjectDeletedHandler.cpp}
 @trick_link_dependency{../../source/TrickHLA/OwnershipHandler.cpp}
 @trick_link_dependency{../../source/TrickHLA/Packing.cpp}
-@trick_link_dependency{../../source/TrickHLA/ReflectedAttributesQueue.cpp}
 @trick_link_dependency{../../source/TrickHLA/Types.cpp}
 @trick_link_dependency{../../source/TrickHLA/time/Int64Interval.cpp}
 @trick_link_dependency{../../source/TrickHLA/time/Int64Time.cpp}
@@ -48,20 +47,11 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_OBJECT_HH
 #define TRICKHLA_OBJECT_HH
 
-// System includes.
-#include <map>
-#include <string>
-
 // TrickHLA includes.
 #include "TrickHLA/Attribute.hh"
 #include "TrickHLA/CheckpointConversionBase.hh"
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
 #include "TrickHLA/HLAStandardSupport.hh"
-#include "TrickHLA/ReflectedAttributesQueue.hh"
 #include "TrickHLA/Types.hh"
-#include "TrickHLA/time/BasicClock.hh"
-#include "TrickHLA/time/Int64Interval.hh"
-#include "TrickHLA/time/Int64Time.hh"
 #include "TrickHLA/utils/ElapsedTimeStats.hh"
 #include "TrickHLA/utils/MutexLock.hh"
 #include "TrickHLA/utils/MutexProtection.hh"
@@ -79,23 +69,11 @@ NASA, Johnson Space Center\n
 #include "RTI/Handle.h"
 #include "RTI/RTI1516.h"
 #include "RTI/Typedefs.h"
+#include "RTI/VariableLengthData.h"
 
 #if defined( IEEE_1516_2010 )
 #   pragma GCC diagnostic pop
 #endif
-
-// Special handling of SWIG limitations for forward declarations.
-#ifdef SWIG
-#   include "TrickHLA/Attribute.hh"
-#else
-namespace TrickHLA
-{
-// NOTE: This forward declaration of TrickHLA::Attribute is here to go with
-// the #ifdef SWIG include. Normally, it would go with the other forward
-// declarations below.
-class Attribute;
-} // namespace TrickHLA
-#endif // SWIG
 
 namespace TrickHLA
 {
@@ -103,13 +81,14 @@ namespace TrickHLA
 // Forward Declared Classes:  Since these classes are only used as references
 // through pointers, these classes are included as forward declarations. This
 // helps to limit issues with recursive includes.
-class Manager;
-class Federate;
 class Conditional;
-class Packing;
-class OwnershipHandler;
-class ObjectDeletedHandler;
+class Federate;
 class LagCompensation;
+class ObjectServices;
+class TimeManagementServices;
+class ObjectDeletedHandler;
+class OwnershipHandler;
+class Packing;
 
 class Object : public CheckpointConversionBase
 {
@@ -122,6 +101,13 @@ class Object : public CheckpointConversionBase
    // IMPORTANT Note: you must have the following line too.
    // Syntax: friend void init_attr<namespace>__<class name>();
    friend void init_attrTrickHLA__Object();
+
+   // Other classes need to call some of Objects private methods.
+   friend class ExecutionControlBase;
+   friend class FedAmb;
+   friend class ObjectServices;
+   friend class OwnershipHandler;
+   friend class TrickThreadCoordinator;
 
    //----------------------------- USER VARIABLES -----------------------------
    // Public data in this section are for either use within a users simulation
@@ -167,18 +153,14 @@ class Object : public CheckpointConversionBase
    /*! @brief Default constructor for the TrickHLA Object class. */
    Object();
    /*! @brief Destructor for the TrickHLA Object class. */
-   virtual ~Object();
+   virtual ~Object() override;
 
    //-----------------------------------------------------------------
    // Post-constructor initialization stuff
    //-----------------------------------------------------------------
    /*! @brief Initializes the TrickHLA Object.
-    *  @param trickhla_mgr The TrickHLA::Manager instance. */
-   virtual void initialize( Manager *manager );
-
-   /*! @brief Gets the a pointer to our federate.
-    *  @return Pointer to TrickHLA::Federate instance. */
-   Federate *get_federate() const;
+    *  @param fed The TrickHLA::Federate instance. */
+   virtual void initialize( Federate *fed );
 
    //-----------------------------------------------------------------
    // HLA
@@ -344,18 +326,18 @@ class Object : public CheckpointConversionBase
    void negotiated_attribute_ownership_divestiture( RTI1516_NAMESPACE::AttributeHandleSet *attr_hdl_set );
 
    //
-   // Checkpoint
+   // CheckpointConversionBase Interface.
    //
    /*! @brief Setup the checkpoint data structures. */
-   virtual void convert_data_before_checkpoint();
+   virtual void convert_data_before_checkpoint() override;
 
    /*! @brief If an ownership_transfer object has been created by the user,
     * trigger it's restore() method is re-establish the pull / push
     * AttributeOwnershipMaps. */
-   virtual void restore_data_after_checkpoint();
+   virtual void restore_data_after_checkpoint() override;
 
    /*! @brief Clears out the push / pull checkpoint-able queues. */
-   virtual void free_converted_data_for_checkpoint();
+   virtual void free_converted_data_for_checkpoint() override;
 
    //
    // Instance methods
@@ -435,8 +417,8 @@ class Object : public CheckpointConversionBase
       this->instance_handle = id;
    }
 
-   /*! @brief Check if the HLA Object instance handle is valid for this object.
-    *  @param id The HLA ObjectClassHandle to test.
+   /*! @brief Check if an HLA Object instance handle matches this object's Object instance handle.
+    *  @param id The HLA ObjectInstanceHandle to test.
     *  @return True if the HLA ObjectIntanceHandle matches the one for this object instance. */
    bool is_instance_handle( RTI1516_NAMESPACE::ObjectInstanceHandle const &id ) const
    {
@@ -703,10 +685,6 @@ class Object : public CheckpointConversionBase
       return attribute_FOM_names;
    }
 
-   /*! @brief Check if federate is shutdown function was called.
-    *  @return True if the manager is shutting down the federate. */
-   bool is_shutdown_called() const;
-
    /*! @brief Create a name value pair set, aka attribute handle value pair,
     * for the attributes that were requested for this object. */
    void create_requested_attribute_set();
@@ -725,6 +703,32 @@ class Object : public CheckpointConversionBase
     * @param thread_id Trick thread ID. */
    bool is_thread_associated( unsigned int const thread_id );
 
+   bool is_object_deleted_from_RTI()
+   {
+      return object_deleted_from_RTI;
+   }
+
+   /*! @brief Gets the a pointer to our federate.
+    *  @return Pointer to TrickHLA::Federate instance. */
+   Federate *get_federate() const
+   {
+      return federate;
+   }
+
+  private:
+   /*! @brief Sets the new value of the name attribute.
+    *  @param new_name New name for the object instance. */
+   void set_name( std::string const &new_name );
+
+   /*! @brief Set the name of the object and mark it as changed.
+    *  @param new_name The new name of the object. */
+   void set_name_and_mark_changed( std::string const &new_name )
+   {
+      set_name( new_name );
+      mark_changed();
+   }
+
+  protected:
    unsigned int thread_ids_array_count; ///< @trick_units{--} Size of the thread IDs array.
    bool        *thread_ids_array;       ///< @trick_units{--} Array index is the thread ID and the value is true if the thread is associated to this object.
 
@@ -736,12 +740,9 @@ class Object : public CheckpointConversionBase
    MutexLock send_mutex;      ///< @trick_io{**} Mutex to lock thread over send data sections.
    MutexLock receive_mutex;   ///< @trick_io{**} Mutex to lock thread over receive data sections.
 
-  protected:
    /*! @brief Gets the RTI Ambassador.
     *  @return Pointer to associated HLA RTIambassador instance. */
    RTI1516_NAMESPACE::RTIambassador *get_RTI_ambassador() const;
-
-   BasicClock clock; ///< @trick_units{--} Clock time object.
 
    bool name_registered; ///< @trick_units{--} True if the object instance name is registered.
 
@@ -762,37 +763,27 @@ class Object : public CheckpointConversionBase
 
    VectorOfStrings attribute_FOM_names; ///< @trick_io{**} String array containing the Attribute FOM names.
 
-   Manager *manager; ///< @trick_units{--} Reference to the TrickHLA Manager.
-
    RTI1516_NAMESPACE::AttributeHandleValueMap *attribute_values_map; ///< @trick_io{**} Map of attributes that will be sent as an update to other federates.
 
-   ReflectedAttributesQueue reflected_attributes_queue; ///< @trick_io{**} Queue of reflected attributes.
+   HLAAttributeMapQueue reflected_attributes_queue; ///< @trick_io{**} Queue of reflected attributes.
 
    AttributeMap thla_attribute_map; ///< @trick_io{**} Map of the Attribute's, key is the AttributeHandle.
 
    RTI1516_NAMESPACE::ObjectClassHandle    class_handle;    ///< @trick_io{**} HLA Object Class handle.
    RTI1516_NAMESPACE::ObjectInstanceHandle instance_handle; ///< @trick_io{**} HLA Object Instance handle.
 
+   //
+   // References to the Federate and associated services.
+   //
+   Federate *federate; ///< @trick_units{--} Reference to the TrickHLA::Federate.
+
   public:
 #ifdef TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
    uint64_t send_count;    ///< @trick_units{--} Number of times data from this object was sent.
    uint64_t receive_count; ///< @trick_units{--} Number of times data for this object was received.
-#endif
+#endif                     // TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
 
    ElapsedTimeStats elapsed_time_stats; ///< @trick_units{--} Statistics of elapsed times between cyclic data reads.
-
-  private:
-   /*! @brief Sets the new value of the name attribute.
-    *  @param new_name New name for the object instance. */
-   void set_name( std::string const &new_name );
-
-   /*! @brief Set the name of the object and mark it as changed.
-    *  @param new_name The new name of the object. */
-   void set_name_and_mark_changed( std::string const &new_name )
-   {
-      set_name( new_name );
-      mark_changed();
-   }
 
   private:
    // Do not allow the copy constructor or assignment operator.

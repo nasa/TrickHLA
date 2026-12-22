@@ -20,7 +20,6 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{Interaction.cpp}
 @trick_link_dependency{InteractionHandler.cpp}
 @trick_link_dependency{InteractionItem.cpp}
-@trick_link_dependency{Manager.cpp}
 @trick_link_dependency{Parameter.cpp}
 @trick_link_dependency{ParameterItem.cpp}
 @trick_link_dependency{Types.cpp}
@@ -41,15 +40,12 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstring>
-#include <map>
-#include <ostream>
+#include <iomanip>
 #include <sstream>
 #include <string>
+// IWYU pragma: no_include <_string.h>
 
 // Trick includes.
-#include "trick/MemoryManager.hh"
-#include "trick/memorymanager_c_intf.h"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // TrickHLA includes.
@@ -60,11 +56,15 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/InteractionHandler.hh"
 #include "TrickHLA/InteractionItem.hh"
 #include "TrickHLA/ItemQueue.hh"
-#include "TrickHLA/Manager.hh"
+#include "TrickHLA/MemoryServices.hh"
+#include "TrickHLA/MemoryServices_impl.hh" // NOLINT(misc-include-cleaner)
 #include "TrickHLA/Parameter.hh"
 #include "TrickHLA/ParameterItem.hh"
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/time/Int64BaseTime.hh"
+#include "TrickHLA/time/Int64Time.hh"
+#include "TrickHLA/time/TimeManagementServices.hh"
+#include "TrickHLA/utils/MutexLock.hh"
 #include "TrickHLA/utils/MutexProtection.hh"
 #include "TrickHLA/utils/StringUtilities.hh"
 #include "TrickHLA/utils/Utilities.hh"
@@ -78,13 +78,15 @@ NASA, Johnson Space Center\n
 #endif
 
 // HLA include files.
-#include "RTI/Enums.h"
+#include "RTI/Enums.h" // IWYU pragma: keep
 #include "RTI/Exception.h"
 #include "RTI/RTIambassador.h"
 #include "RTI/Typedefs.h"
 #include "RTI/VariableLengthData.h"
+#include "RTI/time/HLAinteger64Time.h" // NOLINT(misc-include-cleaner)
 
 #if defined( IEEE_1516_2010 )
+#   include "RTI/Handle.h"
 #   pragma GCC diagnostic pop
 #endif
 
@@ -101,17 +103,17 @@ Interaction::Interaction()
      subscribe( false ),
      preferred_order( TRANSPORT_SPECIFIED_IN_FOM ),
      param_count( 0 ),
-     parameters( NULL ),
-     handler( NULL ),
+     parameters( nullptr ),
+     handler( nullptr ),
      mutex(),
      changed( false ),
      received_as_TSO( false ),
      time( 0.0 ),
-     manager( NULL ),
+     federate( nullptr ),
      class_handle(),
      user_supplied_tag_size( 0 ),
      user_supplied_tag_capacity( 0 ),
-     user_supplied_tag( NULL )
+     user_supplied_tag( nullptr )
 {
    return;
 }
@@ -129,12 +131,12 @@ Interaction::~Interaction()
    // destructor. Meaning after a checkpoint restore, the federate would no
    // longer get that interaction.
 
-   if ( user_supplied_tag != NULL ) {
-      if ( trick_MM->delete_var( static_cast< void * >( user_supplied_tag ) ) ) {
-         message_publish( MSG_WARNING, "Interaction::~Interaction():%d WARNING failed to delete Trick Memory for 'user_supplied_tag'\n",
-                          __LINE__ );
+   if ( user_supplied_tag != nullptr ) {
+      if ( !MemoryServices::delete_var( user_supplied_tag ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "Failed to delete Trick Memory for 'user_supplied_tag'\n", MSG_WARNING );
       }
-      user_supplied_tag      = NULL;
+      user_supplied_tag      = nullptr;
       user_supplied_tag_size = 0;
    }
 
@@ -146,26 +148,22 @@ Interaction::~Interaction()
  * @job_class{initialization}
  */
 void Interaction::initialize(
-   Manager *trickhla_mgr )
+   Federate *fed )
 {
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-   if ( trickhla_mgr == NULL ) {
-      ostringstream errmsg;
-      errmsg << "Interaction::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL TrickHLA-Manager!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+   this->federate = fed;
+   if ( federate == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr TrickHLA-Federate!\n" );
    }
-   this->manager = trickhla_mgr;
 
    // Make sure we have a valid object FOM name.
    if ( FOM_name.empty() ) {
       ostringstream errmsg;
-      errmsg << "Interaction::initialize():" << __LINE__
-             << " ERROR: Missing Interaction FOM Name."
+      errmsg << "Missing Interaction FOM Name."
              << " Please check your input or modified-data files to make sure the"
-             << " Interaction FOM name is correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " Interaction FOM name is correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // TODO: Get the preferred order by parsing the FOM.
@@ -173,43 +171,40 @@ void Interaction::initialize(
    // Do a quick bounds check on the 'preferred_order' value.
    if ( ( preferred_order < TRANSPORT_FIRST_VALUE ) || ( preferred_order > TRANSPORT_LAST_VALUE ) ) {
       ostringstream errmsg;
-      errmsg << "Interaction::initialize():" << __LINE__
-             << " ERROR: For Interaction '"
-             << get_FOM_name() << "', the 'preferred_order' is not valid and must be one"
+      errmsg << "For Interaction '" << get_FOM_name()
+             << "', the 'preferred_order' is not valid and must be one"
              << " of TRANSPORT_SPECIFIED_IN_FOM, TRANSPORT_TIMESTAMP_ORDER or"
              << " TRANSPORT_RECEIVE_ORDER. Please check your input or modified-data"
-             << " files to make sure the 'preferred_order' is correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " files to make sure the 'preferred_order' is correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // If we have an parameter count but no parameters then let the user know.
-   if ( ( param_count > 0 ) && ( parameters == NULL ) ) {
+   if ( ( param_count > 0 ) && ( parameters == nullptr ) ) {
       ostringstream errmsg;
-      errmsg << "Interaction::initialize():" << __LINE__
-             << " ERROR: For Interaction '"
-             << get_FOM_name() << "', the 'param_count' is " << param_count
+      errmsg << "For Interaction '" << get_FOM_name()
+             << "', the 'param_count' is " << param_count
              << " but no 'parameters' are specified. Please check your input or"
              << " modified-data files to make sure the Interaction Parameters are"
-             << " correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // If we have parameters but the parameter-count is invalid then let
    // the user know.
-   if ( ( param_count <= 0 ) && ( parameters != NULL ) ) {
+   if ( ( param_count <= 0 ) && ( parameters != nullptr ) ) {
       ostringstream errmsg;
-      errmsg << "Interaction::initialize():" << __LINE__
-             << " ERROR: For Interaction '"
-             << get_FOM_name() << "', the 'param_count' is " << param_count
+      errmsg << "For Interaction '" << get_FOM_name()
+             << "', the 'param_count' is " << param_count
              << " but 'parameters' have been specified. Please check your input"
              << " or modified-data files to make sure the Interaction Parameters"
-             << " are correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " are correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Reset the TrickHLA Parameters count if it is negative or if there
    // are no attributes.
-   if ( ( param_count < 0 ) || ( parameters == NULL ) ) {
+   if ( ( param_count < 0 ) || ( parameters == nullptr ) ) {
       param_count = 0;
    }
 
@@ -220,12 +215,11 @@ void Interaction::initialize(
       // the string constructor if we had a null FOM-name.
       if ( parameters[i].get_FOM_name().empty() ) {
          ostringstream errmsg;
-         errmsg << "Interaction::initialize():" << __LINE__
-                << " ERROR: Interaction '" << get_FOM_name() << "' has a missing Parameter"
+         errmsg << "Interaction '" << get_FOM_name() << "' has a missing Parameter"
                 << " FOM Name at array index " << i << ". Please check your input"
                 << " or modified-data files to make sure the interaction parameter"
-                << " FOM name is correctly specified." << endl;
-         DebugHandler::terminate( errmsg.str() );
+                << " FOM name is correctly specified.\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
 
       // Since Interaction updates are sent as a ParameterHandleValueMap there can be
@@ -234,28 +228,26 @@ void Interaction::initialize(
          if ( !parameters[k].get_FOM_name().empty()
               && ( parameters[i].get_FOM_name() == parameters[k].get_FOM_name() ) ) {
             ostringstream errmsg;
-            errmsg << "Interaction::initialize():" << __LINE__
-                   << " ERROR: Interaction '" << get_FOM_name() << "' has Parameters"
+            errmsg << "Interaction '" << get_FOM_name() << "' has Parameters"
                    << " at array indexes " << i << " and " << k
                    << " that have the same FOM Name '" << parameters[i].get_FOM_name()
                    << "'. Please check your input or modified-data files to"
                    << " make sure the interaction parameters do not use"
-                   << " duplicate FOM names." << endl;
-            DebugHandler::terminate( errmsg.str() );
+                   << " duplicate FOM names.\n";
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          }
       }
    }
 
    // We must have an interaction handler specified, otherwise we can not
    // process the interaction.
-   if ( handler == NULL ) {
+   if ( handler == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Interaction::initialize():" << __LINE__
-             << " ERROR: An Interaction-Handler for"
-             << " 'handler' was not specified for the '" << get_FOM_name() << "'"
-             << " interaction. Please check your input or modified-data files to"
-             << " make sure an Interaction-Handler is correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "An Interaction-Handler for 'handler' was not specified for the '"
+             << get_FOM_name() << "' interaction. Please check your input or"
+             << " modified-data files to make sure an Interaction-Handler is"
+             << " correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    } else {
 
       // Initialize the Interaction-Handler.
@@ -264,27 +256,50 @@ void Interaction::initialize(
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 }
 
+/*! @brief Encode/setup the checkpoint data structures. */
+void Interaction::convert_data_before_checkpoint()
+{
+   if ( handler != nullptr ) {
+      handler->convert_data_before_checkpoint();
+   }
+}
+
+/*! @brief Restore the state of this class from the Trick checkpoint. */
+void Interaction::restore_data_after_checkpoint()
+{
+   if ( handler != nullptr ) {
+      handler->initialize_callback( this );
+      handler->restore_data_after_checkpoint();
+   }
+}
+
+/*! @brief Clear/release the memory used for the checkpoint data structures. */
+void Interaction::free_converted_data_for_checkpoint()
+{
+   if ( handler != nullptr ) {
+      handler->free_converted_data_for_checkpoint();
+   }
+}
+
 void Interaction::set_user_supplied_tag(
    unsigned char const *tag,
    size_t               tag_size )
 {
    if ( tag_size > user_supplied_tag_capacity ) {
       user_supplied_tag_capacity = tag_size;
-      if ( user_supplied_tag == NULL ) {
-         user_supplied_tag = static_cast< unsigned char * >(
-            TMM_declare_var_1d( "unsigned char",
-                                (int)user_supplied_tag_capacity ) );
+      if ( user_supplied_tag == nullptr ) {
+         user_supplied_tag = MemoryServices::declare_var( user_supplied_tag,
+                                                          (int)user_supplied_tag_capacity );
       } else {
-         user_supplied_tag = static_cast< unsigned char * >(
-            TMM_resize_array_1d_a( user_supplied_tag,
-                                   (int)user_supplied_tag_capacity ) );
+         user_supplied_tag = MemoryServices::resize_array( user_supplied_tag,
+                                                           (int)user_supplied_tag_capacity );
       }
    }
    user_supplied_tag_size = tag_size;
-   if ( tag != NULL ) {
-      memcpy( user_supplied_tag, tag, user_supplied_tag_size ); // flawfinder: ignore
+   if ( tag != nullptr ) {
+      std::memcpy( user_supplied_tag, tag, user_supplied_tag_size ); // flawfinder: ignore
    } else {
-      memset( user_supplied_tag, 0, user_supplied_tag_size );
+      std::memset( user_supplied_tag, 0, user_supplied_tag_size );
    }
 }
 
@@ -294,12 +309,12 @@ void Interaction::set_user_supplied_tag(
  */
 void Interaction::remove() // RETURN: -- None.
 {
-   // Only remove the Interaction if the manager has not been shutdown.
-   if ( !is_shutdown_called() ) {
+   // Only remove the Interaction if the federate has not been shutdown.
+   if ( !federate->is_shutdown_called() ) {
 
-      // Get the RTI-Ambassador and check for NULL.
-      RTIambassador *rti_amb = get_RTI_ambassador();
-      if ( rti_amb != NULL ) {
+      // Get the RTI-Ambassador and check for nullptr.
+      RTIambassador *rti_amb = federate->get_RTI_ambassador();
+      if ( rti_amb != nullptr ) {
          if ( is_publish() ) {
 
             // Macro to save the FPU Control Word register value.
@@ -308,16 +323,14 @@ void Interaction::remove() // RETURN: -- None.
             // Un-publish the Interaction.
             try {
                if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_INTERACTION ) ) {
-                  message_publish( MSG_NORMAL, "Interaction::remove():%d Unpublish Interaction '%s'.\n",
-                                   __LINE__, get_FOM_name().c_str() );
+                  ostringstream msg;
+                  msg << "Unpublish Interaction '" << get_FOM_name() << "'\n";
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
                }
 
                rti_amb->unpublishInteractionClass( get_class_handle() );
             } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-               string rti_err_msg;
-               StringUtilities::to_string( rti_err_msg, e.what() );
-               message_publish( MSG_WARNING, "Interaction::remove():%d Unpublish Interaction '%s' exception '%s'\n",
-                                __LINE__, get_FOM_name().c_str(), rti_err_msg.c_str() );
+               DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
             }
 
             // Macro to restore the saved FPU Control Word register value.
@@ -340,18 +353,18 @@ void Interaction::setup_preferred_order_with_RTI()
       return;
    }
 
-   RTIambassador *rti_amb = get_RTI_ambassador();
-   if ( rti_amb == NULL ) {
-      message_publish( MSG_WARNING, "Interaction::setup_preferred_order_with_RTI():%d Unexpected NULL RTIambassador.\n",
-                       __LINE__ );
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
+   if ( rti_amb == nullptr ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
       return;
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_INTERACTION ) ) {
-      message_publish( MSG_NORMAL, "Interaction::setup_preferred_order_with_RTI():%d \
-Published Interaction '%s' Preferred-Order:%s\n",
-                       __LINE__, get_FOM_name().c_str(),
-                       ( preferred_order == TRANSPORT_TIMESTAMP_ORDER ? "TIMESTAMP" : "RECEIVE" ) );
+      ostringstream msg;
+      msg << "Published Interaction '" << get_FOM_name() << "' Preferred-Order:"
+          << ( preferred_order == TRANSPORT_TIMESTAMP_ORDER ? "TIMESTAMP" : "RECEIVE" )
+          << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Macro to save the FPU Control Word register value.
@@ -373,91 +386,24 @@ Published Interaction '%s' Preferred-Order:%s\n",
          }
       }
    } catch ( RTI1516_NAMESPACE::InteractionClassNotPublished const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Interaction::setup_preferred_order_with_RTI():" << __LINE__
-             << " EXCEPTION: InteractionClassNotPublished for Interaction '"
-             << get_FOM_name() << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Interaction::setup_preferred_order_with_RTI():" << __LINE__
-             << " EXCEPTION: FederateNotExecutionMember for Interaction '"
-             << get_FOM_name() << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::InteractionClassNotDefined const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Interaction::setup_preferred_order_with_RTI():" << __LINE__
-             << " EXCEPTION: InteractionClassNotDefined for Interaction '"
-             << get_FOM_name() << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::RestoreInProgress const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Interaction::setup_preferred_order_with_RTI():" << __LINE__
-             << " EXCEPTION: RestoreInProgress for Interaction '"
-             << get_FOM_name() << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Interaction::setup_preferred_order_with_RTI():" << __LINE__
-             << " EXCEPTION: RTIinternalError for Interaction '"
-             << get_FOM_name() << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::SaveInProgress const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Interaction::setup_preferred_order_with_RTI():" << __LINE__
-             << " EXCEPTION: SaveInProgress for Interaction '"
-             << get_FOM_name() << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-      ostringstream errmsg;
-      errmsg << "Interaction::setup_preferred_order_with_RTI():" << __LINE__
-             << " EXCEPTION: NotConnected for Interaction '"
-             << get_FOM_name() << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
-      Federate *federate = get_federate();
-      if ( federate != NULL ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
+      if ( federate != nullptr ) {
          federate->set_connection_lost();
       }
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-
-      ostringstream errmsg;
-      errmsg << "Interaction::setup_preferred_order_with_RTI():" << __LINE__
-             << " Exception for Interaction '" << get_FOM_name()
-             << "' with error '" << rti_err_msg << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    }
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -471,16 +417,16 @@ void Interaction::publish_interaction()
       return;
    }
 
-   RTIambassador *rti_amb = get_RTI_ambassador();
-   if ( rti_amb == NULL ) {
-      message_publish( MSG_WARNING, "Interaction::publish_interaction():%d Unexpected NULL RTIambassador.\n",
-                       __LINE__ );
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
+   if ( rti_amb == nullptr ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
       return;
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_INTERACTION ) ) {
-      message_publish( MSG_NORMAL, "Interaction::publish_interaction():%d Interaction '%s'.\n",
-                       __LINE__, get_FOM_name().c_str() );
+      ostringstream msg;
+      msg << "Interaction '" << get_FOM_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Macro to save the FPU Control Word register value.
@@ -490,81 +436,22 @@ void Interaction::publish_interaction()
    try {
       rti_amb->publishInteractionClass( this->class_handle );
    } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Interaction::publish_interaction():" << __LINE__
-             << " EXCEPTION: FederateNotExecutionMember for Interaction '"
-             << get_FOM_name() << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::InteractionClassNotDefined const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Interaction::publish_interaction():" << __LINE__
-             << " EXCEPTION: InteractionClassNotDefined for Interaction '"
-             << get_FOM_name() << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::RestoreInProgress const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Interaction::publish_interaction():" << __LINE__
-             << " EXCEPTION: RestoreInProgress for Interaction '"
-             << get_FOM_name() << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Interaction::publish_interaction():" << __LINE__
-             << " EXCEPTION: RTIinternalError for Interaction '"
-             << get_FOM_name() << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::SaveInProgress const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      ostringstream errmsg;
-      errmsg << "Interaction::publish_interaction():" << __LINE__
-             << " EXCEPTION: SaveInProgress for Interaction '"
-             << get_FOM_name() << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-      ostringstream errmsg;
-      errmsg << "Interaction::publish_interaction():" << __LINE__
-             << " EXCEPTION: NotConnected for Interaction '"
-             << get_FOM_name() << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
-      Federate *federate = get_federate();
-      if ( federate != NULL ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
+      if ( federate != nullptr ) {
          federate->set_connection_lost();
       }
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-
-      ostringstream errmsg;
-      errmsg << "Interaction::publish_interaction():" << __LINE__
-             << " Exception for Interaction '" << get_FOM_name()
-             << "' with error '" << rti_err_msg << "'" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    }
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -573,10 +460,9 @@ void Interaction::publish_interaction()
 
 void Interaction::unpublish_interaction()
 {
-   RTIambassador *rti_amb = get_RTI_ambassador();
-   if ( rti_amb == NULL ) {
-      message_publish( MSG_WARNING, "Interaction::unpublish_interaction():%d Unexpected NULL RTIambassador.\n",
-                       __LINE__ );
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
+   if ( rti_amb == nullptr ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -584,8 +470,9 @@ void Interaction::unpublish_interaction()
    if ( is_publish() ) {
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_INTERACTION ) ) {
-         message_publish( MSG_NORMAL, "Interaction::unpublish_interaction():%d Interaction '%s'\n",
-                          __LINE__, get_FOM_name().c_str() );
+         ostringstream msg;
+         msg << "Interaction '" << get_FOM_name() << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       // Macro to save the FPU Control Word register value.
@@ -594,81 +481,22 @@ void Interaction::unpublish_interaction()
       try {
          rti_amb->unpublishInteractionClass( this->class_handle );
       } catch ( RTI1516_NAMESPACE::InteractionClassNotDefined const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-         ostringstream errmsg;
-         errmsg << "Interaction::unpublish_interaction():" << __LINE__
-                << " EXCEPTION: InteractionClassNotDefined for Interaction '"
-                << get_FOM_name() << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-         ostringstream errmsg;
-         errmsg << "Interaction::unpublish_interaction():" << __LINE__
-                << " EXCEPTION: FederateNotExecutionMember for Interaction '"
-                << get_FOM_name() << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::SaveInProgress const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-         ostringstream errmsg;
-         errmsg << "Interaction::unpublish_interaction():" << __LINE__
-                << " EXCEPTION: SaveInProgress for Interaction '"
-                << get_FOM_name() << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::RestoreInProgress const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-         ostringstream errmsg;
-         errmsg << "Interaction::unpublish_interaction():" << __LINE__
-                << " EXCEPTION: RestoreInProgress for Interaction '"
-                << get_FOM_name() << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-         ostringstream errmsg;
-         errmsg << "Interaction::unpublish_interaction():" << __LINE__
-                << " EXCEPTION: NotConnected for Interaction '"
-                << get_FOM_name() << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
-         Federate *federate = get_federate();
-         if ( federate != NULL ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
+         if ( federate != nullptr ) {
             federate->set_connection_lost();
          }
       } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-         ostringstream errmsg;
-         errmsg << "Interaction::unpublish_interaction():" << __LINE__
-                << " EXCEPTION: RTIinternalError for Interaction '"
-                << get_FOM_name() << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-
-         ostringstream errmsg;
-         errmsg << "Interaction::unpublish_interaction():" << __LINE__
-                << " Exception for Interaction '" << get_FOM_name()
-                << "' with error '" << rti_err_msg << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       }
       // Macro to restore the saved FPU Control Word register value.
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -679,10 +507,9 @@ void Interaction::unpublish_interaction()
 void Interaction::subscribe_to_interaction()
 {
    // Get the RTI-Ambassador.
-   RTIambassador *rti_amb = get_RTI_ambassador();
-   if ( rti_amb == NULL ) {
-      message_publish( MSG_WARNING, "Interaction::subscribe_to_interaction():%d Unexpected NULL RTIambassador.\n",
-                       __LINE__ );
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
+   if ( rti_amb == nullptr ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -690,8 +517,9 @@ void Interaction::subscribe_to_interaction()
    if ( is_subscribe() ) {
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_INTERACTION ) ) {
-         message_publish( MSG_NORMAL, "Interaction::subscribe_to_interaction():%d Interaction '%s'\n",
-                          __LINE__, get_FOM_name().c_str() );
+         ostringstream msg;
+         msg << "Interaction '" << get_FOM_name() << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       // Macro to save the FPU Control Word register value.
@@ -700,91 +528,24 @@ void Interaction::subscribe_to_interaction()
       try {
          rti_amb->subscribeInteractionClass( this->class_handle, true );
       } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-         ostringstream errmsg;
-         errmsg << "Interaction::subscribe_to_interaction():" << __LINE__
-                << " EXCEPTION: FederateNotExecutionMember for Interaction '"
-                << get_FOM_name() << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::FederateServiceInvocationsAreBeingReportedViaMOM const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-         ostringstream errmsg;
-         errmsg << "Interaction::subscribe_to_interaction():" << __LINE__
-                << " EXCEPTION: FederateServiceInvocationsAreBeingReportedViaMOM for Interaction '"
-                << get_FOM_name() << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::InteractionClassNotDefined const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-         ostringstream errmsg;
-         errmsg << "Interaction::subscribe_to_interaction():" << __LINE__
-                << " EXCEPTION: InteractionClassNotDefined for Interaction '"
-                << get_FOM_name() << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::RestoreInProgress const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-         ostringstream errmsg;
-         errmsg << "Interaction::subscribe_to_interaction():" << __LINE__
-                << " EXCEPTION: RestoreInProgress for Interaction '"
-                << get_FOM_name() << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-         ostringstream errmsg;
-         errmsg << "Interaction::subscribe_to_interaction():" << __LINE__
-                << " EXCEPTION: RTIinternalError for Interaction '"
-                << get_FOM_name() << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::SaveInProgress const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-         ostringstream errmsg;
-         errmsg << "Interaction::subscribe_to_interaction():" << __LINE__
-                << " EXCEPTION:  SaveInProgress for Interaction '"
-                << get_FOM_name() << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-         ostringstream errmsg;
-         errmsg << "Interaction::subscribe_to_interaction():" << __LINE__
-                << " EXCEPTION: NotConnected for Interaction '"
-                << get_FOM_name() << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
-         Federate *federate = get_federate();
-         if ( federate != NULL ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
+         if ( federate != nullptr ) {
             federate->set_connection_lost();
          }
       } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-
-         ostringstream errmsg;
-         errmsg << "Interaction::subscribe_to_interaction():" << __LINE__
-                << " Exception for Interaction '" << get_FOM_name()
-                << "' with error '" << rti_err_msg << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       }
       // Macro to restore the saved FPU Control Word register value.
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -795,11 +556,10 @@ void Interaction::subscribe_to_interaction()
 void Interaction::unsubscribe_from_interaction()
 {
    // Get the RTI-Ambassador.
-   RTIambassador *rti_amb = get_RTI_ambassador();
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
-   if ( rti_amb == NULL ) {
-      message_publish( MSG_WARNING, "Interaction::unsubscribe_from_interaction():%d Unexpected NULL RTIambassador.\n",
-                       __LINE__ );
+   if ( rti_amb == nullptr ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -807,8 +567,9 @@ void Interaction::unsubscribe_from_interaction()
    if ( is_subscribe() ) {
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_INTERACTION ) ) {
-         message_publish( MSG_NORMAL, "Interaction::unsubscribe_from_interaction():%d Interaction '%s'\n",
-                          __LINE__, get_FOM_name().c_str() );
+         ostringstream msg;
+         msg << "Interaction '" << get_FOM_name() << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       // Macro to save the FPU Control Word register value.
@@ -817,81 +578,22 @@ void Interaction::unsubscribe_from_interaction()
       try {
          rti_amb->unsubscribeInteractionClass( this->class_handle );
       } catch ( RTI1516_NAMESPACE::InteractionClassNotDefined const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-         ostringstream errmsg;
-         errmsg << "Interaction::unsubscribe_from_interaction():" << __LINE__
-                << " EXCEPTION: InteractionClassNotDefined for Interaction '"
-                << get_FOM_name() << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-         ostringstream errmsg;
-         errmsg << "Interaction::unsubscribe_from_interaction():" << __LINE__
-                << " EXCEPTION: FederateNotExecutionMember for Interaction '"
-                << get_FOM_name() << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::SaveInProgress const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-         ostringstream errmsg;
-         errmsg << "Interaction::unsubscribe_from_interaction():" << __LINE__
-                << " EXCEPTION: SaveInProgress for Interaction '"
-                << get_FOM_name() << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::RestoreInProgress const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-         ostringstream errmsg;
-         errmsg << "Interaction::unsubscribe_from_interaction():" << __LINE__
-                << " EXCEPTION: RestoreInProgress for Interaction '"
-                << get_FOM_name() << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-         ostringstream errmsg;
-         errmsg << "Interaction::unsubscribe_from_interaction():" << __LINE__
-                << " EXCEPTION: NotConnected for Interaction '"
-                << get_FOM_name() << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
-         Federate *federate = get_federate();
-         if ( federate != NULL ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
+         if ( federate != nullptr ) {
             federate->set_connection_lost();
          }
       } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-         ostringstream errmsg;
-         errmsg << "Interaction::unsubscribe_from_interaction():" << __LINE__
-                << " EXCEPTION: RTIinternalError for Interaction '"
-                << get_FOM_name() << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-         // Macro to restore the saved FPU Control Word register value.
-         TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-         TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-
-         ostringstream errmsg;
-         errmsg << "Interaction::unsubscribe_from_interaction():" << __LINE__
-                << " Exception for Interaction '" << get_FOM_name()
-                << "' with error '" << rti_err_msg << "'" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       }
       // Macro to restore the saved FPU Control Word register value.
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -900,7 +602,7 @@ void Interaction::unsubscribe_from_interaction()
 }
 
 bool Interaction::send(
-   VariableLengthData const &the_user_supplied_tag )
+   RTI1516_NAMESPACE::VariableLengthData const &the_user_supplied_tag )
 {
    // RTI must be ready and the flag must be set to publish.
    if ( !is_publish() ) {
@@ -910,14 +612,10 @@ bool Interaction::send(
    // Macro to save the FPU Control Word register value.
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
-   // Get the Trick-Federate.
-   Federate const *federate = get_federate();
-
    // Get the RTI-Ambassador.
-   RTIambassador *rti_amb = get_RTI_ambassador();
-   if ( rti_amb == NULL ) {
-      message_publish( MSG_WARNING, "Interaction::send():%d As Receive-Order: Unexpected NULL RTIambassador.\n",
-                       __LINE__ );
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
+   if ( rti_amb == nullptr ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
       return ( false );
    }
 
@@ -939,8 +637,9 @@ bool Interaction::send(
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_INTERACTION ) ) {
-      message_publish( MSG_NORMAL, "Interaction::send():%d As Receive-Order: Interaction '%s'\n",
-                       __LINE__, get_FOM_name().c_str() );
+      ostringstream msg;
+      msg << "As Reeive-Order Interaction '" << get_FOM_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    bool successfuly_sent = false;
@@ -958,10 +657,7 @@ bool Interaction::send(
          successfuly_sent = true;
       }
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "Interaction::send():%d As Receive-Order: Interaction '%s' with exception '%s'\n",
-                       __LINE__, get_FOM_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -975,8 +671,8 @@ bool Interaction::send(
 }
 
 bool Interaction::send(
-   double                    send_HLA_time,
-   VariableLengthData const &the_user_supplied_tag )
+   double                                       send_HLA_time,
+   RTI1516_NAMESPACE::VariableLengthData const &the_user_supplied_tag )
 {
    // RTI must be ready and the flag must be set to publish.
    if ( !is_publish() ) {
@@ -986,10 +682,9 @@ bool Interaction::send(
    // Macro to save the FPU Control Word register value.
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
-   RTIambassador *rti_amb = get_RTI_ambassador();
-   if ( rti_amb == NULL ) {
-      message_publish( MSG_WARNING, "Interaction::send():%d Unexpected NULL RTIambassador.\n",
-                       __LINE__ );
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
+   if ( rti_amb == nullptr ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
       return ( false );
    }
 
@@ -1005,8 +700,9 @@ bool Interaction::send(
       // Add all the parameter values to the map.
       for ( int i = 0; i < param_count; ++i ) {
          if ( DebugHandler::show( DEBUG_LEVEL_7_TRACE, DEBUG_SOURCE_INTERACTION ) ) {
-            message_publish( MSG_NORMAL, "Interaction::send():%d Adding '%s' to parameter map.\n",
-                             __LINE__, parameters[i].get_FOM_name().c_str() );
+            ostringstream msg;
+            msg << "Adding '" << parameters[i].get_FOM_name() << "' to parameter map.\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
          param_values_map[parameters[i].get_parameter_handle()] = parameters[i].encode();
       }
@@ -1017,12 +713,9 @@ bool Interaction::send(
    // Update the timestamp.
    time.set( send_HLA_time );
 
-   // Get the Trick-Federate.
-   Federate const *federate = get_federate();
-
    // Determine if the interaction should be sent with a timestamp.
    // See IEEE 1516.1-2010 Section 6.12.
-   bool const send_with_timestamp = federate->in_time_regulating_state()
+   bool const send_with_timestamp = federate->time_management_service.in_time_regulating_state()
                                     && ( preferred_order != TRANSPORT_RECEIVE_ORDER );
 
    bool successfuly_sent = false;
@@ -1037,8 +730,10 @@ bool Interaction::send(
          if ( send_with_timestamp ) {
 
             if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_INTERACTION ) ) {
-               message_publish( MSG_NORMAL, "Interaction::send():%d As Timestamp-Order: Interaction '%s' sent for time %lf seconds.\n",
-                                __LINE__, get_FOM_name().c_str(), time.get_time_in_seconds() );
+               ostringstream msg;
+               msg << "Sending as Timestamp-Order, Interaction '" << get_FOM_name() << "' sent for time "
+                   << setprecision( 18 ) << time.get_time_in_seconds() << " seconds.\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
 
             // This call returns an event retraction handle but we
@@ -1052,11 +747,12 @@ bool Interaction::send(
 
          } else {
             if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_INTERACTION ) ) {
-               message_publish( MSG_NORMAL, "Interaction::send():%d As Receive-Order: \
-Interaction '%s' is time-regulating:%s, preferred-order:%s.\n",
-                                __LINE__, get_FOM_name().c_str(),
-                                ( federate->in_time_regulating_state() ? "Yes" : "No" ),
-                                ( ( preferred_order == TRANSPORT_RECEIVE_ORDER ) ? "receive" : "timestamp" ) );
+               ostringstream msg;
+               msg << "Sending as Receive-Order, Interaction '" << get_FOM_name()
+                   << "' is time-regulating:" << ( federate->time_management_service.in_time_regulating_state() ? "Yes" : "No" )
+                   << " with preferred-order:" << ( ( preferred_order == TRANSPORT_RECEIVE_ORDER ) ? "Receive" : "Timestamp" )
+                   << "\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
 
             // Send in Receive Order (i.e. with no timestamp).
@@ -1073,22 +769,20 @@ Interaction '%s' is time-regulating:%s, preferred-order:%s.\n",
       string rti_err_msg;
       StringUtilities::to_string( rti_err_msg, e.what() );
       ostringstream errmsg;
-      errmsg << "Interaction::send():" << __LINE__ << " As "
-             << ( send_with_timestamp ? "Timestamp Order" : "Receive Order" )
+      errmsg << " As " << ( send_with_timestamp ? "Timestamp Order" : "Receive Order" )
              << ", InvalidLogicalTime exception for " << get_FOM_name()
-             << "  time=" << time.get_time_in_seconds() << " ("
+             << "  time:" << setprecision( 18 ) << time.get_time_in_seconds() << " ("
              << time.get_base_time() << " " << Int64BaseTime::get_base_unit()
-             << " error message:'" << rti_err_msg << "'" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+             << " error message:'" << rti_err_msg << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
       string rti_err_msg;
       StringUtilities::to_string( rti_err_msg, e.what() );
       ostringstream errmsg;
-      errmsg << "Interaction::send():" << __LINE__ << " As "
-             << ( send_with_timestamp ? "Timestamp Order" : "Receive Order" )
+      errmsg << " As " << ( send_with_timestamp ? "Timestamp Order" : "Receive Order" )
              << ", Interaction '" << get_FOM_name() << "' with exception '"
-             << rti_err_msg << "'" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+             << rti_err_msg << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -1123,14 +817,15 @@ void Interaction::process_interaction()
       if ( DebugHandler::show( DEBUG_LEVEL_5_TRACE, DEBUG_SOURCE_INTERACTION ) ) {
          string handle_str;
          StringUtilities::to_string( handle_str, class_handle );
+         ostringstream msg;
+         msg << "Handle-ID:" << handle_str << ", FOM_name:'" << get_FOM_name();
          if ( received_as_TSO ) {
-            message_publish( MSG_NORMAL, "Interaction::process_interaction():%d ID:%s, FOM_name:'%s', HLA time:%G, Timestamp-Order\n",
-                             __LINE__, handle_str.c_str(), get_FOM_name().c_str(),
-                             time.get_time_in_seconds() );
+            msg << "', HLA time:" << setprecision( 18 ) << time.get_time_in_seconds()
+                << " seconds, Timestamp-Order\n";
          } else {
-            message_publish( MSG_NORMAL, "Interaction::process_interaction():%d ID:%s, FOM_name:'%s', Receive-Order\n",
-                             __LINE__, handle_str.c_str(), get_FOM_name().c_str() );
+            msg << "', Receive-Order\n";
          }
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       // Unlock the mutex as the auto_unlock_mutex goes out of scope.
@@ -1138,7 +833,7 @@ void Interaction::process_interaction()
 
    // Call the users interaction handler (callback) so that they can
    // continue processing the interaction.
-   if ( handler != NULL ) {
+   if ( handler != nullptr ) {
       if ( user_supplied_tag_size > 0 ) {
          handler->receive_interaction( VariableLengthData( user_supplied_tag, user_supplied_tag_size ) );
       } else {
@@ -1154,15 +849,16 @@ bool Interaction::decode(
 {
    // Must be set to subscribe to the interaction and the interaction item
    // is not null, otherwise just return.
-   if ( !is_subscribe() || ( interaction_item == NULL ) ) {
+   if ( !is_subscribe() || ( interaction_item == nullptr ) ) {
       return false;
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_7_TRACE, DEBUG_SOURCE_INTERACTION ) ) {
       string handle_str;
       StringUtilities::to_string( handle_str, class_handle );
-      message_publish( MSG_NORMAL, "Interaction::decode():%d ID:%s, FOM_name:'%s'\n",
-                       __LINE__, handle_str.c_str(), get_FOM_name().c_str() );
+      ostringstream msg;
+      msg << "Handle-ID:" << handle_str << ", FOM_name:'" << get_FOM_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // For thread safety, lock here to avoid corrupting the parameters.
@@ -1187,7 +883,7 @@ bool Interaction::decode(
       set_user_supplied_tag( interaction_item->user_supplied_tag, interaction_item->user_supplied_tag_size );
       mark_changed();
    } else {
-      set_user_supplied_tag( NULL, 0 );
+      set_user_supplied_tag( nullptr, 0 );
    }
 
    bool any_param_received = false;
@@ -1198,11 +894,13 @@ bool Interaction::decode(
       ParameterItem const *param_item = static_cast< ParameterItem * >( interaction_item->parameter_queue.front() );
 
       // Determine if we have a valid parameter-item.
-      if ( ( param_item != NULL ) && ( param_item->index < (size_t)param_count ) ) {
+      if ( ( param_item != nullptr ) && ( param_item->index < (size_t)param_count ) ) {
 
          if ( DebugHandler::show( DEBUG_LEVEL_7_TRACE, DEBUG_SOURCE_INTERACTION ) ) {
-            message_publish( MSG_NORMAL, "Interaction::decode():%d Decoding '%s' from parameter map.\n",
-                             __LINE__, parameters[param_item->index].get_FOM_name().c_str() );
+            ostringstream msg;
+            msg << "Decoding '" << parameters[param_item->index].get_FOM_name()
+                << "' from parameter map.\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
          if ( parameters[param_item->index].decode( VariableLengthData( param_item->data, param_item->size ) ) ) {
             any_param_received = true;
@@ -1231,7 +929,7 @@ Parameter *Interaction::get_parameter(
          }
       }
    }
-   return NULL;
+   return nullptr;
 }
 
 void Interaction::mark_unchanged()
@@ -1246,15 +944,5 @@ void Interaction::mark_unchanged()
 
 Federate *Interaction::get_federate() const
 {
-   return ( ( this->manager != NULL ) ? manager->get_federate() : NULL );
-}
-
-RTIambassador *Interaction::get_RTI_ambassador() const
-{
-   return ( ( this->manager != NULL ) ? manager->get_RTI_ambassador() : NULL );
-}
-
-bool Interaction::is_shutdown_called() const
-{
-   return ( ( this->manager != NULL ) ? manager->is_shutdown_called() : false );
+   return federate;
 }

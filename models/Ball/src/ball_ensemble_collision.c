@@ -27,14 +27,15 @@ NASA, Johnson Space Center\n
 
 */
 
-/* System include files. */
-
 /* Trick include files. */
-#include "sim_services/Executive/include/exec_proto.h"
-#include "sim_services/Message/include/message_proto.h"
+#include "trick/exec_proto.h"
+#include "trick/message_proto.h"
+#include "trick/regula_falsi.h"
 
 /* Model include files. */
-#include "../include/ball_proto.h"
+#include "Ball/include/ball_proto.h"
+#include "Ball/include/ball_state.h"
+#include "Ball/include/ball_walls.h"
 
 /*!
  * @job_class{dynamic_event}
@@ -49,7 +50,7 @@ double ball_ensemble_collision(
    /* NOTE: This routine only checks for collisions with walls not between balls. */
 
    /* Check for collisions with walls. */
-   for ( int iinc = 0; iinc < num_balls; iinc++ ) {
+   for ( int iinc = 0; iinc < num_balls; ++iinc ) {
 
       double tgo = ball_ceiling( walls, states[iinc] );
       if ( tgo < event_tgo ) {

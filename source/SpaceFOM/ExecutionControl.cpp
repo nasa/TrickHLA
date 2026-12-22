@@ -4,7 +4,7 @@
 @brief This class provides and abstract base class as the base implementation
 for managing mode transitions.
 
-@copyright Copyright 2019 United States Government as represented by the
+@copyright Copyright 2026 United States Government as represented by the
 Administrator of the National Aeronautics and Space Administration.
 No copyright is claimed in the United States under Title 17, U.S. Code.
 All Other Rights Reserved.
@@ -18,10 +18,13 @@ NASA, Johnson Space Center\n
 @tldh
 @trick_link_dependency{../TrickHLA/DebugHandler.cpp}
 @trick_link_dependency{../TrickHLA/ExecutionConfigurationBase.cpp}
+@trick_link_dependency{../TrickHLA/ExecutionControlBase.cpp}
 @trick_link_dependency{../TrickHLA/Federate.cpp}
+@trick_link_dependency{../TrickHLA/Interaction.cpp}
 @trick_link_dependency{../TrickHLA/InteractionItem.cpp}
-@trick_link_dependency{../TrickHLA/Manager.cpp}
+@trick_link_dependency{../TrickHLA/ObjectServices.cpp}
 @trick_link_dependency{../TrickHLA/Parameter.cpp}
+@trick_link_dependency{../TrickHLA/SaveRestoreServices.cpp}
 @trick_link_dependency{../TrickHLA/Types.cpp}
 @trick_link_dependency{../TrickHLA/time/CTETimelineBase.cpp}
 @trick_link_dependency{../TrickHLA/time/Int64BaseTime.cpp}
@@ -36,20 +39,21 @@ NASA, Johnson Space Center\n
 @revs_begin
 @rev_entry{Edwin Z. Crues, NASA ER7, TrickHLA, Jan 2019, --, SpaceFOM support and testing.}
 @rev_entry{Edwin Z. Crues, NASA ER7, TrickHLA, June 2019, --, Version 3 rewrite.}
+@rev_entry{Edwin Z. Crues, NASA ER7, TrickHLA, May 2026, --, Reformulation for SaveRestore state machine architecture.}
 @revs_end
 
 */
 
-// System includes.
+// System includes
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <iomanip>
 #include <limits>
-#include <math.h>
-#include <ostream>
 #include <sstream>
 #include <string>
+// IWYU pragma: no_include <_string.h>
 
 // Trick includes.
 #include "trick/Clock.hh"
@@ -57,25 +61,24 @@ NASA, Johnson Space Center\n
 #include "trick/attributes.h"
 #include "trick/exec_proto.h"
 #include "trick/exec_proto.hh"
-#include "trick/memorymanager_c_intf.h"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 #include "trick/sim_mode.h"
-
-// SpaceFOM includes.
-#include "SpaceFOM/ExecutionConfiguration.hh"
-#include "SpaceFOM/ExecutionControl.hh"
-#include "SpaceFOM/Types.hh"
 
 // TrickHLA includes.
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/ExecutionConfigurationBase.hh"
+#include "TrickHLA/ExecutionControlBase.hh"
 #include "TrickHLA/Federate.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
+#include "TrickHLA/Interaction.hh"
 #include "TrickHLA/InteractionItem.hh"
-#include "TrickHLA/Manager.hh"
+#include "TrickHLA/InteractionServices.hh"
+#include "TrickHLA/MemoryServices.hh"
+#include "TrickHLA/MemoryServices_impl.hh" // NOLINT(misc-include-cleaner)
 #include "TrickHLA/Object.hh"
+#include "TrickHLA/ObjectServices.hh"
 #include "TrickHLA/Parameter.hh"
+#include "TrickHLA/SaveRestoreServices.hh"
 #include "TrickHLA/SyncPointManagerBase.hh"
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/time/CTETimelineBase.hh"
@@ -83,9 +86,17 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/time/Int64Time.hh"
 #include "TrickHLA/time/ScenarioTimeline.hh"
 #include "TrickHLA/time/SimTimeline.hh"
+#include "TrickHLA/time/TimeManagementServices.hh"
 #include "TrickHLA/utils/SleepTimeout.hh"
 #include "TrickHLA/utils/StringUtilities.hh"
 #include "TrickHLA/utils/Utilities.hh"
+
+// SpaceFOM includes.
+#include "SpaceFOM/ExecutionConfiguration.hh"
+#include "SpaceFOM/ExecutionControl.hh"
+#include "SpaceFOM/MTRInteractionHandler.hh"
+#include "SpaceFOM/RefFrameBase.hh"
+#include "SpaceFOM/Types.hh"
 
 // C++11 deprecated dynamic exception specifications for a function so we need
 // to silence the warnings coming from the IEEE 1516 declared functions.
@@ -97,19 +108,17 @@ NASA, Johnson Space Center\n
 
 // HLA include files.
 #include "RTI/Handle.h"
+#include "RTI/Typedefs.h"           // IWYU pragma: keep
+#include "RTI/VariableLengthData.h" // IWYU pragma: keep
 #if defined( IEEE_1516_2025 )
-#   include "RTI/time/LogicalTime.h"
+#   include "RTI/time/LogicalTime.h" // IWYU pragma: keep
 #else
-#   include "RTI/LogicalTime.h"
-#endif // IEEE_1516_2025
-#include "RTI/Typedefs.h"
-#include "RTI/VariableLengthData.h"
+#   include "RTI/LogicalTime.h" // IWYU pragma: keep
+#endif                          // IEEE_1516_2025
 
 #if defined( IEEE_1516_2010 )
 #   pragma GCC diagnostic pop
 #endif
-
-#define THLA_TIME_DEBUG 0
 
 // SpaceFOM file level declarations.
 namespace SpaceFOM
@@ -126,7 +135,7 @@ extern Trick::Clock *the_clock;
 extern "C" {
 #endif
 // C based model includes.
-extern ATTRIBUTES attrSpaceFOM__MTRInteractionHandler[];
+extern ATTRIBUTES attrSpaceFOM__MTRInteractionHandler[]; // NOLINT(bugprone-reserved-identifier)
 #ifdef __cplusplus
 }
 #endif
@@ -143,10 +152,9 @@ ExecutionControl::ExecutionControl()
    : TrickHLA::ExecutionControlBase(),
      pacing( false ),
      root_frame_pub( false ),
-     root_ref_frame( NULL ),
+     root_ref_frame( nullptr ),
      pending_mtr( SpaceFOM::MTR_UNINITIALIZED ),
-     mtr_interaction( NULL ),
-     mtr_interaction_handler( NULL )
+     mtr_interaction( nullptr )
 {
    this->enable_least_common_time_step = true;
 }
@@ -159,10 +167,9 @@ ExecutionControl::ExecutionControl(
    : TrickHLA::ExecutionControlBase( exec_config ),
      pacing( false ),
      root_frame_pub( false ),
-     root_ref_frame( NULL ),
+     root_ref_frame( nullptr ),
      pending_mtr( SpaceFOM::MTR_UNINITIALIZED ),
-     mtr_interaction( NULL ),
-     mtr_interaction_handler( NULL )
+     mtr_interaction( nullptr )
 {
    this->enable_least_common_time_step = true;
 }
@@ -176,6 +183,18 @@ ExecutionControl::~ExecutionControl()
 }
 
 /*!
+ * @job_class{default_data}
+ */
+void ExecutionControl::setup(
+   TrickHLA::Federate &fed )
+{
+   // Call the ExecutionControlBase method first.
+   ExecutionControlBase::setup( fed );
+
+   return;
+}
+
+/*!
 @details This routine will set a lot of the data in the TrickHLA::Federate that
 is required for this execution control scheme. This should greatly simplify
 input.py files and reduce input.py file setting errors.
@@ -184,15 +203,9 @@ input.py files and reduce input.py file setting errors.
 */
 void ExecutionControl::initialize()
 {
-#if THLA_TIME_DEBUG
-   print_clock_summary( "ExecutionControl::initialize():" + std::to_string( __LINE__ ) + endl );
-#endif
-
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-      ostringstream msg;
-      msg << "SpaceFOM::ExecutionControl::initialize():" << __LINE__
-          << " Initialization-Scheme:'" << get_type() << "'" << endl;
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Initialization-Scheme:'" ).append( get_type() ).append( "'\n" ) );
    }
 
    // There are things that must me set for the SpaceFOM initialization.
@@ -201,9 +214,9 @@ void ExecutionControl::initialize()
    // If this is the Master or Pacing federate, then it must support Time
    // Management and be both Time Regulating and Time Constrained.
    if ( is_master() || is_pacing() ) {
-      federate->time_management  = true;
-      federate->time_regulating  = true;
-      federate->time_constrained = true;
+      time_management_service->time_management  = true;
+      time_management_service->time_regulating  = true;
+      time_management_service->time_constrained = true;
    }
 
    // For SpaceFOM, we must freeze on the Trick software frame boundary because
@@ -223,36 +236,34 @@ void ExecutionControl::initialize()
    // Must use a preset master.
    if ( !is_master_preset() ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::initialize():" << __LINE__
-             << " WARNING: Only a preset master is supported. Make sure to set"
+      errmsg << "Only a preset master is supported. Make sure to set"
              << " 'THLA.federate.use_preset_master = true' in your input.py file."
-             << " Setting use_preset_master to true!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+             << " Setting use_preset_master to true!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       this->use_preset_master = true;
    }
 
    // A designated late joiner federate cannot be the preset Master.
    if ( is_designated_late_joiner() && is_master() ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::initialize():" << __LINE__
-             << " ERROR: This federate is configured as both a designated late"
+      errmsg << "This federate is configured as both a designated late"
              << " joiner and as the preset Master, which is not allowed. Check"
              << " your input.py file or Modified data files to make sure this"
              << " federate is not configured as both the preset master and a"
-             << " designated late joiner." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " designated late joiner.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
       if ( is_master() ) {
-         message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::initialize():%d\n    I AM THE PRESET MASTER\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "\n    THIS IS THE PRESET MASTER FEDERATE\n" );
       } else if ( is_designated_late_joiner() ) {
-         message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::initialize():%d\n    I AM A DESIGNATED LATE JOINER AND NOT THE PRESET MASTER\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "\n    THIS IS A DESIGNATED LATE JOINER AND NOT THE PRESET MASTER FEDERATE\n" );
       } else {
-         message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::initialize():%d\n    I AM NOT THE PRESET MASTER\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "\n    THIS IS NOT THE PRESET MASTER FEDERATE\n" );
       }
    }
 }
@@ -279,13 +290,9 @@ void ExecutionControl::setup_object_ref_attributes()
 void ExecutionControl::setup_interaction_ref_attributes()
 {
    // Allocate the Mode Transition Request Interaction.
-   mtr_interaction = reinterpret_cast< Interaction * >( alloc_type( 1, "TrickHLA::Interaction" ) );
-   if ( mtr_interaction == NULL ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::setup_MTR_interaction_ref_attributes():" << __LINE__
-             << " FAILED to allocate enough memory for Interaction specialized"
-             << " to MTR the sim!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+   mtr_interaction = MemoryServices::declare_var( mtr_interaction, 1 );
+   if ( mtr_interaction == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Failed to allocate enough memory for Interaction specialized to MTR the sim!\n" );
       return;
    }
 
@@ -294,22 +301,17 @@ void ExecutionControl::setup_interaction_ref_attributes()
    mtr_interaction->set_handler( &mtr_interaction_handler );                         // cppcheck-suppress [nullPointerRedundantCheck,unmatchedSuppression]
    mtr_interaction_handler.set_name( "ModeTransitionRequest" );
    if ( is_master() ) {
-      mtr_interaction->set_subscribe();
+      mtr_interaction->set_subscribe( true );
    } else {
-      mtr_interaction->set_publish();
+      mtr_interaction->set_publish( true );
    }
 
    // Set up parameters.
    mtr_interaction->set_parameter_count( 1 );
-   Parameter *tParm = reinterpret_cast< Parameter * >(
-      alloc_type( mtr_interaction->get_parameter_count(),
-                  "TrickHLA::Parameter" ) );
-   if ( tParm == NULL ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::setup_interaction_ref_attributes():" << __LINE__
-             << " FAILED to allocate enough memory for the parameters of the"
-             << " MTR interaction!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+   Parameter *tParm = nullptr;
+   tParm            = MemoryServices::declare_var( tParm, mtr_interaction->get_parameter_count() );
+   if ( tParm == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Failed to allocate enough memory for the parameters of then MTR interaction!\n" );
       return;
    }
 
@@ -328,12 +330,11 @@ void ExecutionControl::setup_interaction_ref_attributes()
    // entries: 1) the 'execution_mode' parameter and 2) an empty entry
    // marking the end of the structure.
    ATTRIBUTES *mode_attr = static_cast< ATTRIBUTES * >( malloc( 2 * sizeof( ATTRIBUTES ) ) );
-   if ( mode_attr == NULL ) {
+   if ( mode_attr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::setup_interaction_ref_attributes():" << __LINE__
-             << " FAILED to aallocate enough memory for the ATTRIBUTES for the"
-             << " 'execution_mode' value of the MTR interaction!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Failed to allocate enough memory for the ATTRIBUTES for the"
+             << " 'execution_mode' value of the MTR interaction!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 
@@ -342,40 +343,38 @@ void ExecutionControl::setup_interaction_ref_attributes()
    // element as an ending marker of the ATTRIBUTES.
    int attr_index = 0;
 
-   // loop until the current ATTRIBUTES name is a NULL string
+   // loop until the current ATTRIBUTES name is a nullptr string
    while ( strcmp( attrSpaceFOM__MTRInteractionHandler[attr_index].name, "" ) != 0 ) {
       if ( strcmp( attrSpaceFOM__MTRInteractionHandler[attr_index].name, "mtr_mode_int" ) == 0 ) {
-         memcpy( &mode_attr[0], // flawfinder: ignore
-                 &attrSpaceFOM__MTRInteractionHandler[attr_index],
-                 sizeof( ATTRIBUTES ) );
+         std::memcpy( &mode_attr[0], // flawfinder: ignore
+                      &attrSpaceFOM__MTRInteractionHandler[attr_index],
+                      sizeof( ATTRIBUTES ) );
       }
       ++attr_index;
    }
 
    // Now that we have hit the end of the ATTRIBUTES array, copy the last
    // entry into my mode_attr array to make it a valid ATTRIBUTE array.
-   memcpy( &mode_attr[1], // flawfinder: ignore
-           &attrSpaceFOM__MTRInteractionHandler[attr_index],
-           sizeof( ATTRIBUTES ) );
+   std::memcpy( &mode_attr[1], // flawfinder: ignore
+                &attrSpaceFOM__MTRInteractionHandler[attr_index],
+                sizeof( ATTRIBUTES ) );
 
    if ( DebugHandler::show( DEBUG_LEVEL_9_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
       ostringstream msg2;
-      msg2 << "SpaceFOM::ExecutionControl::setup_interaction_ref_attributes():" << __LINE__ << endl
-           << "--------------- Trick REF-Attributes ---------------" << endl
-           << " FOM-Interaction:'" << mtr_interaction->get_FOM_name() << "'" << endl;
-      message_publish( MSG_NORMAL, msg2.str().c_str() );
+      msg2 << "\n--------------- Trick REF-Attributes ---------------\n"
+           << " FOM-Interaction:'" << mtr_interaction->get_FOM_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    // Initialize the TrickHLA Interaction before we use it.
-   mtr_interaction->initialize( this->manager );
+   mtr_interaction->initialize( this->federate );
 
    if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
       ostringstream msg2;
-      msg2 << "SpaceFOM::ExecutionControl::setup_interaction_ref_attributes():" << __LINE__
-           << " FOM-Parameter:'" << tParm[0].get_FOM_name() << "'"
+      msg2 << " FOM-Parameter:'" << tParm[0].get_FOM_name() << "'"
            << " NOTE: This is an auto-generated parameter so there is no"
-           << " associated 'Trick-Name'." << endl;
-      message_publish( MSG_NORMAL, msg2.str().c_str() );
+           << " associated 'Trick-Name'.\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
    }
 
    // Initialize the TrickHLA Parameter. Since we built the interaction handler
@@ -393,14 +392,11 @@ void ExecutionControl::setup_interaction_ref_attributes()
 void ExecutionControl::setup_object_RTI_handles()
 {
    ExecutionConfiguration *ExCO = get_execution_configuration();
-   if ( ExCO == NULL ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::setup_object_RTI_handles():" << __LINE__
-             << " ERROR: Unexpected NULL ExCO!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( ExCO == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr ExCO!\n" );
       return;
    }
-   manager->setup_object_RTI_handles( 1, ExCO );
+   object_service->setup_object_RTI_handles( 1, ExCO );
 }
 
 /*!
@@ -409,9 +405,9 @@ void ExecutionControl::setup_object_RTI_handles()
 void ExecutionControl::setup_interaction_RTI_handles()
 {
    // Setup the RTI handles for the SpaceFOM MTR Interaction.
-   if ( mtr_interaction != NULL ) {
+   if ( mtr_interaction != nullptr ) {
       // SpaceFOM Mode Transition Request (MTR) Interaction.
-      manager->setup_interaction_RTI_handles( 1, mtr_interaction );
+      interaction_service->setup_interaction_RTI_handles( 1, mtr_interaction );
    }
 }
 
@@ -442,8 +438,9 @@ void ExecutionControl::sync_point_announced(
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
          string label_str;
          StringUtilities::to_string( label_str, label );
-         message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::sync_point_announced():%d Unrecognized sync-point:'%s', which will be achieved.\n",
-                          __LINE__, label_str.c_str() );
+         ostringstream msg;
+         msg << "Unrecognized sync-point '" << label_str << "', which will be achieved.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       // Achieve all Unrecognized sync-points but don't wait for the
@@ -451,8 +448,9 @@ void ExecutionControl::sync_point_announced(
       if ( !achieve_sync_point( label, user_supplied_tag ) ) {
          string label_str;
          StringUtilities::to_string( label_str, label );
-         message_publish( MSG_WARNING, "SpaceFOM::ExecutionControl::sync_point_announced():%d Failed to achieve unrecognized sync-point:'%s'.\n",
-                          __LINE__, label_str.c_str() );
+         ostringstream msg;
+         msg << "Failed to achieve unrecognized sync-point '" << label_str << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
       }
    } else {
       // Known sync-point that is already in one of the sync-point lists.
@@ -462,17 +460,16 @@ void ExecutionControl::sync_point_announced(
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
             string label_str;
             StringUtilities::to_string( label_str, label );
-            message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::sync_point_announced():%d Marked sync-point announced:'%s'\n",
-                             __LINE__, label_str.c_str() );
+            ostringstream msg;
+            msg << "Marked sync-point announced '" << label_str << "'\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
       } else {
          string label_str;
          StringUtilities::to_string( label_str, label );
          ostringstream errmsg;
-         errmsg << "SpaceFOM::ExecutionControl::sync_point_announced():" << __LINE__
-                << " ERROR: Failed to mark sync-point '" << label_str
-                << "' as announced." << endl;
-         DebugHandler::terminate( errmsg.str() );
+         errmsg << "Failed to mark sync-point '" << label_str << "' as announced.\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
 
       // For a designated late joiner, achieve sync-points during initialization.
@@ -490,8 +487,9 @@ void ExecutionControl::sync_point_announced(
                if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
                   string label_str;
                   StringUtilities::to_string( label_str, label );
-                  message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::sync_point_announced():%d SpaceFOM designated late joiner, achieved sync-point:'%s'\n",
-                                   __LINE__, label_str.c_str() );
+                  ostringstream msg;
+                  msg << "SpaceFOM designated late joiner, achieved sync-point '" << label_str << "'\n";
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
                }
             }
          }
@@ -508,15 +506,14 @@ void ExecutionControl::sync_point_announced(
          string init_complete_sp_label;
          StringUtilities::to_string( init_complete_sp_label, SpaceFOM::INIT_COMPLETED_SYNC_POINT );
          ostringstream errmsg;
-         errmsg << "SpaceFOM::ExecutionControl::sync_point_announced():" << __LINE__
-                << " ERROR: All multiphase initialization sync-points were not"
+         errmsg << "All multiphase initialization sync-points were not"
                 << " synchronized by the time the '" << init_complete_sp_label
                 << "' sync-point label was announced. Make sure all federates"
                 << " are configured to use all the multiphase initialization"
                 << " sync-points. The state of the multiphase initialization"
-                << " sync-points configured for this federate:" << endl
-                << to_string( TrickHLA::MULTIPHASE_INIT_SYNC_POINT_LIST ) << endl;
-         DebugHandler::terminate( errmsg.str() );
+                << " sync-points configured for this federate:\n"
+                << to_string( TrickHLA::MULTIPHASE_INIT_SYNC_POINT_LIST ) << "\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
    }
 }
@@ -579,11 +576,11 @@ void ExecutionControl::unsubscribe()
  * @job_class{scheduled}
  */
 bool ExecutionControl::receive_interaction(
-   InteractionClassHandle const  &theInteraction,
-   ParameterHandleValueMap const &theParameterValues,
-   VariableLengthData const      &theUserSuppliedTag,
-   LogicalTime const             &theTime,
-   bool const                     received_as_TSO )
+   RTI1516_NAMESPACE::InteractionClassHandle const  &theInteraction,
+   RTI1516_NAMESPACE::ParameterHandleValueMap const &theParameterValues,
+   RTI1516_NAMESPACE::VariableLengthData const      &theUserSuppliedTag,
+   RTI1516_NAMESPACE::LogicalTime const             &theTime,
+   bool const                                        received_as_TSO )
 {
    // Process the MTR interaction if we subscribed to it and we have the
    // same class handle.
@@ -597,12 +594,14 @@ bool ExecutionControl::receive_interaction(
          if ( received_as_TSO ) {
             Int64Time _time;
             _time.set( theTime );
-
-            message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::receive_interaction(ModeTransitionRequest):%d ID:%s, HLA-time:%G\n",
-                             __LINE__, handle.c_str(), _time.get_time_in_seconds() );
+            ostringstream msg;
+            msg << "Interaction-Handle:" << handle << ", HLA-time:"
+                << setprecision( 18 ) << _time.get_time_in_seconds() << " seconds\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          } else {
-            message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::receive_interaction(ModeTransitionRequest):%d ID:%s\n",
-                             __LINE__, handle.c_str() );
+            ostringstream msg;
+            msg << "Interaction-Handle:" << handle << "\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
       }
 
@@ -661,19 +660,21 @@ void ExecutionControl::role_determination_process()
       // Make sure all required federates have joined the federation.
       federate->wait_for_required_federates_to_join();
 
+      RTI1516_NAMESPACE::FederateHandleSet joined_federate_handles;
+
+      // Get the list of joined federates.
+      federate->get_joined_federate_handle_set( joined_federate_handles );
+
       // Register the initialization synchronization points used to control
       // the SpaceFOM startup process. Section 7.2 Figure 7-4.
-      register_sync_point( SpaceFOM::INIT_STARTED_SYNC_POINT,
-                           federate->get_joined_federate_handles() );
-      register_sync_point( SpaceFOM::OBJECTS_DISCOVERED_SYNC_POINT,
-                           federate->get_joined_federate_handles() );
-      register_sync_point( SpaceFOM::ROOT_FRAME_DISCOVERED_SYNC_POINT,
-                           federate->get_joined_federate_handles() );
+      register_sync_point( SpaceFOM::INIT_STARTED_SYNC_POINT, joined_federate_handles );
+      register_sync_point( SpaceFOM::OBJECTS_DISCOVERED_SYNC_POINT, joined_federate_handles );
+      register_sync_point( SpaceFOM::ROOT_FRAME_DISCOVERED_SYNC_POINT, joined_federate_handles );
 
       // Register all the user defined multiphase initialization
       // synchronization points just for the joined federates.
-      register_all_sync_points( TrickHLA::MULTIPHASE_INIT_SYNC_POINT_LIST,
-                                federate->get_joined_federate_handles() );
+      register_all_sync_points( TrickHLA::MULTIPHASE_INIT_SYNC_POINT_LIST, joined_federate_handles );
+
    } else {
 
       //
@@ -683,13 +684,12 @@ void ExecutionControl::role_determination_process()
       // Print out diagnostic message if appropriate.
       if ( !this->late_joiner_determined ) {
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-            message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::role_determination_process():%d Waiting...\n",
-                             __LINE__ );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Waiting...\n" );
          }
       }
 
       bool         print_summary = DebugHandler::show( DEBUG_LEVEL_9_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL );
-      SleepTimeout print_timer( federate->wait_status_time );
+      SleepTimeout print_timer;
       SleepTimeout sleep_timer;
 
       // Block until we have determined if we are a late joining federate.
@@ -739,13 +739,12 @@ void ExecutionControl::role_determination_process()
                   // Check that we maintain federation membership.
                   if ( !federate->is_execution_member() ) {
                      ostringstream errmsg;
-                     errmsg << "SpaceFOM::ExecutionControl::role_determination_process():" << __LINE__
-                            << " ERROR: Unexpectedly the Federate is no longer an execution member."
+                     errmsg << "Unexpectedly the Federate is no longer an execution member."
                             << " This means we are either not connected to the"
                             << " RTI or we are no longer joined to the federation"
                             << " execution because someone forced our resignation at"
-                            << " the Central RTI Component (CRC) level!" << endl;
-                     DebugHandler::terminate( errmsg.str() );
+                            << " the Central RTI Component (CRC) level!\n";
+                     DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                   }
                }
 
@@ -761,14 +760,12 @@ void ExecutionControl::role_determination_process()
 
             string init_completed_label;
             StringUtilities::to_string( init_completed_label, SpaceFOM::INIT_COMPLETED_SYNC_POINT );
-            ostringstream message;
-            message << "SpaceFOM::ExecutionControl::role_determination_process():"
-                    << __LINE__ << " Sync-point status: "
-                    << to_string( SpaceFOM::INIT_STARTED_SYNC_POINT )
-                    << ", '" << init_completed_label << "' sync-point announced: "
-                    << ( is_sync_point_announced( SpaceFOM::INIT_COMPLETED_SYNC_POINT ) ? "Yes" : "No" )
-                    << ", Still waiting..." << endl;
-            message_publish( MSG_NORMAL, message.str().c_str() );
+            ostringstream msg;
+            msg << " Sync-point status: " << to_string( SpaceFOM::INIT_STARTED_SYNC_POINT )
+                << ", '" << init_completed_label << "', sync-point announced: "
+                << ( is_sync_point_announced( SpaceFOM::INIT_COMPLETED_SYNC_POINT ) ? "Yes" : "No" )
+                << ", Still waiting...\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
       }
 
@@ -776,19 +773,15 @@ void ExecutionControl::role_determination_process()
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
          if ( this->late_joiner ) {
             if ( is_designated_late_joiner() ) {
-               message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::role_determination_process():%d This is a Designated Late Joining Federate.\n",
-                                __LINE__ );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "This is a Designated Late Joining Federate.\n" );
             } else {
-               message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::role_determination_process():%d This is a Late Joining Federate.\n",
-                                __LINE__ );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "This is a Late Joining Federate.\n" );
             }
          } else {
             if ( is_designated_late_joiner() ) {
-               message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::role_determination_process():%d This is an Early Joining Federate configured to be a Designated Late Joining Federate.\n",
-                                __LINE__ );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "This is an Early Joining Federate configured to be a Designated Late Joining Federate.\n" );
             } else {
-               message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::role_determination_process():%d This is an Early Joining Federate.\n",
-                                __LINE__ );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "This is an Early Joining Federate.\n" );
             }
          }
       }
@@ -816,11 +809,12 @@ void ExecutionControl::early_joiner_hla_init_process()
 
    // Setup all the RTI handles for the objects, attributes and interaction
    // parameters.
-   manager->setup_all_RTI_handles();
+   object_service->setup_object_RTI_handles();
+   interaction_service->setup_interaction_RTI_handles();
 
-   // Call publish_and_subscribe AFTER we've initialized the manager,
+   // Call publish_and_subscribe AFTER we've initialized the object_service,
    // federate, and FedAmb.
-   manager->publish_and_subscribe();
+   federate->publish_and_subscribe();
 
    // If this is the Master federate, then setup the ExCO.
    if ( is_master() ) {
@@ -834,32 +828,32 @@ void ExecutionControl::early_joiner_hla_init_process()
    } else {
       // NOTE:
       // Should publish the MTR interaction here. However, this
-      // is currently handled in the manager->setup_all_RTI_handles()
-      // and manager->publish_and_subscribe()!
+      // is currently handled in the object_service->setup_interaction_RTI_handles()
+      // and federate->publish_and_subscribe()!
    }
 
    // Reserve the RTI object instance names with the RTI, but only for
    // the objects that are locally owned.
-   manager->reserve_object_names_with_RTI();
+   object_service->reserve_object_names_with_RTI();
 
    // Waits on the reservation of the RTI object instance names for the
    // locally owned objects. Calling this function will block until all
    // the object instances names for the locally owned objects have been
    // reserved.
-   manager->wait_for_reservation_of_object_names();
+   object_service->wait_for_reservation_of_object_names();
 
    // Creates an RTI object instance and registers it with the RTI, but
    // only for the objects that we create.
-   manager->register_objects_with_RTI();
+   object_service->register_objects_with_RTI();
 
    // Waits on the registration of all the required RTI object instances
    // with the RTI. Calling this function will block until all the
    // required object instances in the Federation have been registered.
-   manager->wait_for_registration_of_required_objects();
+   object_service->wait_for_registration_of_required_objects();
 
    // Setup the preferred order for all object attributes and interactions
    // if the user want's to override the FOM specified default.
-   manager->setup_preferred_order_with_RTI();
+   object_service->setup_preferred_order_with_RTI();
 
    // Achieve the "objects_discovered" sync-point and wait for the
    // federation to be synchronized on it. There is a race condition
@@ -892,13 +886,12 @@ void ExecutionControl::designated_late_joiner_init_process()
    // Print out diagnostic message if appropriate.
    if ( !is_sync_point_announced( SpaceFOM::INIT_COMPLETED_SYNC_POINT ) ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-         message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::designated_late_joiner_init_process():%d Waiting...\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Waiting...\n" );
       }
    }
 
    bool         print_summary = DebugHandler::show( DEBUG_LEVEL_9_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL );
-   SleepTimeout print_timer( federate->wait_status_time );
+   SleepTimeout print_timer;
    SleepTimeout sleep_timer;
 
    // Block until we see the intitialization_complete sync-point announced.
@@ -927,13 +920,12 @@ void ExecutionControl::designated_late_joiner_init_process()
             // Check that we maintain federation membership.
             if ( !federate->is_execution_member() ) {
                ostringstream errmsg;
-               errmsg << "SpaceFOM::ExecutionControl::designated_late_joiner_init_process():" << __LINE__
-                      << " ERROR: Unexpectedly the Federate is no longer an execution member."
+               errmsg << "Unexpectedly the Federate is no longer an execution member."
                       << " This means we are either not connected to the"
                       << " RTI or we are no longer joined to the federation"
                       << " execution because someone forced our resignation at"
-                      << " the Central RTI Component (CRC) level!" << endl;
-               DebugHandler::terminate( errmsg.str() );
+                      << " the Central RTI Component (CRC) level!\n";
+               DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             }
          }
 
@@ -948,20 +940,17 @@ void ExecutionControl::designated_late_joiner_init_process()
 
          string sp_label;
          StringUtilities::to_string( sp_label, SpaceFOM::INIT_COMPLETED_SYNC_POINT );
-         ostringstream message;
-         message << "SpaceFOM::ExecutionControl::designated_late_joiner_init_process():"
-                 << __LINE__
-                 << " Sync-point '" << sp_label << "' announced:"
-                 << ( is_sync_point_announced( SpaceFOM::INIT_COMPLETED_SYNC_POINT ) ? "Yes" : "No, Still waiting..." )
-                 << endl;
-         message_publish( MSG_NORMAL, message.str().c_str() );
+         ostringstream msg;
+         msg << "Sync-point '" << sp_label << "' announced:"
+             << ( is_sync_point_announced( SpaceFOM::INIT_COMPLETED_SYNC_POINT ) ? "Yes" : "No, Still waiting..." )
+             << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    }
 
    // Print out diagnostic message if appropriate.
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-      message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::designated_late_joiner_init_process():%d This is a Designated Late Joining Federate.\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "This is a Designated Late Joining Federate.\n" );
    }
 }
 
@@ -977,22 +966,23 @@ void ExecutionControl::late_joiner_hla_init_process()
 
    // Setup all the RTI handles for the objects, attributes and interaction
    // parameters.
-   manager->setup_all_RTI_handles();
+   object_service->setup_object_RTI_handles();
+   interaction_service->setup_interaction_RTI_handles();
 
    // Subscribe to the ExCO attributes.
    ExCO->subscribe_to_object_attributes();
 
    // NOTE:
    // Should publish the MTR interaction here. However, this
-   // is currently handled in the manager->setup_all_RTI_handles()
-   // and manager->publish_and_subscribe()!
+   // is currently handled in the object_service->setup_interaction_RTI_handles()
+   // and federate->publish_and_subscribe()!
 
    // Wait for the registration of the ExCO. Calling this function will
    // block until the ExCO object instances has been registered.
    ExCO->wait_for_registration();
 
    // Request a ExCO object update.
-   manager->request_data_update( ExCO->get_name() );
+   object_service->request_data_update( ExCO->get_name() );
 
    // Wait for the ExCO attribute reflection.
    ExCO->wait_for_update();
@@ -1003,53 +993,56 @@ void ExecutionControl::late_joiner_hla_init_process()
    // Print diagnostic message if appropriate.
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
       ostringstream msg;
-      msg << "SpaceFOM::ExecutionControl::late_joiner_hla_init_process()\n"
-          << "\t current_scenario_time:     " << setprecision( 18 ) << scenario_timeline->get_time() << endl
-          << "\t scenario_time_epoch:       " << setprecision( 18 ) << scenario_timeline->get_epoch() << endl
-          << "\t scenario_time_epoch(ExCO): " << setprecision( 18 ) << ExCO->scenario_time_epoch << endl
-          << "\t scenario_time_sim_offset:  " << setprecision( 18 ) << scenario_timeline->get_sim_offset() << endl
-          << "\t Current HLA grant time:    " << setprecision( 18 ) << federate->get_granted_time().get_time_in_seconds() << endl
-          << "\t Current HLA request time:  " << setprecision( 18 ) << federate->get_requested_time().get_time_in_seconds() << endl
-          << "\t current_sim_time:          " << setprecision( 18 ) << sim_timeline->get_time() << endl
-          << "\t simulation_time_epoch:     " << setprecision( 18 ) << sim_timeline->get_epoch() << endl;
+      msg << "\n"
+          << "     current_scenario_time: " << StringUtilities::format_time( scenario_timeline->get_time() ) << "\n"
+          << "       scenario_time_epoch: " << StringUtilities::format_time( scenario_timeline->get_epoch() ) << "\n"
+          << " scenario_time_epoch(ExCO): " << StringUtilities::format_time( ExCO->get_scenario_time_epoch() ) << "\n"
+          << "  scenario_time_sim_offset: " << StringUtilities::format_time( scenario_timeline->get_sim_offset() ) << "\n"
+          << "    Current HLA grant time: " << StringUtilities::format_time( federate->get_granted_time() ) << "\n"
+          << "  Current HLA request time: " << StringUtilities::format_time( federate->get_requested_time() ) << "\n"
+          << "          current_sim_time: " << StringUtilities::format_time( sim_timeline->get_time() ) << "\n"
+          << "     simulation_time_epoch: " << StringUtilities::format_time( sim_timeline->get_epoch() ) << "\n";
       if ( does_cte_timeline_exist() ) {
-         msg << "\t current-CTE-time:          " << setprecision( 18 ) << cte_timeline->get_time() << endl
-             << "\t CTE-time-epoch:            " << setprecision( 18 ) << cte_timeline->get_epoch() << endl;
+         msg << "          current-CTE-time: " << StringUtilities::format_time( cte_timeline->get_time() ) << "\n"
+             << "            CTE-time-epoch: " << StringUtilities::format_time( cte_timeline->get_epoch() ) << "\n";
+      } else {
+         msg << "          current-CTE-time: Not Enabled\n"
+             << "            CTE-time-epoch: Not Enabled\n";
       }
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Set the requested execution mode from the ExCO.
-   set_requested_execution_control_mode( ExCO->next_execution_mode );
+   set_requested_execution_control_mode( ExCO->get_next_execution_mode() );
 
    // Process the just received ExCO update.
    process_execution_control_updates();
 
-   // Call publish_and_subscribe AFTER we've initialized the manager,
+   // Call publish_and_subscribe AFTER we've initialized the object_service,
    // federate, and FedAmb.
-   manager->publish_and_subscribe();
+   federate->publish_and_subscribe();
 
    // Reserve the RTI object instance names with the RTI, but only for
    // the objects that are locally owned.
-   manager->reserve_object_names_with_RTI();
+   object_service->reserve_object_names_with_RTI();
 
    // Waits on the reservation of the RTI object instance names for the
    // locally owned objects. Calling this function will block until all
    // the object instances names for the locally owned objects have been
    // reserved.
-   manager->wait_for_reservation_of_object_names();
+   object_service->wait_for_reservation_of_object_names();
 
    // Creates an RTI object instance and registers it with the RTI, but
    // only for the objects that we create.
-   manager->register_objects_with_RTI();
+   object_service->register_objects_with_RTI();
 
    // Waits on the registration of all the required RTI object instances
    // with the RTI. Calling this function will block until all the
    // required object instances in the Federation have been registered.
-   manager->wait_for_registration_of_required_objects();
+   object_service->wait_for_registration_of_required_objects();
 
    // NOTE: The remainder of this SpaceFOM process is handled in the
-   // TrickHLA::Manager::initialization_complete() step after any
+   // TrickHLA::Federate::initialization_complete() step after any
    // potential Late Joiner specific multi-phase initialization with
    // other late joining federates.
 }
@@ -1062,41 +1055,50 @@ process described in section 7.2 figure 7-2.
 */
 void ExecutionControl::pre_multi_phase_init_processes()
 {
+   if ( DebugHandler::show( DEBUG_LEVEL_5_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
+   }
+
    ExecutionConfiguration *ExCO = get_execution_configuration();
 
    // The User Must specify an ExCO.
-   if ( ExCO == NULL ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::pre_multi_phase_init_processes():" << __LINE__
-             << " ERROR: Unexpected NULL THLA.manager.exec_config object." << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( ExCO == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr THLA.federate.exec_config object.\n" );
       return;
    }
 
    // Make sure the ExCO has at least a FOM-name to be valid.
    if ( ExCO->get_FOM_name().empty() ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::pre_multi_phase_init_processes():" << __LINE__
-             << " ERROR: Unexpected NULL FOM-name for the THLA.manager.exec_config object." << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr FOM-name for the THLA.federate.exec_config object.\n" );
       return;
    }
 
+   // Sanity check: Only a Master federate can initiate a Restore.
+   if ( !is_master()
+        && !save_restore_service->restore_get_label().empty()
+        && save_restore_service->restore_get_state() != THLARestoreProcessEnum::RESTORE_NONE ) {
+
+      string restore_label;
+      StringUtilities::to_string( restore_label, save_restore_service->restore_get_label() );
+      ostringstream errmsg;
+      errmsg << "Only a Master federate can initiate an HLA Restore.  Restore label specified: "
+             << restore_label << "\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+   }
+
    // The User Must specify a root reference frame.
-   if ( this->root_ref_frame == NULL ) {
+   if ( this->root_ref_frame == nullptr ) {
       // The Master federate or the Root Reference Frame Publisher federate
       // must have the root_ref_frame reference set.
       if ( is_master() || is_root_frame_publisher() ) {
          ostringstream errmsg;
-         errmsg << "SpaceFOM::ExecutionControl::pre_multi_phase_init_processes():" << __LINE__
-                << " ERROR: Unexpected NULL THLA.manager.root_ref_frame object."
+         errmsg << "Unexpected nullptr THLA.federate.root_ref_frame object."
                 << " The Master federate or the Root Reference Frame Publisher"
-                << " federate must have the root_ref_frame reference set." << endl;
-         DebugHandler::terminate( errmsg.str() );
+                << " federate must have the root_ref_frame reference set.\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       } else {
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-            message_publish( MSG_WARNING, "SpaceFOM::ExecutionControl::pre_multi_phase_init_processes():%d WARNING: No root reference frame!\n",
-                             __LINE__ );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "No root reference frame!\n", MSG_WARNING );
          }
       }
    }
@@ -1109,30 +1111,25 @@ void ExecutionControl::pre_multi_phase_init_processes()
       // associated ExCO.
       if ( this->least_common_time_step != ExCO->get_least_common_time_step() ) {
          ostringstream errmsg;
-         errmsg << "SpaceFOM::ExecutionControl::pre_multi_phase_init_processes():" << __LINE__
-                << " ERROR: Least-Common-Time-Step (LCTS) time ("
+         errmsg << "Least-Common-Time-Step (LCTS) time ("
                 << this->least_common_time_step << " " << Int64BaseTime::get_base_unit()
                 << ") is not equal to ExCO LCTS ("
                 << ExCO->get_least_common_time_step() << " " << Int64BaseTime::get_base_unit()
-                << ")!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+                << ")!\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
 
       // The Master federate must have a padding time set.
       if ( get_time_padding() <= 0.0 ) {
          ostringstream errmsg;
-         errmsg << "SpaceFOM::ExecutionControl::pre_multi_phase_init_processes():" << __LINE__
-                << " ERROR: For this Master federate, the time padding ("
-                << get_time_padding() << " seconds) must be greater than zero!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         errmsg << "For this Master federate, the time padding ("
+                << get_time_padding() << " seconds) must be greater than zero!\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
 
       // Verify the Master federate time constraints.
       if ( !federate->verify_time_constraints() ) {
-         ostringstream errmsg;
-         errmsg << "SpaceFOM::ExecutionControl::pre_multi_phase_init_processes():" << __LINE__
-                << " ERROR: Time constraints verification failed!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Time constraints verification failed!\n" );
       }
    }
 
@@ -1160,7 +1157,8 @@ void ExecutionControl::pre_multi_phase_init_processes()
 
    // Setup all the Trick Ref-Attributes for the user specified objects,
    // attributes, interactions and parameters.
-   manager->setup_all_ref_attributes();
+   object_service->setup_object_ref_attributes();
+   interaction_service->setup_interaction_ref_attributes();
 
    // Add the SpaceFOM ExecutionControl and user defined multiphase
    // initialization synchronization points to the list before we join the
@@ -1201,10 +1199,7 @@ void ExecutionControl::pre_multi_phase_init_processes()
    if ( !is_master() ) {
       // Verify the non-Master federate time constraints.
       if ( !federate->verify_time_constraints() ) {
-         ostringstream errmsg;
-         errmsg << "SpaceFOM::ExecutionControl::pre_multi_phase_init_processes():" << __LINE__
-                << " ERROR: Time constraints verification failed!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Time constraints verification failed!\n" );
       }
    }
 }
@@ -1217,7 +1212,16 @@ process described in section 7.2 and figures 7-8 and 7-9.
 */
 void ExecutionControl::post_multi_phase_init_processes()
 {
+   if ( DebugHandler::show( DEBUG_LEVEL_5_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
+   }
+
    ExecutionConfiguration *ExCO = get_execution_configuration();
+
+   // When we join the federation, setup the list of current federates.
+   // When a federate joins / resigns, this list will be automatically
+   // updated by each federate.
+   federate->update_and_print_joined_federates();
 
    // Setup HLA time management.
    federate->setup_time_management();
@@ -1233,7 +1237,7 @@ void ExecutionControl::post_multi_phase_init_processes()
       // multiple of the least-common-time-step (LCTS), otherwise we
       // will not be in sync with the other federates on the HLA logical
       // timeline.
-      federate->time_advance_request_to_GALT_LCTS_multiple();
+      time_management_service->time_advance_request_to_GALT_LCTS_multiple();
 
       // Need to compute the late joiner simulation time offset for the
       // scenario time line.
@@ -1242,20 +1246,23 @@ void ExecutionControl::post_multi_phase_init_processes()
       // Print diagnostic message if appropriate.
       if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
          ostringstream msg;
-         msg << "SpaceFOM::ExecutionControl::post_multi_phase_init_processes()\n"
-             << "     current_scenario_time: " << setprecision( 18 ) << scenario_timeline->get_time() << endl
-             << "       scenario_time_epoch: " << setprecision( 18 ) << scenario_timeline->get_epoch() << endl
-             << " scenario_time_epoch(ExCO): " << setprecision( 18 ) << ExCO->scenario_time_epoch << endl
-             << "  scenario_time_sim_offset: " << setprecision( 18 ) << scenario_timeline->get_sim_offset() << endl
-             << "    Current HLA grant time: " << setprecision( 18 ) << federate->get_granted_time().get_time_in_seconds() << endl
-             << "  Current HLA request time: " << setprecision( 18 ) << federate->get_requested_time().get_time_in_seconds() << endl
-             << "          current_sim_time: " << setprecision( 18 ) << sim_timeline->get_time() << endl
-             << "     simulation_time_epoch: " << setprecision( 18 ) << sim_timeline->get_epoch() << endl;
+         msg << "\n"
+             << "     current_scenario_time: " << StringUtilities::format_time( scenario_timeline->get_time() ) << "\n"
+             << "       scenario_time_epoch: " << StringUtilities::format_time( scenario_timeline->get_epoch() ) << "\n"
+             << " scenario_time_epoch(ExCO): " << StringUtilities::format_time( ExCO->get_scenario_time_epoch() ) << "\n"
+             << "  scenario_time_sim_offset: " << StringUtilities::format_time( scenario_timeline->get_sim_offset() ) << "\n"
+             << "    Current HLA grant time: " << StringUtilities::format_time( federate->get_granted_time() ) << "\n"
+             << "  Current HLA request time: " << StringUtilities::format_time( federate->get_requested_time() ) << "\n"
+             << "          current_sim_time: " << StringUtilities::format_time( sim_timeline->get_time() ) << "\n"
+             << "     simulation_time_epoch: " << StringUtilities::format_time( sim_timeline->get_epoch() ) << "\n";
          if ( does_cte_timeline_exist() ) {
-            msg << "          current_CTE_time: " << setprecision( 18 ) << cte_timeline->get_time() << endl
-                << "            CTE_time_epoch: " << setprecision( 18 ) << cte_timeline->get_epoch() << endl;
+            msg << "          current_CTE_time: " << StringUtilities::format_time( cte_timeline->get_time() ) << "\n"
+                << "            CTE_time_epoch: " << StringUtilities::format_time( cte_timeline->get_epoch() ) << "\n";
+         } else {
+            msg << "          current_CTE_time: Not Enabled\n"
+                << "            CTE_time_epoch: Not Enabled\n";
          }
-         message_publish( MSG_NORMAL, msg.str().c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       // Check the current ExecutionControl execution mode to figure out
@@ -1290,8 +1297,7 @@ void ExecutionControl::post_multi_phase_init_processes()
          case EXECUTION_CONTROL_SHUTDOWN: {
 
             if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-               message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::post_multi_phase_init_process():%d Commanding Trick Exec to stop.\n",
-                                __LINE__ );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Commanding Trick Exec to stop.\n" );
             }
 
             // Tell Trick to shutdown.
@@ -1303,11 +1309,10 @@ void ExecutionControl::post_multi_phase_init_processes()
          default: {
             ExCO->print_execution_configuration();
             ostringstream errmsg;
-            errmsg << "SpaceFOM::ExecutionControl::post_multi_phase_init_process():" << __LINE__
-                   << " ERROR: SpaceFOM ExecutionControl invalid execution mode"
+            errmsg << "SpaceFOM ExecutionControl invalid execution mode"
                    << " (" << execution_control_enum_to_string( this->requested_execution_control_mode )
-                   << "), exiting..." << endl;
-            DebugHandler::terminate( errmsg.str() );
+                   << "), exiting...\n";
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             break;
          }
       }
@@ -1364,11 +1369,10 @@ void ExecutionControl::post_multi_phase_init_processes()
                   ExCO->print_execution_configuration();
 
                   ostringstream errmsg;
-                  errmsg << "SpaceFOM::ExecutionControl::post_multi_phase_init_process():" << __LINE__
-                         << " ERROR: SpaceFOM ExecutionControl invalid execution mode"
+                  errmsg << "SpaceFOM ExecutionControl invalid execution mode"
                          << " (" << execution_control_enum_to_string( this->requested_execution_control_mode )
-                         << "), exiting..." << endl;
-                  DebugHandler::terminate( errmsg.str() );
+                         << "), exiting...\n";
+                  DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                   break;
                }
             }
@@ -1449,24 +1453,27 @@ bool ExecutionControl::set_pending_mtr(
 {
    if ( is_mtr_valid( mtr_value ) ) {
       this->pending_mtr = mtr_value;
+      return ( true );
    }
-   return false;
+   return ( false );
 }
 
 bool ExecutionControl::is_mtr_valid(
    MTREnum mtr_value )
 {
    ExecutionConfiguration const *ExCO = get_execution_configuration();
-   if ( ExCO != NULL ) {
+   if ( ExCO != nullptr ) {
       switch ( mtr_value ) {
          case MTR_GOTO_RUN: {
-            return ( ( ExCO->current_execution_mode == EXECUTION_MODE_INITIALIZING ) || ( ExCO->current_execution_mode == EXECUTION_MODE_FREEZE ) );
+            return ( ( ExCO->get_current_execution_mode() == EXECUTION_MODE_INITIALIZING )
+                     || ( ExCO->get_current_execution_mode() == EXECUTION_MODE_FREEZE ) );
          }
          case MTR_GOTO_FREEZE: {
-            return ( ( ExCO->current_execution_mode == EXECUTION_MODE_INITIALIZING ) || ( ExCO->current_execution_mode == EXECUTION_MODE_RUNNING ) );
+            return ( ( ExCO->get_current_execution_mode() == EXECUTION_MODE_INITIALIZING )
+                     || ( ExCO->get_current_execution_mode() == EXECUTION_MODE_RUNNING ) );
          }
          case MTR_GOTO_SHUTDOWN: {
-            return ( ExCO->current_execution_mode != EXECUTION_MODE_SHUTDOWN );
+            return ( ExCO->get_current_execution_mode() != EXECUTION_MODE_SHUTDOWN );
          }
          default: {
             return false;
@@ -1520,10 +1527,7 @@ void ExecutionControl::set_next_execution_control_mode(
 
    // This should only be called by the Master federate.
    if ( !is_master() ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::set_next_execution_control_mode():" << __LINE__
-             << " ERROR: This should only be called by the Master federate!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "This should only be called by the Master federate!\n" );
    }
 
    switch ( exec_control ) {
@@ -1536,7 +1540,11 @@ void ExecutionControl::set_next_execution_control_mode(
          // Set the next mode times.
          this->next_mode_scenario_time = get_scenario_time();      // Immediate
          ExCO->set_next_mode_scenario_time( get_scenario_time() ); // Immediate
-         ExCO->set_next_mode_cte_time( get_cte_time() );           // Immediate
+         if ( does_cte_timeline_exist() ) {
+            ExCO->set_next_mode_cte_time( get_cte_time() ); // Immediate
+         } else {
+            ExCO->set_next_mode_cte_time( std::numeric_limits< double >::lowest() );
+         }
          break;
       }
 
@@ -1550,7 +1558,11 @@ void ExecutionControl::set_next_execution_control_mode(
          ExCO->set_scenario_time_epoch( get_scenario_time() );     // Now.
          this->next_mode_scenario_time = get_scenario_time();      // Immediate
          ExCO->set_next_mode_scenario_time( get_scenario_time() ); // Immediate
-         ExCO->set_next_mode_cte_time( get_cte_time() );           // Immediate
+         if ( does_cte_timeline_exist() ) {
+            ExCO->set_next_mode_cte_time( get_cte_time() ); // Immediate
+         } else {
+            ExCO->set_next_mode_cte_time( std::numeric_limits< double >::lowest() );
+         }
          break;
       }
 
@@ -1563,9 +1575,13 @@ void ExecutionControl::set_next_execution_control_mode(
          // Set the next mode times.
          this->next_mode_scenario_time = get_scenario_time();                // Immediate
          ExCO->set_next_mode_scenario_time( this->next_mode_scenario_time ); // immediate
-         ExCO->set_next_mode_cte_time( get_cte_time() );
-         if ( ExCO->get_next_mode_cte_time() > -std::numeric_limits< double >::max() ) {
-            ExCO->set_next_mode_cte_time( ExCO->get_next_mode_cte_time() + get_time_padding() ); // Some time in the future.
+         if ( does_cte_timeline_exist() ) {
+            ExCO->set_next_mode_cte_time( get_cte_time() );
+            if ( ExCO->get_next_mode_cte_time() > std::numeric_limits< double >::lowest() ) {
+               ExCO->set_next_mode_cte_time( ExCO->get_next_mode_cte_time() + get_time_padding() ); // Some time in the future.
+            }
+         } else {
+            ExCO->set_next_mode_cte_time( std::numeric_limits< double >::lowest() );
          }
          break;
       }
@@ -1593,12 +1609,16 @@ void ExecutionControl::set_next_execution_control_mode(
 
          // Set the next mode times.
          ExCO->set_next_mode_scenario_time( this->next_mode_scenario_time );
-         ExCO->set_next_mode_cte_time( get_cte_time() );
-         if ( ExCO->get_next_mode_cte_time() > -std::numeric_limits< double >::max() ) {
-            // Use the same delta time used for the next mode scenario time
-            // that is an integer multiple of the LCTS.
-            double const delta_time = this->next_mode_scenario_time - get_scenario_time();
-            ExCO->set_next_mode_cte_time( ExCO->get_next_mode_cte_time() + delta_time );
+         if ( does_cte_timeline_exist() ) {
+            ExCO->set_next_mode_cte_time( get_cte_time() );
+            if ( ExCO->get_next_mode_cte_time() > std::numeric_limits< double >::lowest() ) {
+               // Use the same delta time used for the next mode scenario time
+               // that is an integer multiple of the LCTS.
+               double const delta_time = this->next_mode_scenario_time - get_scenario_time();
+               ExCO->set_next_mode_cte_time( ExCO->get_next_mode_cte_time() + delta_time );
+            }
+         } else {
+            ExCO->set_next_mode_cte_time( std::numeric_limits< double >::lowest() );
          }
 
          // Set the ExecutionControl freeze times.
@@ -1606,26 +1626,15 @@ void ExecutionControl::set_next_execution_control_mode(
          this->simulation_freeze_time = scenario_timeline->compute_simulation_time( this->next_mode_scenario_time );
 
          if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-            ostringstream errmsg;
-            errmsg << "SpaceFOM::ExecutionControl::set_next_execution_control_mode():" << __LINE__ << endl
-                   << "      Requested-Mode: EXECUTION_CONTROL_FREEZE\n"
-                   << "       Scenario-time: " << setprecision( 18 ) << get_scenario_time()
-                   << " seconds (" << Int64BaseTime::to_base_time( get_scenario_time() )
-                   << " " << Int64BaseTime::get_base_unit() << ")\n"
-                   << "        Time-padding: " << setprecision( 18 ) << get_time_padding()
-                   << " seconds (" << Int64BaseTime::to_base_time( get_time_padding() )
-                   << " " << Int64BaseTime::get_base_unit() << ")\n"
-                   << "                LCTS: " << setprecision( 18 )
-                   << Int64BaseTime::to_seconds( this->least_common_time_step )
-                   << " seconds (" << this->least_common_time_step
-                   << " " << Int64BaseTime::get_base_unit() << ")\n"
-                   << "Scenario-Freeze-Time: " << setprecision( 18 ) << this->scenario_freeze_time
-                   << " seconds (" << Int64BaseTime::to_base_time( this->scenario_freeze_time )
-                   << " " << Int64BaseTime::get_base_unit() << ")\n"
-                   << "     Sim-Freeze-Time: " << setprecision( 18 ) << this->simulation_freeze_time
-                   << " seconds (" << Int64BaseTime::to_base_time( this->simulation_freeze_time )
-                   << " " << Int64BaseTime::get_base_unit() << ")" << endl;
-            message_publish( MSG_NORMAL, errmsg.str().c_str() );
+            ostringstream msg;
+            msg << "\n"
+                << "       Requested-Mode: EXECUTION_CONTROL_FREEZE\n"
+                << "        Scenario-time: " << StringUtilities::format_time( get_scenario_time() ) << "\n"
+                << "         Time-padding: " << StringUtilities::format_time( get_time_padding() ) << "\n"
+                << "                 LCTS: " << StringUtilities::format_time( Int64BaseTime::to_seconds( this->least_common_time_step ) ) << "\n"
+                << " Scenario-Freeze-Time: " << StringUtilities::format_time( this->scenario_freeze_time ) << "\n"
+                << "      Sim-Freeze-Time: " << StringUtilities::format_time( this->simulation_freeze_time ) << "\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
          break;
       }
@@ -1639,7 +1648,11 @@ void ExecutionControl::set_next_execution_control_mode(
          // Set the next mode times.
          this->next_mode_scenario_time = get_scenario_time();                // Immediate.
          ExCO->set_next_mode_scenario_time( this->next_mode_scenario_time ); // Immediate.
-         ExCO->set_next_mode_cte_time( get_cte_time() );                     // Immediate
+         if ( does_cte_timeline_exist() ) {
+            ExCO->set_next_mode_cte_time( get_cte_time() ); // Immediate
+         } else {
+            ExCO->set_next_mode_cte_time( std::numeric_limits< double >::lowest() );
+         }
          break;
       }
 
@@ -1647,10 +1660,8 @@ void ExecutionControl::set_next_execution_control_mode(
          this->requested_execution_control_mode = EXECUTION_CONTROL_UNINITIALIZED;
          if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
             ostringstream errmsg;
-            errmsg << "SpaceFOM::ExecutionControl::set_next_execution_control_mode():" << __LINE__
-                   << " WARNING: Unknown execution mode value: " << exec_control
-                   << endl;
-            message_publish( MSG_WARNING, errmsg.str().c_str() );
+            errmsg << "Unknown execution mode value: " << exec_control << "\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
          }
          break;
       }
@@ -1667,21 +1678,18 @@ bool ExecutionControl::check_mode_transition_request()
    // Only the Master federate receives and processes Mode Transition Requests.
    if ( !is_master() ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::check_mode_transition_request():" << __LINE__
-             << " WARNING: Received Mode Transition Request and not Master: "
-             << mtr_enum_to_string( this->pending_mtr )
-             << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      errmsg << "Received Mode Transition Request and not Master: "
+             << mtr_enum_to_string( this->pending_mtr ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       return false;
    }
 
    // First check to see if this is a valid MTR.
    if ( !is_mtr_valid( this->pending_mtr ) ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::check_mode_transition_request():" << __LINE__
-             << " WARNING: Invalid Mode Transition Request: "
-             << mtr_enum_to_string( this->pending_mtr ) << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      errmsg << "Invalid Mode Transition Request: "
+             << mtr_enum_to_string( this->pending_mtr ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       return false;
    }
 
@@ -1709,26 +1717,28 @@ bool ExecutionControl::process_mode_transition_request()
    // Print diagnostic message if appropriate.
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
       ostringstream msg;
-      msg << "=============================================================\n"
-          << "SpaceFOM::ExecutionControl::process_mode_transition_request()\n"
-          << "\t current_scenario_time:     " << setprecision( 18 ) << scenario_timeline->get_time() << endl
-          << "\t scenario_time_epoch:       " << setprecision( 18 ) << scenario_timeline->get_epoch() << endl
-          << "\t scenario_time_epoch(ExCO): " << setprecision( 18 ) << ExCO->scenario_time_epoch << endl
-          << "\t scenario_time_sim_offset:  " << setprecision( 18 ) << scenario_timeline->get_sim_offset() << endl
-          << "\t Current HLA grant time:    " << setprecision( 18 ) << federate->get_granted_time().get_time_in_seconds() << endl
-          << "\t Current HLA request time:  " << setprecision( 18 ) << federate->get_requested_time().get_time_in_seconds() << endl
-          << "\t current_sim_time:          " << setprecision( 18 ) << sim_timeline->get_time() << endl
-          << "\t simulation_time_epoch:     " << setprecision( 18 ) << sim_timeline->get_epoch() << endl;
+      msg << "\n"
+          << "     current_scenario_time: " << StringUtilities::format_time( scenario_timeline->get_time() ) << "\n"
+          << "       scenario_time_epoch: " << StringUtilities::format_time( scenario_timeline->get_epoch() ) << "\n"
+          << " scenario_time_epoch(ExCO): " << StringUtilities::format_time( ExCO->get_scenario_time_epoch() ) << "\n"
+          << "  scenario_time_sim_offset: " << StringUtilities::format_time( scenario_timeline->get_sim_offset() ) << "\n"
+          << "    Current HLA grant time: " << StringUtilities::format_time( federate->get_granted_time() ) << "\n"
+          << "  Current HLA request time: " << StringUtilities::format_time( federate->get_requested_time() ) << "\n"
+          << "          current_sim_time: " << StringUtilities::format_time( sim_timeline->get_time() ) << "\n"
+          << "     simulation_time_epoch: " << StringUtilities::format_time( sim_timeline->get_epoch() ) << "\n";
       if ( does_cte_timeline_exist() ) {
-         msg << "\t current_CTE_time:          " << setprecision( 18 ) << cte_timeline->get_time() << endl
-             << "\t CTE_time_epoch:            " << setprecision( 18 ) << cte_timeline->get_epoch() << endl;
+         msg << "          current_CTE_time: " << StringUtilities::format_time( cte_timeline->get_time() ) << "\n"
+             << "            CTE_time_epoch: " << StringUtilities::format_time( cte_timeline->get_epoch() ) << "\n";
+      } else {
+         msg << "          current_CTE_time: Not Enabled\n"
+             << "            CTE_time_epoch: Not Enabled\n";
       }
-      msg << "\t next_mode_scenario_time:   " << setprecision( 18 ) << ExCO->next_mode_scenario_time << endl
-          << "\t next_mode_cte_time:        " << setprecision( 18 ) << ExCO->next_mode_cte_time << endl
-          << "\t scenario_freeze_time:      " << setprecision( 18 ) << this->scenario_freeze_time << endl
-          << "\t simulation_freeze_time:    " << setprecision( 18 ) << this->simulation_freeze_time << endl
-          << "=============================================================" << endl;
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      msg << "   next_mode_scenario_time: " << StringUtilities::format_time( ExCO->get_next_mode_scenario_time() ) << "\n"
+          << "        next_mode_cte_time: " << StringUtilities::format_time( ExCO->get_next_mode_cte_time() ) << "\n"
+          << "      scenario_freeze_time: " << StringUtilities::format_time( this->scenario_freeze_time ) << "\n"
+          << "    simulation_freeze_time: " << StringUtilities::format_time( this->simulation_freeze_time ) << "\n"
+          << "=============================================================\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Check Mode Transition Request.
@@ -1769,7 +1779,18 @@ bool ExecutionControl::process_mode_transition_request()
             freeze_mode_announce();
 
             // Tell Trick to go into freeze at the appointed time.
-            the_exec->freeze( this->simulation_freeze_time );
+            // If the freeze time is in the past then we need to freeze now.
+            if ( get_simulation_freeze_time() > the_exec->get_sim_time() ) {
+               the_exec->freeze( get_simulation_freeze_time() );
+            } else {
+               if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
+                  ostringstream errmsg;
+                  errmsg << "The freeze time " << setprecision( 18 ) << get_simulation_freeze_time()
+                         << " seconds, is unexpectedly in the past!\n";
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+               }
+               the_exec->freeze();
+            }
 
             // The freeze transition logic will be done just before entering
             // Freeze. This is done in the TrickHLA::Federate::freeze_init()
@@ -1783,8 +1804,7 @@ bool ExecutionControl::process_mode_transition_request()
          shutdown_mode_announce();
 
          if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-            message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::process_mode_transition_request():%d MTR_GOTO_SHUTDOWN\n",
-                             __LINE__ );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "MTR_GOTO_SHUTDOWN\n" );
          }
 
          // Tell Trick to shutdown sometime in the future.
@@ -1828,11 +1848,9 @@ bool ExecutionControl::process_execution_control_updates()
    // The Master federate should never have to process ExCO updates.
    if ( is_master() ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::process_execution_control_updates():" << __LINE__
-             << " WARNING: Master Federate received an unexpected ExCO update: "
-             << execution_control_enum_to_string( this->requested_execution_control_mode )
-             << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      errmsg << "Master Federate received an unexpected ExCO update: "
+             << execution_control_enum_to_string( this->requested_execution_control_mode ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 
       // Return that no mode changes occurred.
       return false;
@@ -1847,12 +1865,11 @@ bool ExecutionControl::process_execution_control_updates()
       if ( ( this->least_common_time_step > 0 )
            && DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
          ostringstream errmsg;
-         errmsg << "SpaceFOM::ExecutionControl::process_execution_control_updates():" << __LINE__
-                << " WARNING: Updating existing Least Common Time Step (LCTS) value of "
+         errmsg << "Updating existing Least Common Time Step (LCTS) value of "
                 << this->least_common_time_step << " " << Int64BaseTime::get_base_unit()
                 << " to a new LCTS value of " << ExCO->get_least_common_time_step()
-                << " " << Int64BaseTime::get_base_unit() << "." << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+                << " " << Int64BaseTime::get_base_unit() << ".\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
 
       // Set the Least Common Time Step (LCTS) in ExecutionControl. This allows
@@ -1863,31 +1880,26 @@ bool ExecutionControl::process_execution_control_updates()
       // Verify the time constraint relationships between the Trick real-time
       // software-frame, Least Common Time Step (LCTS), lookahead and delta
       // time step times.
-      if ( ( federate != NULL ) && !federate->verify_time_constraints() ) {
-         ostringstream errmsg;
-         errmsg << "SpaceFOM::ExecutionControl::process_execution_control_updates():" << __LINE__
-                << " ERROR: Time constraints verification failed!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+      if ( ( federate != nullptr ) && !federate->verify_time_constraints() ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Time constraints verification failed!\n" );
       }
    }
 
    // Translate the native ExCO mode values into ExecutionModeEnum.
-   ExecutionModeEnum const exco_cem              = execution_mode_int16_to_enum( ExCO->current_execution_mode );
-   ExecutionModeEnum const exco_nem              = execution_mode_int16_to_enum( ExCO->next_execution_mode );
+   ExecutionModeEnum const exco_cem              = execution_mode_int16_to_enum( ExCO->get_current_execution_mode() );
+   ExecutionModeEnum const exco_nem              = execution_mode_int16_to_enum( ExCO->get_next_execution_mode() );
    ExecutionModeEnum const current_exection_mode = from_execution_control_enum( this->current_execution_control_mode );
 
    // Check for consistency between ExecutionControl and ExCO ExecutionMode.
    if ( exco_cem != current_exection_mode ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::process_execution_control_updates():" << __LINE__
-             << " WARNING: Current execution mode mismatch between ExecutionControl ("
+      errmsg << "Current execution mode mismatch between ExecutionControl ("
              << execution_control_enum_to_string( this->current_execution_control_mode )
              << ") and the ExCO current execution mode ("
              << execution_mode_enum_to_string( exco_cem )
              << ") with ExCO next execution mode being ("
-             << execution_mode_enum_to_string( exco_nem )
-             << ")!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+             << execution_mode_enum_to_string( exco_nem ) << ")!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    }
 
    // Check for change in execution mode.
@@ -1905,16 +1917,15 @@ bool ExecutionControl::process_execution_control_updates()
          }
          case EXECUTION_MODE_FREEZE: {
             this->requested_execution_control_mode = EXECUTION_CONTROL_FREEZE;
-            this->scenario_freeze_time             = ExCO->next_mode_scenario_time;
+            this->scenario_freeze_time             = ExCO->get_next_mode_scenario_time();
             this->simulation_freeze_time           = scenario_timeline->compute_simulation_time( this->scenario_freeze_time );
             break;
          }
          default: {
             ostringstream errmsg;
-            errmsg << "SpaceFOM::ExecutionControl::process_execution_control_updates():" << __LINE__
-                   << " WARNING: Invalid ExCO next execution mode: "
-                   << execution_mode_enum_to_string( exco_nem ) << "!" << endl;
-            message_publish( MSG_WARNING, errmsg.str().c_str() );
+            errmsg << "Invalid ExCO next execution mode: "
+                   << execution_mode_enum_to_string( exco_nem ) << "!\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 
             // Return that no mode changes occurred.
             return false;
@@ -1923,7 +1934,11 @@ bool ExecutionControl::process_execution_control_updates()
    }
 
    // Enforce CTE mode time update.
-   this->next_mode_cte_time = ExCO->next_mode_cte_time;
+   if ( does_cte_timeline_exist() ) {
+      this->next_mode_cte_time = ExCO->get_next_mode_cte_time();
+   } else {
+      this->next_mode_cte_time = std::numeric_limits< double >::lowest();
+   }
 
    // Check for mode changes.
    if ( !mode_change ) {
@@ -1940,11 +1955,10 @@ bool ExecutionControl::process_execution_control_updates()
             case EXECUTION_CONTROL_SHUTDOWN: { // Check for SHUTDOWN.
                // Mark the current execution mode as SHUTDOWN.
                this->current_execution_control_mode = EXECUTION_CONTROL_SHUTDOWN;
-               ExCO->current_execution_mode         = EXECUTION_MODE_SHUTDOWN;
+               ExCO->set_current_execution_mode( EXECUTION_MODE_SHUTDOWN );
 
                if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-                  message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::process_execution_control_updates():%d EXECUTION_CONTROL_SHUTDOWN\n",
-                                   __LINE__ );
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "EXECUTION_CONTROL_SHUTDOWN\n" );
                }
 
                // Tell the TrickHLA::Federate to shutdown.
@@ -1955,13 +1969,12 @@ bool ExecutionControl::process_execution_control_updates()
             }
             default: {
                ostringstream errmsg;
-               errmsg << "SpaceFOM::ExecutionControl::process_execution_control_updates():" << __LINE__
-                      << " WARNING: Execution mode mismatch between current mode ("
+               errmsg << "Execution mode mismatch between current mode ("
                       << execution_control_enum_to_string( this->current_execution_control_mode )
                       << ") and the requested execution mode ("
                       << execution_control_enum_to_string( this->requested_execution_control_mode )
-                      << ")!" << endl;
-               message_publish( MSG_WARNING, errmsg.str().c_str() );
+                      << ")!\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 
                // Return that no mode changes occurred.
                return false;
@@ -1976,11 +1989,10 @@ bool ExecutionControl::process_execution_control_updates()
             case EXECUTION_CONTROL_SHUTDOWN: { // Check for SHUTDOWN.
                // Mark the current execution mode as SHUTDOWN.
                this->current_execution_control_mode = EXECUTION_CONTROL_SHUTDOWN;
-               ExCO->current_execution_mode         = EXECUTION_MODE_SHUTDOWN;
+               ExCO->set_current_execution_mode( EXECUTION_MODE_SHUTDOWN );
 
                if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-                  message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::process_execution_control_updates():%d EXECUTION_CONTROL_SHUTDOWN\n",
-                                   __LINE__ );
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "EXECUTION_CONTROL_SHUTDOWN\n" );
                }
 
                // Tell the TrickHLA::Federate to shutdown.
@@ -2019,13 +2031,12 @@ bool ExecutionControl::process_execution_control_updates()
             }
             default: {
                ostringstream errmsg;
-               errmsg << "SpaceFOM::ExecutionControl::process_execution_control_updates():" << __LINE__
-                      << " WARNING: Execution mode mismatch between current mode ("
+               errmsg << "Execution mode mismatch between current mode ("
                       << execution_control_enum_to_string( this->current_execution_control_mode )
                       << ") and the requested execution mode ("
                       << execution_control_enum_to_string( this->requested_execution_control_mode )
-                      << ")!" << endl;
-               message_publish( MSG_WARNING, errmsg.str().c_str() );
+                      << ")!\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
 
                // Return that no mode changes occurred.
                return false;
@@ -2040,11 +2051,10 @@ bool ExecutionControl::process_execution_control_updates()
             case EXECUTION_CONTROL_SHUTDOWN: { // Check for SHUTDOWN.
                // Mark the current execution mode as SHUTDOWN.
                this->current_execution_control_mode = EXECUTION_CONTROL_SHUTDOWN;
-               ExCO->current_execution_mode         = EXECUTION_MODE_SHUTDOWN;
+               ExCO->set_current_execution_mode( EXECUTION_MODE_SHUTDOWN );
 
                if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-                  message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::process_execution_control_updates():%d EXECUTION_CONTROL_SHUTDOWN\n",
-                                   __LINE__ );
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "EXECUTION_CONTROL_SHUTDOWN\n" );
                }
 
                // Tell the TrickHLA::Federate to shutdown.
@@ -2057,30 +2067,44 @@ bool ExecutionControl::process_execution_control_updates()
                // Print diagnostic message if appropriate.
                if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
                   ostringstream msg;
-                  msg << "SpaceFOM::ExecutionControl::process_execution_control_updates():" << __LINE__ << endl
-                      << "\t current_scenario_time:     " << setprecision( 18 ) << scenario_timeline->get_time() << endl
-                      << "\t scenario_time_epoch:       " << setprecision( 18 ) << scenario_timeline->get_epoch() << endl
-                      << "\t scenario_time_epoch(ExCO): " << setprecision( 18 ) << ExCO->scenario_time_epoch << endl
-                      << "\t scenario_time_sim_offset:  " << setprecision( 18 ) << scenario_timeline->get_sim_offset() << endl
-                      << "\t current_sim_time:          " << setprecision( 18 ) << sim_timeline->get_time() << endl
-                      << "\t simulation_time_epoch:     " << setprecision( 18 ) << sim_timeline->get_epoch() << endl;
+                  msg << "\n"
+                      << "     current_scenario_time: " << StringUtilities::format_time( scenario_timeline->get_time() ) << "\n"
+                      << "       scenario_time_epoch: " << StringUtilities::format_time( scenario_timeline->get_epoch() ) << "\n"
+                      << " scenario_time_epoch(ExCO): " << StringUtilities::format_time( ExCO->get_scenario_time_epoch() ) << "\n"
+                      << "  scenario_time_sim_offset: " << StringUtilities::format_time( scenario_timeline->get_sim_offset() ) << "\n"
+                      << "          current_sim_time: " << StringUtilities::format_time( sim_timeline->get_time() ) << "\n"
+                      << "     simulation_time_epoch: " << StringUtilities::format_time( sim_timeline->get_epoch() ) << "\n";
                   if ( does_cte_timeline_exist() ) {
-                     msg << "\t current_CTE_time:          " << setprecision( 18 ) << cte_timeline->get_time() << endl
-                         << "\t CTE_time_epoch:            " << setprecision( 18 ) << cte_timeline->get_epoch() << endl;
+                     msg << "          current_CTE_time: " << StringUtilities::format_time( cte_timeline->get_time() ) << "\n"
+                         << "            CTE_time_epoch: " << StringUtilities::format_time( cte_timeline->get_epoch() ) << "\n";
+                  } else {
+                     msg << "          current_CTE_time: Not Enabled\n"
+                         << "            CTE_time_epoch: Not Enabled\n";
                   }
-                  msg << "\t next_mode_scenario_time:   " << setprecision( 18 ) << ExCO->next_mode_scenario_time << endl
-                      << "\t next_mode_cte_time:        " << setprecision( 18 ) << ExCO->next_mode_cte_time << endl
-                      << "\t scenario_freeze_time:      " << setprecision( 18 ) << this->scenario_freeze_time << endl
-                      << "\t simulation_freeze_time:    " << setprecision( 18 ) << this->simulation_freeze_time << endl
-                      << "=============================================================" << endl;
-                  message_publish( MSG_NORMAL, msg.str().c_str() );
+                  msg << "   next_mode_scenario_time: " << StringUtilities::format_time( ExCO->get_next_mode_scenario_time() ) << "\n"
+                      << "        next_mode_cte_time: " << StringUtilities::format_time( ExCO->get_next_mode_cte_time() ) << "\n"
+                      << "      scenario_freeze_time: " << StringUtilities::format_time( this->scenario_freeze_time ) << "\n"
+                      << "    simulation_freeze_time: " << StringUtilities::format_time( this->simulation_freeze_time ) << "\n"
+                      << "=============================================================\n";
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
                }
 
                // Announce the pending freeze.
                freeze_mode_announce();
 
                // Tell Trick to go into freeze at the appointed time.
-               the_exec->freeze( this->simulation_freeze_time );
+               // If the freeze time is in the past then we need to freeze now.
+               if ( get_simulation_freeze_time() > the_exec->get_sim_time() ) {
+                  the_exec->freeze( get_simulation_freeze_time() );
+               } else {
+                  if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
+                     ostringstream errmsg;
+                     errmsg << "The freeze time " << setprecision( 18 ) << get_simulation_freeze_time()
+                            << " seconds, is unexpectedly in the past!\n";
+                     DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+                  }
+                  the_exec->freeze();
+               }
 
                // The freeze transition logic will be done just before entering
                // Freeze. This is done in the TrickHLA::Federate::freeze_init()
@@ -2090,13 +2114,12 @@ bool ExecutionControl::process_execution_control_updates()
             default: {
                if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
                   ostringstream errmsg;
-                  errmsg << "SpaceFOM::ExecutionControl::process_execution_control_updates():" << __LINE__
-                         << " WARNING: Execution mode mismatch between current mode ("
+                  errmsg << "Execution mode mismatch between current mode ("
                          << execution_control_enum_to_string( this->current_execution_control_mode )
                          << ") and the requested execution mode ("
                          << execution_control_enum_to_string( this->requested_execution_control_mode )
-                         << ")!" << endl;
-                  message_publish( MSG_WARNING, errmsg.str().c_str() );
+                         << ")!\n";
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
                }
                // Return that no mode changes occurred.
                return false;
@@ -2111,11 +2134,10 @@ bool ExecutionControl::process_execution_control_updates()
             case EXECUTION_CONTROL_SHUTDOWN: { // Check for SHUTDOWN.
                // Mark the current execution mode as SHUTDOWN.
                this->current_execution_control_mode = EXECUTION_CONTROL_SHUTDOWN;
-               ExCO->current_execution_mode         = EXECUTION_MODE_SHUTDOWN;
+               ExCO->set_current_execution_mode( EXECUTION_MODE_SHUTDOWN );
 
                if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-                  message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::process_execution_control_updates():%d EXECUTION_CONTROL_SHUTDOWN\n",
-                                   __LINE__ );
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "EXECUTION_CONTROL_SHUTDOWN\n" );
                }
 
                // Shutdown the federate now.
@@ -2136,13 +2158,12 @@ bool ExecutionControl::process_execution_control_updates()
             default: {
                if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
                   ostringstream errmsg;
-                  errmsg << "SpaceFOM::ExecutionControl::process_execution_control_updates():" << __LINE__
-                         << " WARNING: Execution mode mismatch between current mode ("
+                  errmsg << "Execution mode mismatch between current mode ("
                          << execution_control_enum_to_string( this->current_execution_control_mode )
                          << ") and the requested execution mode ("
                          << execution_control_enum_to_string( this->requested_execution_control_mode )
-                         << ")!" << endl;
-                  message_publish( MSG_WARNING, errmsg.str().c_str() );
+                         << ")!\n";
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
                }
                // Return that no mode changes occurred.
                return false;
@@ -2156,11 +2177,10 @@ bool ExecutionControl::process_execution_control_updates()
          if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
             // Once in SHUTDOWN, we cannot do anything else.
             ostringstream errmsg;
-            errmsg << "SpaceFOM::ExecutionControl::process_execution_control_updates():" << __LINE__
-                   << " WARNING: Shutting down but received mode transition: "
+            errmsg << "Shutting down but received mode transition: "
                    << execution_control_enum_to_string( this->requested_execution_control_mode )
-                   << endl;
-            message_publish( MSG_WARNING, errmsg.str().c_str() );
+                   << "\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
          }
          // Return that no mode changes occurred.
          return false;
@@ -2184,8 +2204,7 @@ bool ExecutionControl::process_execution_control_updates()
 void ExecutionControl::wait_for_root_frame_discovered_synchronization()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-      message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::wait_for_root_frame_discovered_synchronization():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
    achieve_sync_point_and_wait_for_synchronization( SpaceFOM::ROOT_FRAME_DISCOVERED_SYNC_POINT );
@@ -2215,10 +2234,7 @@ bool ExecutionControl::run_mode_transition()
 
    // Make sure that we have a valid sync-point.
    if ( !contains_sync_point( SpaceFOM::MTR_RUN_SYNC_POINT ) ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::run_mode_transition():" << __LINE__
-             << " ERROR: The 'mtr_run' sync-point was not found!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The 'mtr_run' sync-point was not found!\n" );
       return false;
    }
 
@@ -2270,9 +2286,8 @@ bool ExecutionControl::run_mode_transition()
          if ( fmod( cte_time_diff, 1.0 ) == 0.0 ) {
             if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
                ostringstream msg;
-               msg << "SpaceFOM::ExecutionControl::run_mode_transition():" << __LINE__
-                   << " Going to run in " << cte_time_diff << " seconds." << endl;
-               message_publish( MSG_NORMAL, msg.str().c_str() );
+               msg << "Going to run in " << cte_time_diff << " seconds.\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
          }
 
@@ -2283,38 +2298,36 @@ bool ExecutionControl::run_mode_transition()
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
          ostringstream msg;
-         msg << "SpaceFOM::ExecutionControl::run_mode_transition():" << __LINE__ << endl
-             << "Go to RUN at CTE time: " << setprecision( 18 ) << go_to_run_time << " seconds\n"
-             << "     Current CTE time: " << setprecision( 18 ) << cte_time << " seconds\n"
-             << "           Difference: " << setprecision( 9 ) << cte_time_diff << " seconds" << endl;
-         message_publish( MSG_NORMAL, msg.str().c_str() );
+         msg << "\n"
+             << " Go to RUN at CTE time: " << StringUtilities::format_time( go_to_run_time ) << "\n"
+             << "      Current CTE time: " << StringUtilities::format_time( cte_time ) << "\n"
+             << "            Difference: " << setprecision( 9 ) << cte_time_diff << " seconds\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
-      // Always show a warning message if the manager does not have a big
+      // Always show a warning message if the object_service does not have a big
       // enough time padding specified by the user when using CTE.
       if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
          if ( cte_time_diff >= 0.1 ) {
             if ( is_master() ) {
                ostringstream msg;
-               msg << "SpaceFOM::ExecutionControl::run_mode_transition():" << __LINE__
-                   << " WARNING: Current CTE time exceeded the go-to-run time by"
+               msg << "Current CTE time exceeded the go-to-run time by"
                    << " more than 0.1 seconds. Please add more time to the"
                    << " time padding configured in your input.py file, which is"
                    << " currently set to 'federate.set_time_padding( "
                    << setprecision( 9 ) << get_time_padding()
                    << " )', to allow the go-to-run CTE message to propagate to"
-                   << " all federates in time to be used." << endl;
-               message_publish( MSG_WARNING, msg.str().c_str() );
+                   << " all federates in time to be used.\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
             } else {
                ostringstream msg;
-               msg << "SpaceFOM::ExecutionControl::run_mode_transition():" << __LINE__
-                   << " WARNING: Current CTE time exceeded the go-to-run time by"
+               msg << "Current CTE time exceeded the go-to-run time by"
                    << " more than 0.1 seconds. Please update the Master federate"
                    << " to add more time to the time padding configured in the"
                    << " input.py file for this call 'federate.set_time_padding( pad )',"
                    << " to allow the go-to-run CTE message to propagate to"
-                   << " all federates in time to be used." << endl;
-               message_publish( MSG_WARNING, msg.str().c_str() );
+                   << " all federates in time to be used.\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
             }
          }
       }
@@ -2335,10 +2348,7 @@ bool ExecutionControl::freeze_mode_transition()
 {
    // Make sure that we have a valid sync-point.
    if ( !contains_sync_point( SpaceFOM::MTR_FREEZE_SYNC_POINT ) ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::freeze_mode_transition():" << __LINE__
-             << " ERROR: The 'mtr_freeze' sync-point was not found!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The 'mtr_freeze' sync-point was not found!\n" );
    } else {
 
       // Wait for 'mtr_freeze' sync-point announce.
@@ -2395,8 +2405,7 @@ void ExecutionControl::shutdown_mode_transition()
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-      message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::shutdown_mode_transition():%d Registered 'mtr_shutdown' synchronization point.\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Registered 'mtr_shutdown' synchronization point.\n" );
    }
    // Register the 'mtr_shutdown' sync-point.
    register_sync_point( SpaceFOM::MTR_SHUTDOWN_SYNC_POINT );
@@ -2412,14 +2421,13 @@ void ExecutionControl::shutdown_mode_transition()
 bool ExecutionControl::check_for_shutdown()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_FULL_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-      message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::check_for_shutdown():%d Checking for shutdown\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Checking for shutdown\n" );
    }
 
    // Check to see if the mtr_shutdown sync-point has been announced or if the
    // ExCO object has been deleted as indicators to shutdown.
    return ( is_sync_point_announced( SpaceFOM::MTR_SHUTDOWN_SYNC_POINT )
-            || execution_configuration->object_deleted_from_RTI );
+            || execution_configuration->is_object_deleted_from_RTI() );
 }
 
 /*!
@@ -2430,28 +2438,24 @@ bool ExecutionControl::check_for_shutdown()
 bool ExecutionControl::check_for_shutdown_with_termination()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_FULL_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-      message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::check_for_shutdown_with_termination():%d Checking for shutdown.\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Checking for shutdown\n" );
    }
 
    // Check to see if the mtr_shutdown sync-point has been announced.
    // If so, it's time to say good bye.
    if ( check_for_shutdown() ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::check_for_shutdown_with_termination():" << __LINE__
-             << " WARNING: This Federate '" << federate->get_federate_name()
-             << "' detected a";
+      errmsg << "his Federate '" << federate->get_federate_name() << "' detected the";
       if ( is_sync_point_announced( SpaceFOM::MTR_SHUTDOWN_SYNC_POINT ) ) {
          errmsg << " Shutdown sync-point 'mtr_shutdown',";
       }
-      if ( execution_configuration->object_deleted_from_RTI ) {
-         errmsg << " Execution Configuration Object (ExCO) deleted from the RTI";
+      if ( execution_configuration->is_object_deleted_from_RTI() ) {
+         errmsg << " Execution Configuration Object (ExCO) was deleted";
       }
-      errmsg << " for the '" << federate->get_federation_name()
-             << "' Federation." << endl;
+      errmsg << " for the '" << federate->get_federation_name() << "' Federation.\n";
 
       if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
 
       // Tell the federate to shutdown.
@@ -2460,7 +2464,7 @@ bool ExecutionControl::check_for_shutdown_with_termination()
       // Wait a little while for the Federate HLA interface to shutdown before
       // we terminate.
       Utilities::micro_sleep( 500000 );
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
 
       return true;
    }
@@ -2474,6 +2478,9 @@ bool ExecutionControl::check_for_shutdown_with_termination()
  */
 void ExecutionControl::freeze_init()
 {
+   // Call the ExecutionControlBase freeze_init() job first.
+   ExecutionControlBase::freeze_init();
+
    // Mark the freeze as announced.
    set_freeze_announced( true );
 
@@ -2517,19 +2524,15 @@ void ExecutionControl::enter_freeze()
          }
       }
       ostringstream msg;
-      msg << "SpaceFOM::ExecutionControl::enter_freeze():" << __LINE__ << endl
-          << "   Master-federate:" << ( is_master() ? "Yes" : "No" )
-          << endl
-          << "   Requested-ExCO-mode:" << execution_mode_enum_to_string( from_execution_control_enum( get_requested_execution_control_mode() ) )
-          << endl
-          << "   Trick-sim-time:" << setprecision( 18 ) << exec_get_sim_time()
-          << "   Trick-exec-command:" << exec_cmd_str
-          << endl
-          << "   Sim-freeze-time:" << setprecision( 18 ) << get_simulation_freeze_time()
-          << "   Freeze-announced:" << ( is_freeze_announced() ? "Yes" : "No" )
-          << "   Freeze-pending:" << ( is_freeze_pending() ? "Yes" : "No" )
-          << endl;
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      msg << "\n"
+          << "     Master-federate: " << ( is_master() ? "Yes" : "No" ) << "\n"
+          << " Requested-ExCO-mode: " << execution_mode_enum_to_string( from_execution_control_enum( get_requested_execution_control_mode() ) ) << "\n"
+          << "      Trick-sim-time: " << StringUtilities::format_time( exec_get_sim_time() )
+          << "  Trick-exec-command: " << exec_cmd_str << "\n"
+          << "     Sim-freeze-time: " << StringUtilities::format_time( get_simulation_freeze_time() )
+          << "    Freeze-announced: " << ( is_freeze_announced() ? "Yes" : "No" )
+          << "      Freeze-pending: " << ( is_freeze_pending() ? "Yes" : "No" ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Determine if we are already processing a freeze command.
@@ -2546,8 +2549,7 @@ void ExecutionControl::enter_freeze()
          exec_run();
 
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-            message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::enter_freeze():%d Detected duplicate Freeze command, ignoring.\n",
-                             __LINE__ );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Detected duplicate Freeze command, ignoring.\n" );
          }
       }
 
@@ -2569,7 +2571,7 @@ void ExecutionControl::enter_freeze()
          // NOTE: This will prevent the SimControl panel freeze button
          // from working.
          // Uncomment the following line if you really want this behavior.
-         // federate->un_freeze();
+         // federate->goto_run();
 
          return;
       }
@@ -2588,17 +2590,30 @@ void ExecutionControl::enter_freeze()
       freeze_mode_announce();
 
       // Tell Trick to go into freeze at the appointed time.
-      federate->un_freeze();
-      the_exec->freeze( get_simulation_freeze_time() );
+      federate->goto_run();
+
+      // If the freeze time is in the past then we need to freeze now.
+      if ( get_simulation_freeze_time() > the_exec->get_sim_time() ) {
+         the_exec->freeze( get_simulation_freeze_time() );
+      } else {
+         if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
+            ostringstream errmsg;
+            errmsg << "The freeze time " << setprecision( 18 ) << get_simulation_freeze_time()
+                   << " seconds, is unexpectedly in the past!\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+         }
+         the_exec->freeze();
+      }
 
       // NOTE: The actual freeze transition will be done in the
       // Federate::freeze_init() job.
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-      message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::enter_freeze():%d Freeze Announced:%s, Freeze Pending:%s\n",
-                       __LINE__, ( is_freeze_announced() ? "Yes" : "No" ),
-                       ( is_freeze_pending() ? "Yes" : "No" ) );
+      ostringstream msg;
+      msg << "Freeze Announced:" << ( is_freeze_announced() ? "Yes" : "No" )
+          << ", Freeze Pending:" << ( is_freeze_pending() ? "Yes" : "No" ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 
@@ -2624,8 +2639,7 @@ bool ExecutionControl::check_freeze_exit()
       if ( the_exec->get_exec_command() == ExitCmd ) {
 
          if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-            message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::check_freeze_exit():%d Trick shutdown commanded.\n",
-                             __LINE__ );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Trick shutdown commanded.\n" );
          }
 
          // Tell the TrickHLA::Federate to shutdown.
@@ -2645,8 +2659,7 @@ bool ExecutionControl::check_freeze_exit()
       // Check for shutdown.
       if ( this->current_execution_control_mode == EXECUTION_CONTROL_SHUTDOWN ) {
          if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-            message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::check_freeze_exit():%d Execution Control Shutdown commanded.\n",
-                             __LINE__ );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Execution Control Shutdown commanded.\n" );
          }
 
          // Tell the TrickHLA::Federate to shutdown.
@@ -2680,14 +2693,9 @@ void ExecutionControl::exit_freeze()
    if ( !is_master() ) {
       int sleep_time_usec = 4.0 * ( 1000000 * exec_get_software_frame() );
       cout << "========== Software Frame:" << exec_get_software_frame()
-           << " seconds, delay time:" << sleep_time_usec << " microseconds" << endl;
+           << " seconds, delay time:" << sleep_time_usec << " microseconds\n";
       Utilities::micro_sleep( sleep_time_usec );
    }
-#endif
-
-#if THLA_TIME_DEBUG
-   print_clock_summary( "ExecutionControl::exit_freeze():" + std::to_string( __LINE__ )
-                        + "\n BEFORE CLOCK RESET\n" );
 #endif
 
    // Reset the Trick realtime clock. We need to do this since the exit_freeze
@@ -2696,13 +2704,21 @@ void ExecutionControl::exit_freeze()
    // large mode transition padding time that controls when we go to run.
    int64_t ref;
    if ( does_cte_timeline_exist() ) {
-      ExecutionConfiguration *ExCO = get_execution_configuration();
+      ExecutionConfiguration const *ExCO = get_execution_configuration();
 
       // Account for the difference between the go-to-run CTE time and the
       // current CTE time. We may have been late trying to meet the go-to-run
       // time because there was not enough padding time. Adjust the Trick
       // clock reference to account for this to keep it's clock reference
       // aligned with the other federates.
+      if ( ExCO->get_next_mode_cte_time() <= std::numeric_limits< double >::lowest() ) {
+         ostringstream errmsg;
+         errmsg << "Execution Configuration has an invalid next mode"
+                << " CTE time of " << ExCO->get_next_mode_cte_time()
+                << "! Please make sure all your Central Timing Equipment is"
+                << " using the same synchronized time.\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+      }
       ref = the_exec->get_time_tics()
             + (int64_t)( ( get_cte_time() - ExCO->get_next_mode_cte_time() )
                          * the_exec->get_time_tic_value() );
@@ -2710,22 +2726,13 @@ void ExecutionControl::exit_freeze()
       ref = the_exec->get_time_tics();
    }
    the_clock->clock_reset( ref );
-
-#if THLA_TIME_DEBUG
-   print_clock_summary( "ExecutionControl::exit_freeze():" + std::to_string( __LINE__ )
-                        + "\n AFTER CLOCK RESET\n"
-                        + "clock_reset to: " + std::to_string( ref ) + endl );
-#endif
 }
 
 ExecutionConfiguration *ExecutionControl::get_execution_configuration()
 {
    ExecutionConfiguration *ExCO = dynamic_cast< SpaceFOM::ExecutionConfiguration * >( execution_configuration );
-   if ( ExCO == NULL ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::get_execution_configuration():" << __LINE__
-             << " ERROR: Execution Configuration is not an SpaceFOM ExCO." << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( ExCO == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Execution Configuration is not an SpaceFOM ExCO.\n" );
    }
    return ( ExCO );
 }
@@ -2756,6 +2763,44 @@ void ExecutionControl::epoch_and_root_frame_discovery_process()
       // Wait on the ExCO update with the scenario timeline epoch.
       ExCO->wait_for_update();
 
+      // The received LCTS from the Master federate should be sane value as
+      // compared to what this federate is configured for in the input file,
+      // or it should be an integer multiple of the LCTS.
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
+         if ( ExCO->get_least_common_time_step() <= 0 ) {
+            ostringstream errmsg;
+            errmsg << "Execution Configuration has a Least Common Time Step"
+                   << " value (" << ExCO->get_least_common_time_step() << ") that is less"
+                   << " than 0!\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+
+         } else if ( ExCO->get_least_common_time_step() < this->least_common_time_step ) {
+            ostringstream errmsg;
+            errmsg << "Execution Configuration has a Least Common Time Step"
+                   << " value (" << ExCO->get_least_common_time_step() << ") that is less"
+                   << " than the LCTS value (" << this->least_common_time_step
+                   << ") configured for this federate in the input file.\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+         } else if ( ( ExCO->get_least_common_time_step() % this->least_common_time_step ) != 0 ) {
+            ostringstream errmsg;
+            errmsg << "Execution Configuration has a Least Common Time Step"
+                   << " value (" << ExCO->get_least_common_time_step() << ") that is not"
+                   << " an integer multiple of the LCTS value ("
+                   << this->least_common_time_step
+                   << ") configured for this federate in the input file.\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+         }
+      }
+
+      // Verify the scenario time epoch.
+      if ( ExCO->get_scenario_time_epoch() <= std::numeric_limits< double >::lowest() ) {
+         ExCO->print_execution_configuration();
+         ostringstream errmsg;
+         errmsg << "Did not receive an Execution Configuration scenario"
+                << " time epoch from the Master SpaceFOM federate!\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+      }
+
       // Process the just received ExCO update.
       process_execution_control_updates();
 
@@ -2781,7 +2826,7 @@ void ExecutionControl::epoch_and_root_frame_discovery_process()
 
       // Set the Root Reference Frame name in the ExCO if a
       // root reference frame object exists in this federate.
-      if ( root_ref_frame != NULL ) {
+      if ( root_ref_frame != nullptr ) {
          ExCO->set_root_frame_name( root_ref_frame->get_name() );
       }
    }
@@ -2812,11 +2857,12 @@ void ExecutionControl::send_init_root_ref_frame()
 {
 
    // Late joining federates cannot be root frame publishers so just return.
-   if ( manager->is_late_joining_federate() ) {
+   if ( federate->is_late_joining_federate() ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-         message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::send_init_root_ref_frame():%d Late joining \
-federate so the data will not be sent for '%s'.\n",
-                          __LINE__, execution_configuration->get_name().c_str() );
+         ostringstream msg;
+         msg << "Late joining federate so the data will not be sent for '"
+             << execution_configuration->get_name() << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
       return;
    }
@@ -2835,28 +2881,23 @@ void ExecutionControl::send_root_ref_frame()
    }
 
    // Make sure that the root reference frame is set.
-   if ( root_ref_frame == NULL ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::send_root_ref_frame():" << __LINE__
-             << " ERROR: Root Reference Frame is not set!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( root_ref_frame == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Root Reference Frame is not set!\n" );
       return;
    }
 
    TrickHLA::Object *rrf_object = root_ref_frame->get_object();
 
-   if ( rrf_object == NULL ) {
+   if ( rrf_object == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::send_root_ref_frame():" << __LINE__
-             << " ERROR: Unexpected null Root Reference Frame object from"
-             << " call to root_ref_frame->get_object()!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Unexpected null Root Reference Frame object from"
+             << " call to root_ref_frame->get_object()!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-      message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::send_root_ref_frame():%d\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
    // Make sure we have at least one piece of ExCO data we can send.
@@ -2867,13 +2908,12 @@ void ExecutionControl::send_root_ref_frame()
 
    } else {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::send_root_ref_frame():" << __LINE__
-             << " ERROR: Root Reference Frame is not configured to send at"
+      errmsg << "Root Reference Frame is not configured to send at"
              << " least one object attribute. Make sure at least one"
              << " 'root_ref_frame' attribute has 'publish = true' set. Please"
              << " check your input or modified-data files to make sure the"
-             << " 'publish' value is correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " 'publish' value is correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 }
 
@@ -2883,10 +2923,12 @@ void ExecutionControl::send_root_ref_frame()
 void ExecutionControl::receive_init_root_ref_frame()
 {
    // Late joining federates will get root reference frame from ExCO update.
-   if ( manager->is_late_joining_federate() ) {
+   if ( federate->is_late_joining_federate() ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-         message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::receive_init_root_ref_frame():%d Late joining federate so skipping data for '%s'\n",
-                          __LINE__, root_ref_frame->get_name().c_str() );
+         ostringstream msg;
+         msg << "Late joining federate so skipping data for '"
+             << root_ref_frame->get_name() << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
       return;
    }
@@ -2900,19 +2942,18 @@ void ExecutionControl::receive_init_root_ref_frame()
 void ExecutionControl::receive_root_ref_frame()
 {
    // If the root_reference frame is not set, then just return.
-   if ( root_ref_frame == NULL ) {
+   if ( root_ref_frame == nullptr ) {
       return;
    }
 
    // Get the Object associated with the root reference frame.
    TrickHLA::Object *rrf_object = root_ref_frame->get_object();
 
-   if ( rrf_object == NULL ) {
+   if ( rrf_object == nullptr ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::receive_root_ref_frame():" << __LINE__
-             << " ERROR: Unexpected null Root Reference Frame object from"
-             << " call to root_ref_frame->get_object()!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Unexpected null Root Reference Frame object from"
+             << " call to root_ref_frame->get_object()!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 
@@ -2922,14 +2963,13 @@ void ExecutionControl::receive_root_ref_frame()
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-      message_publish( MSG_NORMAL, "SpaceFOM::ExecutionControl::receive_root_ref_frame():%d Waiting...\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Waiting...\n" );
    }
 
    // Make sure we have at least one piece of root reference frame data we can receive.
    if ( rrf_object->any_remotely_owned_subscribed_init_attribute() ) {
 
-      SleepTimeout print_timer( federate->wait_status_time );
+      SleepTimeout print_timer;
       SleepTimeout sleep_timer;
 
       // Wait for the data to arrive.
@@ -2949,27 +2989,24 @@ void ExecutionControl::receive_root_ref_frame()
                sleep_timer.reset();
                if ( !federate->is_execution_member() ) {
                   ostringstream errmsg;
-                  errmsg << "SpaceFOM::ExecutionControl::receive_root_ref_frame():" << __LINE__
-                         << " ERROR: Unexpectedly the Federate is no longer an execution member."
+                  errmsg << "Unexpectedly the Federate is no longer an execution member."
                          << " This means we are either not connected to the"
                          << " RTI or we are no longer joined to the federation"
                          << " execution because someone forced our resignation at"
-                         << " the Central RTI Component (CRC) level!" << endl;
-                  DebugHandler::terminate( errmsg.str() );
+                         << " the Central RTI Component (CRC) level!\n";
+                  DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                }
             }
 
             if ( print_timer.timeout( wallclock_time ) ) {
                print_timer.reset();
-               message_publish( MSG_NORMAL, "SpaceFOM::ExectionControl::receive_root_ref_frame():%d Waiting...\n",
-                                __LINE__ );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Waiting...\n" );
             }
          }
       }
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-         message_publish( MSG_NORMAL, "SpaceFOM::ExectionControl::receive_root_ref_frame():%d Received data.\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Received data.\n" );
       }
 
       // Receive the root reference frame data from the RRFP federate.
@@ -2977,28 +3014,52 @@ void ExecutionControl::receive_root_ref_frame()
 
    } else {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::receive_root_ref_frame():" << __LINE__
-             << " ERROR: Execution-Configuration is not configured to receive"
+      errmsg << "Execution-Configuration is not configured to receive"
              << " at least one object attribute. Make sure at least one"
              << " 'root_ref_frame' attribute has 'subscribe = true' set. Please"
              << " check your input or modified-data files to make sure the"
-             << " 'subscribe' value is correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " 'subscribe' value is correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 }
 
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-parameter"
-void ExecutionControl::start_federation_save_at_scenario_time(
-   double        freeze_scenario_time,
-   string const &file_name )
+/*!
+ * @job_class{initialization}
+ */
+bool ExecutionControl::is_designated_late_joiner()
 {
-   ostringstream errmsg;
-   errmsg << "SpaceFOM::ExecutionControl::start_federation_save_at_scenario_time:" << __LINE__
-          << " ERROR: The ExecutionControl does not yet support SAVE/RESTORE!" << endl;
-   DebugHandler::terminate( errmsg.str() );
+   return ( federate->get_join_constraint() == TrickHLA::FEDERATE_JOIN_LATE );
 }
-#pragma GCC diagnostic pop
+
+/*!
+ *  @job_class{freeze}
+ */
+bool ExecutionControl::save(
+   wstring const &label )
+{
+   THLASaveProcessEnum current_save_state;
+   std::string         label_str;
+
+   // Get the current Save state.
+   current_save_state = save_restore_service->save_get_state();
+
+   // Convert the Save label to string.
+   StringUtilities::to_string( label_str, label );
+
+   // Check to see if we are initiating the Save.
+   if ( current_save_state == THLASaveProcessEnum::SAVE_NONE ) {
+      // Only the Master federate can initiate a Save.
+      if ( !master ) {
+         ostringstream msg;
+         msg << "Can only initiate Save from a Master federate!  Save for label '" << label_str << "' failed!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_ERROR );
+         return ( false );
+      }
+   }
+
+   // Call the base class method and pass on its return.
+   return ( ExecutionControlBase::save( label ) );
+}
 
 /*!
  * @details WARNING: Only the Master federate should ever set this.
@@ -3008,21 +3069,15 @@ void ExecutionControl::set_least_common_time_step(
 {
    // SpaceFOM depends on the LCTS being enabled and used.
    if ( !is_enabled_least_common_time_step() ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::set_least_common_time_step():" << __LINE__
-             << " ERROR: Least Common Time Step (LCTS) is not enabled!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Least Common Time Step (LCTS) is not enabled!\n" );
    }
 
    // WARNING: Only the Master federate should ever set this.
    if ( is_master() ) {
 
       ExecutionConfiguration *ExCO = dynamic_cast< SpaceFOM::ExecutionConfiguration * >( execution_configuration );
-      if ( ExCO == NULL ) {
-         ostringstream errmsg;
-         errmsg << "SpaceFOM::ExecutionControl::set_least_common_time_step():" << __LINE__
-                << " ERROR: Execution Configuration is not an SpaceFOM ExCO." << endl;
-         DebugHandler::terminate( errmsg.str() );
+      if ( ExCO == nullptr ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Execution Configuration is not an SpaceFOM ExCO.\n" );
          return;
       }
 
@@ -3032,11 +3087,7 @@ void ExecutionControl::set_least_common_time_step(
       ExCO->set_least_common_time_step( lcts );
    } else {
       if ( DebugHandler::show( DEBUG_LEVEL_5_TRACE, DEBUG_SOURCE_EXECUTION_CONFIG ) ) {
-         ostringstream msg;
-         msg << "SpaceFOM::ExecutionControl::set_least_common_time_step():" << __LINE__
-             << " This is not a Master federate so this setting will be ignored."
-             << endl;
-         message_publish( MSG_WARNING, msg.str().c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "This is not a Master federate so this setting will be ignored.\n", MSG_WARNING );
       }
    }
 }
@@ -3053,10 +3104,9 @@ void ExecutionControl::set_time_padding(
 {
    if ( t <= 0.0 ) {
       ostringstream errmsg;
-      errmsg << "TrickHLA::ExecutionControl::set_time_padding():" << __LINE__
-             << " ERROR: Time padding value (" << t
-             << " seconds) must be greater than zero!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Time padding value (" << t
+             << " seconds) must be greater than zero!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    int64_t const padding_base_time = Int64BaseTime::to_base_time( t );
@@ -3064,25 +3114,23 @@ void ExecutionControl::set_time_padding(
    // At a minimum the Padding time must be >= LCTS.
    if ( padding_base_time < this->least_common_time_step ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::set_time_padding():" << __LINE__
-             << " ERROR: Mode transition padding time ("
+      errmsg << "Mode transition padding time ("
              << padding_base_time << " " << Int64BaseTime::get_base_unit()
              << ") can not be less than the ExCO Least Common Time Step (LCTS:"
              << this->least_common_time_step << " " << Int64BaseTime::get_base_unit()
-             << ")!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << ")!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Time padding needs to be an integer multiple of the LCTS.
    if ( ( padding_base_time % this->least_common_time_step ) != 0 ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::set_time_padding():" << __LINE__
-             << " ERROR: Time padding value ("
+      errmsg << "Time padding value ("
              << padding_base_time << " " << Int64BaseTime::get_base_unit()
              << ") must be an integer multiple of the Least Common Time Step (LCTS:"
              << this->least_common_time_step << " " << Int64BaseTime::get_base_unit()
-             << ")!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << ")!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // The Master federate padding time must be 3 or more times the Least
@@ -3091,15 +3139,14 @@ void ExecutionControl::set_time_padding(
    if ( ( padding_base_time < Int64BaseTime::to_base_time( THLA_PADDING_DEFAULT ) )
         && ( padding_base_time < ( 3 * this->least_common_time_step ) ) ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::ExecutionControl::set_time_padding():" << __LINE__
-             << " ERROR: Mode transition padding time ("
+      errmsg << "Mode transition padding time ("
              << padding_base_time << " " << Int64BaseTime::get_base_unit()
              << ") is not a multiple of 3 or more of the ExCO"
              << " Least Common Time Step (LCTS:"
              << this->least_common_time_step << " " << Int64BaseTime::get_base_unit()
              << ") when the time padding is less than "
-             << THLA_PADDING_DEFAULT << " seconds!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << THLA_PADDING_DEFAULT << " seconds!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // For a Master federate using CTE, we need to make sure the padding
@@ -3109,26 +3156,25 @@ void ExecutionControl::set_time_padding(
 
       if ( t <= ( 2.0 * exec_get_freeze_frame() ) ) {
          ostringstream errmsg;
-         errmsg << "SpaceFOM::ExecutionControl::set_time_padding():" << __LINE__
-                << " ERROR: Mode transition padding time (" << t
+         errmsg << "Mode transition padding time (" << t
                 << " seconds) must be more than two times the Trick freeze"
                 << " frame time (" << exec_get_freeze_frame() << " seconds)!"
                 << " In your input.py file, please update the padding time"
                 << " and/or the Trick freeze frame time using directives"
-                << " like the following:" << endl
-                << "   federate.set_time_padding( pad )" << endl
-                << "   trick.exec_set_freeze_frame( frame_time )" << endl
+                << " like the following:\n"
+                << "   federate.set_time_padding( pad )\n"
+                << "   trick.exec_set_freeze_frame( frame_time )\n"
                 << "For example, adjusting the freeze frame time for the"
-                << " given time padding:" << endl;
+                << " given time padding:\n";
          if ( t > ( 2.0 * exec_get_software_frame() ) ) {
             // Example using the Trick software frame time to set freeze frame.
-            errmsg << "   federate.set_time_padding( " << t << " )" << endl
-                   << "   trick.exec_set_freeze_frame( " << exec_get_software_frame() << " )" << endl;
+            errmsg << "   federate.set_time_padding( " << t << " )\n"
+                   << "   trick.exec_set_freeze_frame( " << exec_get_software_frame() << " )\n";
          } else {
-            errmsg << "   federate.set_time_padding( " << t << " )" << endl
-                   << "   trick.exec_set_freeze_frame( " << ( t / 4 ) << " )" << endl;
+            errmsg << "   federate.set_time_padding( " << t << " )\n"
+                   << "   trick.exec_set_freeze_frame( " << ( t / 4 ) << " )\n";
          }
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
    }
 
@@ -3143,20 +3189,23 @@ void ExecutionControl::print_clock_summary(
    int64_t const wc_time  = the_clock->wall_clock_time();
    ostringstream msg;
    msg << message
-       << "      global-clock-name: '" << the_clock->get_name() << "'" << endl;
+       << "      global-clock-name: '" << the_clock->get_name() << "'\n";
    if ( does_cte_timeline_exist() ) {
-      msg << "         CTE-clock-name: '" << cte_timeline->get_name() << "'" << endl
-          << "      CTE-clock-min-res: " << setprecision( 10 ) << cte_timeline->get_min_resolution() << " seconds" << endl;
+      msg << "         CTE-clock-name: '" << cte_timeline->get_name() << "'\n"
+          << "      CTE-clock-min-res: " << setprecision( 10 ) << cte_timeline->get_min_resolution() << " seconds\n";
+   } else {
+      msg << "         CTE-clock-name: Not Enabled\n"
+          << "      CTE-clock-min-res: Not Enabled\n";
    }
-   msg << "     exec_get_time_tics: " << exec_get_time_tics() << endl
-       << "the_exec->get_time_tics: " << the_exec->get_time_tics() << endl
-       << "             clock_time: " << clk_time << endl
-       << "        wall_clock_time: " << wc_time << endl
-       << "          ref_time_tics: " << the_clock->ref_time_tics << endl
-       << "wall_clock_time - ref_time_tics: " << ( wc_time - the_clock->ref_time_tics ) << endl
-       << "         rt_clock_ratio: " << the_clock->get_rt_clock_ratio() << endl
-       << "          sim_tic_ratio: " << the_clock->sim_tic_ratio << endl
-       << "     clock_tics_per_sec: " << the_clock->clock_tics_per_sec << endl
-       << "exec_get_time_tic_value: " << exec_get_time_tic_value() << "" << endl;
-   message_publish( MSG_NORMAL, msg.str().c_str() );
+   msg << "     exec_get_time_tics: " << exec_get_time_tics() << "\n"
+       << "the_exec->get_time_tics: " << the_exec->get_time_tics() << "\n"
+       << "             clock_time: " << clk_time << "\n"
+       << "        wall_clock_time: " << wc_time << "\n"
+       << "          ref_time_tics: " << the_clock->ref_time_tics << "\n"
+       << "wall_clock_time - ref_time_tics: " << ( wc_time - the_clock->ref_time_tics ) << "\n"
+       << "         rt_clock_ratio: " << the_clock->get_rt_clock_ratio() << "\n"
+       << "          sim_tic_ratio: " << the_clock->sim_tic_ratio << "\n"
+       << "     clock_tics_per_sec: " << the_clock->clock_tics_per_sec << "\n"
+       << "exec_get_time_tic_value: " << exec_get_time_tic_value() << "\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
 }

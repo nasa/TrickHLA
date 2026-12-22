@@ -12,9 +12,9 @@ node; all other nodes will reference a single parent node that must also be in
 the LRTree.  The resulting hierarchical tree will insure that one and only
 one path exists through the LRTree connecting any two nodes.
 
-This construct will be use in the SpaceFOM as the basis for the Reference
-node Tree.  The paths between nodes will provide the information necessary
-to compute transformations between nodes.
+This construct will be use in the SpaceFOM as the basis for the node Tree.
+The paths between nodes will provide the information necessary to compute
+transformations between nodes.
 
 Note: this implementation does NOT manage node memory allocation.
 
@@ -41,8 +41,6 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
-#include <cstring>
 #include <ostream>
 #include <string>
 
@@ -56,7 +54,7 @@ using namespace SpaceFOM;
  * @job_class{initialization}
  */
 LRTreeNodeBase::LRTreeNodeBase()
-   : parent( NULL ),
+   : parent( nullptr ),
      debug( false ),
      is_root_node( false ),
      node_id( 0 )
@@ -77,7 +75,7 @@ LRTreeNodeBase::LRTreeNodeBase(
      node_id( 0 )
 {
    // Determine root node status.
-   if ( node_parent == NULL ) {
+   if ( node_parent == nullptr ) {
       is_root_node = true;
    } else {
       is_root_node = false;
@@ -97,14 +95,15 @@ LRTreeNodeBase::~LRTreeNodeBase()
 /*!
  * @job_class{initialization}
  */
-bool LRTreeNodeBase::set_root( bool root_status )
+bool LRTreeNodeBase::set_root(
+   bool root_status )
 {
    // If setting as root node.
    if ( root_status ) {
 
       // Check to make sure predicates are satisfied.
-      if ( this->parent == NULL ) {
-         // Parent frame is NULL so set the root state.
+      if ( this->parent == nullptr ) {
+         // Parent frame is nullptr so set the root state.
          this->is_root_node = true;
          return ( true );
       } else {
@@ -117,7 +116,7 @@ bool LRTreeNodeBase::set_root( bool root_status )
    else {
 
       // Check to make sure predicates are satisfied.
-      if ( this->parent != NULL ) {
+      if ( this->parent != nullptr ) {
 
          // Set the is_root_node state to false.
          this->is_root_node = false;
@@ -125,7 +124,7 @@ bool LRTreeNodeBase::set_root( bool root_status )
 
       } else {
 
-         // Parent frame is NULL.  Automatic fail.
+         // Parent frame is nullptr.  Automatic fail.
          // Note that we DO NOT change the is_root_node state.
          return ( false );
       }
@@ -137,20 +136,21 @@ bool LRTreeNodeBase::set_root( bool root_status )
 /*!
  * @job_class{scheduled}
  */
-void LRTreeNodeBase::print_node( std::ostream &stream ) const
+void LRTreeNodeBase::print_node(
+   std::ostream &stream ) const
 {
-   stream << "Node Name: '" << this->name << "'" << endl
-          << "\tID: " << this->node_id << endl;
+   stream << "Node Name: '" << this->name << "'\n"
+          << "\tID: " << this->node_id << "\n";
 
-   if ( parent == NULL ) {
-      stream << "\tParent: <NULL>" << endl;
+   if ( parent == nullptr ) {
+      stream << "\tParent: <nullptr>\n";
    } else {
-      stream << "\tParent: '" << this->parent->name << "'" << endl;
+      stream << "\tParent: '" << this->parent->name << "'\n";
    }
    if ( is_root_node ) {
-      stream << "\tIs Root: True" << endl;
+      stream << "\tIs Root: True\n";
    } else {
-      stream << "\tIs Root: False" << endl;
+      stream << "\tIs Root: False\n";
    }
 
    return;

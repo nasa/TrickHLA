@@ -38,7 +38,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/InteractionHandler.hh"
 
 // HLA includes.
-#include "RTI/VariableLengthData.h"
+#include "RTI/VariableLengthData.h" // IWYU pragma: keep
 
 #define SINE_MSG_SIZE 2
 
@@ -68,17 +68,17 @@ class SineInteractionHandler : public TrickHLA::InteractionHandler
    /*! @brief Default constructor for the TrickHLAModel SineInteractionHandler class. */
    SineInteractionHandler();
    /*! @brief Destructor for the TrickHLAModel SineInteractionHandler class. */
-   virtual ~SineInteractionHandler();
+   virtual ~SineInteractionHandler() override;
 
   public:
    /*! @brief Send the HLA interaction using either Timestamp Order or Receive
-    * Order which is determined at compile time.
+    *  Order which is determined at compile time.
     *  @param send_time HLA time to send the interaction {s}. */
    void send_sine_interaction( double const send_time );
 
    /*! @brief Receive the HLA interaction.
     *  @param the_user_supplied_tag User tag. */
-   virtual void receive_interaction( RTI1516_NAMESPACE::VariableLengthData const &the_user_supplied_tag );
+   void receive_interaction( RTI1516_NAMESPACE::VariableLengthData const &the_user_supplied_tag ) override;
 
   protected:
    double time; ///< @trick_units{s}  Example of floating-point data.

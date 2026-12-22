@@ -25,7 +25,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{ExecutionConfigurationBase.cpp}
 @trick_link_dependency{ExecutionControl.cpp}
 @trick_link_dependency{Federate.cpp}
-@trick_link_dependency{Manager.cpp}
+@trick_link_dependency{ObjectServices.cpp}
 @trick_link_dependency{Object.cpp}
 @trick_link_dependency{Packing.cpp}
 @trick_link_dependency{Types.cpp}
@@ -41,31 +41,30 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstring>
+#include <cstddef>
 #include <iomanip>
-#include <ostream>
 #include <sstream>
 #include <string>
 
 // Trick includes.
-#include "trick/MemoryManager.hh"
 #include "trick/attributes.h"
 #include "trick/exec_proto.h"
-#include "trick/memorymanager_c_intf.h"
-#include "trick/message_proto.h"
-#include "trick/message_type.h"
 
 // TrickHLA includes.
 #include "TrickHLA/Attribute.hh"
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/ExecutionConfiguration.hh"
+#include "TrickHLA/ExecutionConfigurationBase.hh"
 #include "TrickHLA/Federate.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
-#include "TrickHLA/Manager.hh"
+#include "TrickHLA/KnownFederate.hh"
+#include "TrickHLA/MemoryServices.hh"
+#include "TrickHLA/MemoryServices_impl.hh"
 #include "TrickHLA/Object.hh"
-#include "TrickHLA/Packing.hh"
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/time/Int64BaseTime.hh"
+#include "TrickHLA/time/Int64Time.hh"
+#include "TrickHLA/utils/StringUtilities.hh"
 
 using namespace RTI1516_NAMESPACE;
 using namespace std;
@@ -77,7 +76,7 @@ extern "C" {
 // Include the Trick generated ATTRIBUTES for the ExecutionConfiguration class.
 // This is used to set up Trick based simulation variable mapping into the
 // TrickHLA::Object associated with this class.
-extern ATTRIBUTES attrTrickHLA__ExecutionConfiguration[];
+extern ATTRIBUTES attrTrickHLA__ExecutionConfiguration[]; // NOLINT(bugprone-reserved-identifier)
 #ifdef __cplusplus
 }
 #endif
@@ -88,7 +87,7 @@ extern ATTRIBUTES attrTrickHLA__ExecutionConfiguration[];
 ExecutionConfiguration::ExecutionConfiguration()
    : TrickHLA::ExecutionConfigurationBase(),
      run_duration( 0.0 ),
-     run_duration_base_time( 0L ),
+     run_duration_base_time( 0LL ),
      num_federates( 0 ),
      required_federates(),
      owner()
@@ -103,7 +102,7 @@ ExecutionConfiguration::ExecutionConfiguration(
    string const &s_define_name )
    : TrickHLA::ExecutionConfigurationBase( s_define_name ),
      run_duration( 0.0 ),
-     run_duration_base_time( 0L ),
+     run_duration_base_time( 0LL ),
      num_federates( 0 ),
      required_federates(),
      owner()
@@ -127,62 +126,49 @@ ExecutionConfiguration::~ExecutionConfiguration() // RETURN: -- None.
  */
 void ExecutionConfiguration::configure_attributes()
 {
-   string exco_name_str;
-   string trick_name_str;
-
    // Check to make sure we have an S_define name for this ExCO instance.
    if ( S_define_name.empty() ) {
-      ostringstream errmsg;
-      errmsg << "TrickHLA::ExecutionConfiguration::configure_attributes():" << __LINE__
-             << " ERROR: Unexpected empty S_define_name." << endl;
-      DebugHandler::terminate( errmsg.str() );
-      return;
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                               "Unexpected empty S_define_name.\n" );
    }
-
-   // Convert the S_define_name to a string.
-   exco_name_str = string( S_define_name );
 
    //---------------------------------------------------------
    // Set up the execution configuration HLA object mappings.
    //---------------------------------------------------------
    // Set the FOM name of the ExCO object.
-   this->FOM_name = trick_MM->mm_strdup( "SimulationConfiguration" );
-   this->name     = trick_MM->mm_strdup( "SimConfig" );
+   this->FOM_name = MemoryServices::cstrdup( "SimulationConfiguration" );
+   this->name     = MemoryServices::cstrdup( "SimConfig" );
    this->packing  = this;
    // Allocate the attributes for the ExCO HLA object.
    this->attr_count = 4;
-   this->attributes = static_cast< Attribute * >( TMM_declare_var_1d( "TrickHLA::Attribute", this->attr_count ) );
+   this->attributes = MemoryServices::declare_var( this->attributes, "TrickHLA::Attribute", this->attr_count );
 
    //
    // Specify the ExCO attributes.
    //
-   this->attributes[0].FOM_name     = trick_MM->mm_strdup( "owner" );
-   trick_name_str                   = exco_name_str + string( ".owner" );
-   this->attributes[0].trick_name   = trick_MM->mm_strdup( trick_name_str.c_str() );
+   this->attributes[0].FOM_name     = "owner";
+   this->attributes[0].trick_name   = S_define_name + string( ".owner" );
    this->attributes[0].publish      = true;
    this->attributes[0].subscribe    = true;
    this->attributes[0].config       = CONFIG_INITIALIZE_AND_INTERMITTENT;
    this->attributes[0].rti_encoding = ENCODING_UNICODE_STRING;
 
-   this->attributes[1].FOM_name     = trick_MM->mm_strdup( "run_duration" );
-   trick_name_str                   = exco_name_str + string( ".run_duration_base_time" );
-   this->attributes[1].trick_name   = trick_MM->mm_strdup( trick_name_str.c_str() );
+   this->attributes[1].FOM_name     = "run_duration";
+   this->attributes[1].trick_name   = S_define_name + string( ".run_duration_base_time" );
    this->attributes[1].publish      = true;
    this->attributes[1].subscribe    = true;
    this->attributes[1].config       = CONFIG_INITIALIZE_AND_INTERMITTENT;
    this->attributes[1].rti_encoding = ENCODING_LITTLE_ENDIAN;
 
-   this->attributes[2].FOM_name     = trick_MM->mm_strdup( "number_of_federates" );
-   trick_name_str                   = exco_name_str + string( ".num_federates" );
-   this->attributes[2].trick_name   = trick_MM->mm_strdup( trick_name_str.c_str() );
+   this->attributes[2].FOM_name     = "number_of_federates";
+   this->attributes[2].trick_name   = S_define_name + string( ".num_federates" );
    this->attributes[2].publish      = true;
    this->attributes[2].subscribe    = true;
    this->attributes[2].config       = CONFIG_INITIALIZE_AND_INTERMITTENT;
    this->attributes[2].rti_encoding = ENCODING_LITTLE_ENDIAN;
 
-   this->attributes[3].FOM_name     = trick_MM->mm_strdup( "required_federates" );
-   trick_name_str                   = exco_name_str + string( ".required_federates" );
-   this->attributes[3].trick_name   = trick_MM->mm_strdup( trick_name_str.c_str() );
+   this->attributes[3].FOM_name     = "required_federates";
+   this->attributes[3].trick_name   = S_define_name + string( ".required_federates" );
    this->attributes[3].publish      = true;
    this->attributes[3].subscribe    = true;
    this->attributes[3].config       = CONFIG_INITIALIZE_AND_INTERMITTENT;
@@ -191,43 +177,31 @@ void ExecutionConfiguration::configure_attributes()
 
 /*!
  * @job_class{initialization}
- * NOTE: The initialize( manager ) function must be called before this function.
+ * NOTE: The initialize( federate ) function must be called before this function.
  */
 void ExecutionConfiguration::configure()
 {
-   // Check the manager.
-   if ( this->manager == NULL ) {
-      ostringstream errmsg;
-      errmsg << "TrickHLA::ExecutionConfiguration::configure():" << __LINE__
-             << " ERROR: Null TrickHLA::Manager passed in!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( this->federate == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                               "Null TrickHLA::Federate passed in!\n" );
       return;
    }
 
    // Release the memory used by the required_federates c-string.
    if ( !required_federates.empty() ) {
-      required_federates = "";
+      required_federates = L"";
    }
 
-   ostringstream federate_list;
+   wstringstream federate_list;
    int           required_federate_count = 0;
 
-   Federate const *federate = manager->get_federate();
-   if ( federate == NULL ) {
-      ostringstream errmsg;
-      errmsg << "TrickHLA::ExecutionConfiguration::configure():" << __LINE__
-             << " ERROR: Null TrickHLA-Federate pointer!" << endl;
-      DebugHandler::terminate( errmsg.str() );
-      return;
-   }
-
    // Build a comma separated list of required federate names.
-   for ( int i = 0; i < federate->known_feds_count; ++i ) {
-      if ( federate->known_feds[i].required ) {
+   for ( size_t i = 0; i < federate->known_federates.size(); ++i ) {
+      if ( federate->known_federates[i].required ) {
          if ( required_federate_count > 0 ) {
             federate_list << ",";
          }
-         federate_list << federate->known_feds[i].name;
+         federate_list << federate->known_federates[i].name;
          ++required_federate_count;
       }
    }
@@ -236,7 +210,7 @@ void ExecutionConfiguration::configure()
    this->num_federates = required_federate_count;
 
    // Make sure we use correct function so that it is Trick managed memory.
-   this->required_federates = string( federate_list.str() );
+   this->required_federates = wstring( federate_list.str() );
 }
 
 /*!
@@ -246,7 +220,7 @@ void ExecutionConfiguration::pack()
 {
    ostringstream msg;
    if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONFIG ) ) {
-      msg << "===================================================" << endl;
+      msg << "===================================================\n";
    }
 
    double const terminate_time = exec_get_terminate_time();
@@ -255,9 +229,7 @@ void ExecutionConfiguration::pack()
    // run_duration setting.
    if ( terminate_time >= 1.0e20 ) {
       if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONFIG ) ) {
-         msg << "TrickHLA::ExecutionConfiguration::pack():" << __LINE__
-             << " Setting simulation termination time to "
-             << run_duration << " seconds." << endl;
+         msg << "Setting simulation termination time to " << run_duration << " seconds.\n";
       }
       exec_set_terminate_time( this->run_duration );
    } else {
@@ -269,9 +241,7 @@ void ExecutionConfiguration::pack()
       }
 
       if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONFIG ) ) {
-         msg << "TrickHLA::ExecutionConfiguration::pack():" << __LINE__
-             << " Setting simulation duration to "
-             << run_duration << " seconds." << endl;
+         msg << "Setting simulation duration to " << run_duration << " seconds.\n";
       }
    }
 
@@ -279,15 +249,19 @@ void ExecutionConfiguration::pack()
    this->run_duration_base_time = Int64BaseTime::to_base_time( this->run_duration );
 
    if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONFIG ) ) {
-      msg << "TrickHLA::ExecutionConfiguration::pack():" << __LINE__ << endl
-          << "\tObject-Name:'" << object->get_name() << "'" << endl
-          << "\towner:'" << owner << "'" << endl
-          << "\trun_duration:" << run_duration << " seconds" << endl
-          << "\trun_duration_base_time:" << run_duration_base_time << " " << Int64BaseTime::get_base_unit() << endl
-          << "\tnum_federates:" << num_federates << endl
-          << "\trequired_federates:'" << required_federates << "'" << endl
-          << "===================================================" << endl;
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      string owner_str;
+      StringUtilities::to_string( owner_str, owner );
+      string required_feds_str;
+      StringUtilities::to_string( required_feds_str, required_federates );
+      msg << "\n"
+          << "\tObject-Name:'" << object->get_name() << "'\n"
+          << "\towner:'" << owner_str << "'\n"
+          << "\trun_duration:" << run_duration << " seconds\n"
+          << "\trun_duration_base_time:" << run_duration_base_time << " " << Int64BaseTime::get_base_unit() << "\n"
+          << "\tnum_federates:" << num_federates << "\n"
+          << "\trequired_federates:'" << required_feds_str << "'\n"
+          << "===================================================\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 
@@ -298,7 +272,7 @@ void ExecutionConfiguration::unpack()
 {
    ostringstream msg;
    if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONFIG ) ) {
-      msg << "===================================================" << endl;
+      msg << "===================================================\n";
    }
 
    // Decode the run duration from a 64 bit integer in bae time to seconds.
@@ -308,55 +282,48 @@ void ExecutionConfiguration::unpack()
    // run_duration setting.
    if ( run_duration >= 0.0 ) {
       if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONFIG ) ) {
-         msg << "TrickHLA::ExecutionConfiguration::unpack():" << __LINE__
-             << " Setting simulation duration to "
-             << run_duration << " seconds." << endl;
+         msg << "Setting simulation duration to " << run_duration << " seconds.\n";
       }
       exec_set_terminate_time( this->run_duration );
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONFIG ) ) {
-      msg << "TrickHLA::ExecutionConfiguration::unpack():" << __LINE__ << endl
-          << "\tObject-Name:'" << object->get_name() << "'" << endl
-          << "\towner:'" << owner << "'" << endl
-          << "\trun_duration:" << run_duration << " seconds" << endl
-          << "\run_duration_base_time:" << run_duration_base_time << " " << Int64BaseTime::get_base_unit() << endl
-          << "\tnum_federates:" << num_federates << endl
-          << "\trequired_federates:'" << required_federates << "'" << endl
-          << "===================================================" << endl;
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      string owner_str;
+      StringUtilities::to_string( owner_str, owner );
+      string required_feds_str;
+      StringUtilities::to_string( required_feds_str, required_federates );
+      msg << "\n"
+          << "\tObject-Name:'" << object->get_name() << "'\n"
+          << "\towner:'" << owner_str << "'\n"
+          << "\trun_duration:" << run_duration << " seconds\n"
+          << "\run_duration_base_time:" << run_duration_base_time << " " << Int64BaseTime::get_base_unit() << "\n"
+          << "\tnum_federates:" << num_federates << "\n"
+          << "\trequired_federates:'" << required_feds_str << "'\n"
+          << "===================================================\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Mark that we have an ExCO update with pending changes.
    this->pending_update = true;
 }
 
-/*!
- * @details WARNING: This function is BROKEN!
- */
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-parameter"
-void ExecutionConfiguration::setup_ref_attributes(
-   Packing *packing_obj )
-{
-   return;
-}
-#pragma GCC diagnostic pop
-
 void ExecutionConfiguration::print_execution_configuration() const
 {
    if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONFIG ) ) {
+      string owner_str;
+      StringUtilities::to_string( owner_str, owner );
+      string required_feds_str;
+      StringUtilities::to_string( required_feds_str, required_federates );
       ostringstream msg;
-      msg << endl
-          << "=============================================================" << endl
-          << "TrickHLA::ExecutionConfiguration::print_exec_config():" << __LINE__ << endl
-          << "\t Object-Name:           '" << get_name() << "'" << endl
-          << "\t run_duration:          " << setprecision( 18 ) << run_duration << " seconds" << endl
-          << "\t run_duration_base_time:" << setprecision( 18 ) << run_duration_base_time << " " << Int64BaseTime::get_base_unit() << endl
-          << "\t num_federates:         " << setprecision( 18 ) << num_federates << endl
-          << "\t required_federates:    '" << required_federates << "'" << endl
-          << "\t owner:                 '" << owner << "'" << endl
-          << "=============================================================" << endl;
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      msg << "\n"
+          << "=============================================================\n"
+          << "\t Object-Name:           '" << get_name() << "'\n"
+          << "\t run_duration:          " << setprecision( 18 ) << run_duration << " seconds\n"
+          << "\t run_duration_base_time:" << setprecision( 18 ) << run_duration_base_time << " " << Int64BaseTime::get_base_unit() << "\n"
+          << "\t num_federates:         " << setprecision( 18 ) << num_federates << "\n"
+          << "\t required_federates:    '" << required_feds_str << "'\n"
+          << "\t owner:                 '" << owner_str << "'\n"
+          << "=============================================================\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }

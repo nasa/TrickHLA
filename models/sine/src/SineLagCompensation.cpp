@@ -32,20 +32,16 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
 #include <iomanip>
-#include <ostream>
 #include <sstream>
 
-// Trick includes.
-#include "trick/message_proto.h"
-#include "trick/message_type.h"
-
 // TrickHLA includes.
+#include "TrickHLA/Attribute.hh"
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/LagCompensation.hh"
 #include "TrickHLA/Object.hh"
 #include "TrickHLA/Types.hh"
+#include "TrickHLA/time/Int64Interval.hh"
 
 // sine model includes.
 #include "sine/include/SineData.hh"
@@ -61,15 +57,15 @@ using namespace TrickHLAModel;
 SineLagCompensation::SineLagCompensation()
    : SineData(),
      TrickHLA::LagCompensation( "SineLagCompensation" ),
-     sim_data( NULL ),
-     time_attr( NULL ),
-     value_attr( NULL ),
-     dvdt_attr( NULL ),
-     phase_attr( NULL ),
-     freq_attr( NULL ),
-     amp_attr( NULL ),
-     tol_attr( NULL ),
-     name_attr( NULL ),
+     sim_data( nullptr ),
+     time_attr( nullptr ),
+     value_attr( nullptr ),
+     dvdt_attr( nullptr ),
+     phase_attr( nullptr ),
+     freq_attr( nullptr ),
+     amp_attr( nullptr ),
+     tol_attr( nullptr ),
+     name_attr( nullptr ),
      lag_comp_type_str( "Unknown" )
 {
    return;
@@ -136,15 +132,12 @@ void SineLagCompensation::initialize_callback(
 
 /*!
  * @brief Send side lag-compensation where we propagate the sine wave state
- *  head by dt to predict the value at the next data cycle.
+ * head by dt to predict the value at the next data cycle.
  */
 void SineLagCompensation::send_lag_compensation()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "SineLagCompensation::send_lag_compensation():" << __LINE__
-             << " ERROR: The initialize() function has not been called!\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
    }
 
    double const dt   = get_lookahead().get_time_in_seconds();
@@ -153,17 +146,17 @@ void SineLagCompensation::send_lag_compensation()
    // Use the inherited debug-handler to allow debug comments to be turned
    // on and off from a setting in the input file.
    if ( DebugHandler::show( DEBUG_LEVEL_6_TRACE, DEBUG_SOURCE_LAG_COMPENSATION ) ) {
-      string const obj_name = ( this->object != NULL ) ? object->get_name() : "";
+      string const obj_name = ( this->object != nullptr ) ? object->get_name() : "";
 
       ostringstream msg;
-      msg << "******* SineLagCompensation::send_lag_compensation():" << __LINE__ << "\n"
+      msg << "\n"
           << "    object-name:'" << obj_name << "'\n"
           << " lag-comp-type:" << lag_comp_type_str << "\n"
           << " scenario-time:" << setprecision( 18 ) << get_scenario_time() << "\n"
           << "     data-time:" << setprecision( 18 ) << sim_data->get_time() << "\n"
           << "            dt:" << setprecision( 18 ) << dt << "\n"
           << " adjusted-time:" << setprecision( 18 ) << time << "\n";
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Copy the current sine state over to the predicted sine state.
@@ -191,15 +184,15 @@ void SineLagCompensation::bypass_send_lag_compensation()
    // Use the inherited debug-handler to allow debug comments to be turned
    // on and off from a setting in the input file.
    if ( DebugHandler::show( DEBUG_LEVEL_6_TRACE, DEBUG_SOURCE_LAG_COMPENSATION ) ) {
-      string const obj_name = ( this->object != NULL ) ? object->get_name() : "";
+      string const obj_name = ( this->object != nullptr ) ? object->get_name() : "";
 
       ostringstream msg;
-      msg << "******* SineLagCompensation::bypass_send_lag_compensation():" << __LINE__ << "\n"
+      msg << "\n"
           << "   object-name:'" << obj_name << "'\n"
           << " lag-comp-type:" << lag_comp_type_str << "\n"
           << " scenario-time:" << setprecision( 18 ) << get_scenario_time() << "\n"
           << "     data-time:" << setprecision( 18 ) << sim_data->get_time() << "\n";
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Bypass send lag compensation by copying the current sim-data to the
@@ -222,10 +215,7 @@ void SineLagCompensation::bypass_send_lag_compensation()
 void SineLagCompensation::receive_lag_compensation()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "SineLagCompensation::receive_lag_compensation():" << __LINE__
-             << " ERROR: The initialize() function has not been called!\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
    }
 
    double const time = get_scenario_time();
@@ -233,10 +223,10 @@ void SineLagCompensation::receive_lag_compensation()
    // Use the inherited debug-handler to allow debug comments to be turned
    // on and off from a setting in the input file.
    if ( DebugHandler::show( DEBUG_LEVEL_6_TRACE, DEBUG_SOURCE_LAG_COMPENSATION ) ) {
-      string const obj_name = ( this->object != NULL ) ? object->get_name() : "";
+      string const obj_name = ( this->object != nullptr ) ? object->get_name() : "";
 
       ostringstream msg;
-      msg << "******* SineLagCompensation::receive_lag_compensation():" << __LINE__ << "\n"
+      msg << "\n"
           << "   object-name:'" << obj_name << "'\n"
           << " lag-comp-type:" << lag_comp_type_str << "\n"
           << " scenario-time:" << setprecision( 18 ) << get_scenario_time() << "\n";
@@ -273,7 +263,7 @@ void SineLagCompensation::receive_lag_compensation()
 
           << "\t Tol   lag-comp: " << get_tolerance()
           << ", Received-Update:" << ( tol_attr->is_received() ? "Yes" : "No" ) << "\n";
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // If the HLA time attribute has changed and is remotely owned (i.e. is
@@ -320,7 +310,7 @@ void SineLagCompensation::receive_lag_compensation()
    // on and off from a setting in the input file.
    if ( DebugHandler::show( DEBUG_LEVEL_6_TRACE, DEBUG_SOURCE_LAG_COMPENSATION ) ) {
       ostringstream msg;
-      msg << "SineLagCompensation::receive_lag_compensation():" << __LINE__ << "\n"
+      msg << "\n"
           << " AFTER LAG COMPENSATION:\n"
           << "\t Name  sim_data: '" << sim_data->get_name() << "'\n"
           << "\t Time  sim_data: " << setprecision( 18 ) << sim_data->get_time() << "\n"
@@ -330,7 +320,7 @@ void SineLagCompensation::receive_lag_compensation()
           << "\t Amp   sim_data: " << sim_data->get_amplitude() << "\n"
           << "\t Freq  sim_data: " << sim_data->get_frequency() << "\n"
           << "\t Tol   sim_data: " << sim_data->get_tolerance() << "\n";
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 
@@ -348,10 +338,10 @@ void SineLagCompensation::bypass_receive_lag_compensation()
    // Use the inherited debug-handler to allow debug comments to be turned
    // on and off from a setting in the input file.
    if ( DebugHandler::show( DEBUG_LEVEL_6_TRACE, DEBUG_SOURCE_LAG_COMPENSATION ) ) {
-      string const obj_name = ( this->object != NULL ) ? object->get_name() : "";
+      string const obj_name = ( this->object != nullptr ) ? object->get_name() : "";
 
       ostringstream msg;
-      msg << "******* SineLagCompensation::bypass_receive_lag_compensation():" << __LINE__ << "\n"
+      msg << "\n"
           << "   object-name:'" << obj_name << "'\n"
           << " lag-comp-type:" << lag_comp_type_str << "\n"
           << " scenario-time:" << setprecision( 18 ) << get_scenario_time() << "\n";
@@ -387,7 +377,7 @@ void SineLagCompensation::bypass_receive_lag_compensation()
 
           << "\t Tol   lag-comp: " << get_tolerance()
           << ", Received-Update:" << ( tol_attr->is_received() ? "Yes" : "No" ) << "\n";
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // If the HLA time attribute has changed and is remotely owned (i.e. is
@@ -431,8 +421,7 @@ void SineLagCompensation::bypass_receive_lag_compensation()
    // on and off from a setting in the input file.
    if ( DebugHandler::show( DEBUG_LEVEL_6_TRACE, DEBUG_SOURCE_LAG_COMPENSATION ) ) {
       ostringstream msg;
-      msg << "SineLagCompensation::bypass_receive_lag_compensation():" << __LINE__ << "\n"
-          << " AFTER BYPASSING LAG COMPENSATION:\n"
+      msg << "\nAFTER BYPASSING LAG COMPENSATION:\n"
           << "\t Name  sim_data: '" << sim_data->get_name() << "'\n"
           << "\t Time  sim_data: " << setprecision( 18 ) << sim_data->get_time() << "\n"
           << "\t Value sim_data: " << sim_data->get_value() << "\n"
@@ -441,6 +430,6 @@ void SineLagCompensation::bypass_receive_lag_compensation()
           << "\t Amp   sim_data: " << sim_data->get_amplitude() << "\n"
           << "\t Freq  sim_data: " << sim_data->get_frequency() << "\n"
           << "\t Tol   sim_data: " << sim_data->get_tolerance() << "\n";
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }

@@ -11,11 +11,10 @@ else
    $(error S_overrides.mk:ERROR: You must set the TRICKHLA_HOME environment variable.)
 endif
 
-FOM_HOME?=../../
+FOM_HOME?=${TRICKHLA_HOME}
 
 ifdef FOM_HOME
-   TRICK_SFLAGS += -I${FOM_HOME}/S_modules -I${FOM_HOME} -L${FOM_HOME}
-#   include ${FOM_HOME}/makefiles/S_hla.mk
+   TRICK_SFLAGS += -I${FOM_HOME}/S_modules -I${FOM_HOME}
 else
    $(error S_overrides.mk:ERROR: You must set the FOM_HOME environment variable.)
 endif
@@ -26,4 +25,17 @@ endif
 
 TRICK_CFLAGS   += -I. -I${TRICKHLA_HOME}/include -I${FOM_HOME}/include -I${FOM_HOME}
 TRICK_CXXFLAGS += -I. -I${TRICKHLA_HOME}/include -I${FOM_HOME}/include -I${FOM_HOME}
+
+all: build_FOM_links
+
+spotless: clean_FOMs
+
+build_FOM_links:
+	ln -s -fn  ${TRICKHLA_HOME}/FOMs/TrickHLA/${HLA_FOM_VERSION} FOMs/TrickHLA
+	ln -s -fn  ${TRICKHLA_HOME}/FOMs/SpaceFOM/${HLA_FOM_VERSION} FOMs/SpaceFOM
+	ln -s -fn  ${HLA_FOM_VERSION}/Encoders_Test_FOM.xml FOMs/Encoders_Test_FOM.xml
+
+clean_FOMs:
+	@echo "Cleaning up the FOM module links."
+	@cd FOMs; rm -f TrickHLA SpaceFOM Encoders_Test_FOM.xml
 

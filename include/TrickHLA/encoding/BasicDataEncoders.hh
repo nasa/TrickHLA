@@ -33,15 +33,10 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_BASIC_DATA_ENCODERS_HH
 #define TRICKHLA_BASIC_DATA_ENCODERS_HH
 
-// System includes.
-#include <cstddef>
-#include <string>
-
 // Trick include files.
 #include "trick/attributes.h"
 
 // TrickHLA include files.
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
 #include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/encoding/EncoderBase.hh"
 
@@ -84,23 +79,24 @@ namespace TrickHLA
                         ATTRIBUTES        *attr,                                    \
                         std::string const &name );                                  \
                                                                                     \
-      virtual ~EncoderClassName();                                                  \
+      virtual ~EncoderClassName() override;                                         \
                                                                                     \
-      virtual void update_before_encode()                                           \
+      virtual void update_before_encode() override                                  \
       {                                                                             \
          return;                                                                    \
       }                                                                             \
                                                                                     \
-      virtual void update_after_decode()                                            \
+      virtual void update_after_decode() override                                   \
       {                                                                             \
          return;                                                                    \
       }                                                                             \
                                                                                     \
-      virtual std::size_t get_data_size();                                          \
+      virtual std::size_t get_data_size() override;                                 \
                                                                                     \
-      virtual std::string to_string()                                               \
+      virtual std::string to_string() override                                      \
       {                                                                             \
-         return std::string( #EncoderClassName ) + "[" + data_name + "]";           \
+         return std::string( #EncoderClassName ) + "[size:1, bytes:"                \
+                + std::to_string( get_data_size() ) + ", " + data_name + "]";       \
       }                                                                             \
                                                                                     \
      private:                                                                       \

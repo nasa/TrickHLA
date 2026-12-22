@@ -30,13 +30,12 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
-#include <ostream>
+#include <ostream> // IWYU pragma: keep
 #include <sstream>
+#include <string>
 
 // Trick includes.
 #include "trick/matrix_macros.h"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 #include "trick/trick_math_error.h"
 #include "trick/trick_math_proto.h"
@@ -47,14 +46,17 @@ NASA, Johnson Space Center\n
 #include "SpaceFOM/DynamicalEntityData.hh"
 #include "SpaceFOM/DynamicalEntityLagCompBase.hh"
 #include "SpaceFOM/PhysicalEntityBase.hh"
+#include "SpaceFOM/PhysicalEntityLagCompBase.hh"
+#include "SpaceFOM/QuaternionData.hh"
 #include "SpaceFOM/SpaceTimeCoordinateData.hh"
 
 // TrickHLA includes.
 #include "TrickHLA/Attribute.hh"
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
 #include "TrickHLA/DebugHandler.hh"
-#include "TrickHLA/Object.hh"
+#include "TrickHLA/Object.hh" // IWYU pragma: keep
 #include "TrickHLA/Types.hh"
+#include "TrickHLA/time/Int64Interval.hh"
 
 using namespace std;
 using namespace TrickHLA;
@@ -63,15 +65,16 @@ using namespace SpaceFOM;
 /*!
  * @job_class{initialization}
  */
-DynamicalEntityLagCompBase::DynamicalEntityLagCompBase( DynamicalEntityBase &entity_ref ) // RETURN: -- None.
+DynamicalEntityLagCompBase::DynamicalEntityLagCompBase( // RETURN: -- None.
+   DynamicalEntityBase &entity_ref )
    : SpaceFOM::PhysicalEntityLagCompBase( entity_ref ),
      de_entity( entity_ref ),
-     force_attr( NULL ),
-     torque_attr( NULL ),
-     mass_attr( NULL ),
-     mass_rate_attr( NULL ),
-     inertia_attr( NULL ),
-     inertia_rate_attr( NULL ),
+     force_attr( nullptr ),
+     torque_attr( nullptr ),
+     mass_attr( nullptr ),
+     mass_rate_attr( nullptr ),
+     inertia_attr( nullptr ),
+     inertia_rate_attr( nullptr ),
      mass( 1.0 ),
      mass_rate( 0.0 )
 {
@@ -160,14 +163,10 @@ void DynamicalEntityLagCompBase::initialize_states()
 void DynamicalEntityLagCompBase::send_lag_compensation()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "DynamicalEntityLagCompBase::send_lag_compensation():" << __LINE__
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
-             << " ERROR: The initialize() function has not been called!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
 #else
-             << " WARNING: The initialize() function has not been called!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n", MSG_WARNING );
 #endif
    }
 
@@ -180,11 +179,11 @@ void DynamicalEntityLagCompBase::send_lag_compensation()
    // on and off from a setting in the input file.
    if ( DebugHandler::show( DEBUG_LEVEL_6_TRACE, DEBUG_SOURCE_LAG_COMPENSATION ) ) {
       ostringstream errmsg;
-      errmsg << "******* DynamicalEntityLagCompInteg::send_lag_compensation():" << __LINE__ << endl
-             << " scenario-time:" << get_scenario_time() << endl
-             << "     lookahead:" << this->compensate_dt << endl
-             << " adjusted-time:" << end_t << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      errmsg << "\n"
+             << " scenario-time:" << get_scenario_time() << "\n"
+             << "     lookahead:" << this->compensate_dt << "\n"
+             << " adjusted-time:" << end_t << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    }
 
    // Copy the current DynamicalEntity state over to the lag compensated state.
@@ -195,9 +194,9 @@ void DynamicalEntityLagCompBase::send_lag_compensation()
    // Print out debug information if desired.
    if ( debug ) {
       ostringstream msg;
-      msg << "Send data before compensation: " << endl;
+      msg << "Send data before compensation: \n";
       print_lag_comp_data( msg );
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Compensate the data
@@ -206,9 +205,9 @@ void DynamicalEntityLagCompBase::send_lag_compensation()
    // Print out debug information if desired.
    if ( debug ) {
       ostringstream msg;
-      msg << "Send data after compensation: " << endl;
+      msg << "Send data after compensation:\n";
       print_lag_comp_data( msg );
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Copy the compensated state to the packing data.
@@ -223,14 +222,10 @@ void DynamicalEntityLagCompBase::send_lag_compensation()
 void DynamicalEntityLagCompBase::receive_lag_compensation()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "DynamicalEntityLagCompBase::receive_lag_compensation():" << __LINE__
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
-             << " ERROR: The initialize() function has not been called!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
 #else
-             << " WARNING: The initialize() function has not been called!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n", MSG_WARNING );
 #endif
    }
 
@@ -244,11 +239,11 @@ void DynamicalEntityLagCompBase::receive_lag_compensation()
    // on and off from a setting in the input file.
    if ( DebugHandler::show( DEBUG_LEVEL_6_TRACE, DEBUG_SOURCE_LAG_COMPENSATION ) ) {
       ostringstream errmsg;
-      errmsg << "******* DynamicalEntityLagCompInteg::receive_lag_compensation():" << __LINE__ << endl
-             << "  scenario-time:" << end_t << endl
-             << "      data-time:" << data_t << endl
-             << " comp-time-step:" << this->compensate_dt << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      errmsg << "\n"
+             << "  scenario-time:" << end_t << "\n"
+             << "      data-time:" << data_t << "\n"
+             << " comp-time-step:" << this->compensate_dt << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    }
 
    // Because of ownership transfers and attributes being sent at different
@@ -262,9 +257,9 @@ void DynamicalEntityLagCompBase::receive_lag_compensation()
       // Print out debug information if desired.
       if ( debug ) {
          ostringstream msg;
-         msg << "Receive data before compensation: " << endl;
+         msg << "Receive data before compensation:\n";
          print_lag_comp_data( msg );
-         message_publish( MSG_NORMAL, msg.str().c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       // Compensate the data
@@ -273,18 +268,18 @@ void DynamicalEntityLagCompBase::receive_lag_compensation()
       // Print out debug information if desired.
       if ( debug ) {
          ostringstream msg;
-         msg << "Receive data after compensation: " << endl;
+         msg << "Receive data after compensation:\n";
          print_lag_comp_data( msg );
-         message_publish( MSG_NORMAL, msg.str().c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
    } else {
       if ( debug ) {
          ostringstream errmsg;
-         errmsg << "DynamicalEntityLagCompInteg::receive_lag_compensation(): No state data received." << endl
+         errmsg << "No state data received.\n"
                 << "\tvalue_changed: " << state_attr->is_changed()
-                << "; locally owned: " << state_attr->locally_owned << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+                << "; locally owned: " << state_attr->locally_owned << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
    }
    if ( inertia_attr->is_received() ) {
@@ -292,9 +287,7 @@ void DynamicalEntityLagCompBase::receive_lag_compensation()
       // inverse matrix will be set to all zeros.  This will zero out any
       // torque affects in the lag compensation dynamics.
       if ( dm_invert_symm( this->inertia_inv, this->inertia ) != TM_SUCCESS ) {
-         message_publish( MSG_WARNING,
-                          "SpaceFOM::DynamicalEntityLagCompInteg::receive_lag_compensation():%d ERROR: Singular inertia matrix! Inversion failed!\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Singular inertia matrix! Inversion failed!\n", MSG_WARNING );
          M_INIT( this->inertia_inv );
       }
    }
@@ -338,7 +331,6 @@ void DynamicalEntityLagCompBase::bypass_receive_lag_compensation()
  */
 void DynamicalEntityLagCompBase::unload_lag_comp_data()
 {
-
    // Call the base class method.
    PhysicalEntityLagCompBase::unload_lag_comp_data();
 
@@ -353,7 +345,6 @@ void DynamicalEntityLagCompBase::unload_lag_comp_data()
          this->de_entity.de_packing_data.inertia_rate[iinc][jinc] = this->inertia_rate[iinc][jinc];
       }
    }
-
    return;
 }
 
@@ -419,7 +410,8 @@ void DynamicalEntityLagCompBase::load_lag_comp_data()
 /*!
  * @job_class{scheduled}
  */
-void DynamicalEntityLagCompBase::print_lag_comp_data( std::ostream &stream ) const
+void DynamicalEntityLagCompBase::print_lag_comp_data(
+   std::ostream &stream ) const
 {
    PhysicalEntityLagCompBase::print_lag_comp_data( stream );
 
@@ -427,36 +419,36 @@ void DynamicalEntityLagCompBase::print_lag_comp_data( std::ostream &stream ) con
    stream.precision( 15 );
 
    // Print out the DynamicalEntity data.
-   stream << "\tmass: " << this->mass << endl;
-   stream << "\tmass_rate: " << this->mass_rate << endl;
-   stream << "\tinertia: " << endl
+   stream << "\tmass: " << this->mass << "\n";
+   stream << "\tmass_rate: " << this->mass_rate << "\n";
+   stream << "\tinertia: \n"
           << "\t\t" << this->inertia[0][0] << ", "
           << this->inertia[0][1] << ", "
-          << this->inertia[0][2] << endl
+          << this->inertia[0][2] << "\n"
           << "\t\t" << this->inertia[1][0] << ", "
           << this->inertia[1][1] << ", "
-          << this->inertia[1][2] << endl
+          << this->inertia[1][2] << "\n"
           << "\t\t" << this->inertia[2][0] << ", "
           << this->inertia[2][1] << ", "
-          << this->inertia[2][2] << endl;
-   stream << "\tinertia rate: " << endl
+          << this->inertia[2][2] << "\n";
+   stream << "\tinertia rate: \n"
           << "\t\t" << this->inertia_rate[0][0] << ", "
           << this->inertia_rate[0][1] << ", "
-          << this->inertia_rate[0][2] << endl
+          << this->inertia_rate[0][2] << "\n"
           << "\t\t" << this->inertia_rate[1][0] << ", "
           << this->inertia_rate[1][1] << ", "
-          << this->inertia_rate[1][2] << endl
+          << this->inertia_rate[1][2] << "\n"
           << "\t\t" << this->inertia_rate[2][0] << ", "
           << this->inertia_rate[2][1] << ", "
-          << this->inertia_rate[2][2] << endl;
+          << this->inertia_rate[2][2] << "\n";
    stream << "\tforce: "
           << this->force[0] << ", "
           << this->force[1] << ", "
-          << this->force[2] << endl;
+          << this->force[2] << "\n";
    stream << "\ttorque: "
           << this->torque[0] << ", "
           << this->torque[1] << ", "
-          << this->torque[2] << endl;
+          << this->torque[2] << "\n";
 
    // Return to the calling routine.
    return;

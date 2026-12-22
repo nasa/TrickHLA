@@ -32,12 +32,6 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_ENCODER_BASE_HH
 #define TRICKHLA_ENCODER_BASE_HH
 
-// System includes.
-#include <cstddef>
-#include <memory>
-#include <string>
-#include <vector>
-
 // TrickHLA includes.
 #include "TrickHLA/HLAStandardSupport.hh"
 
@@ -85,7 +79,7 @@ class EncoderBase : public RTI1516_NAMESPACE::DataElement
    explicit EncoderBase( std::string const &name );
 
    /*! @brief Destructor for the TrickHLA EncoderBase class. */
-   virtual ~EncoderBase();
+   virtual ~EncoderBase() override;
 
    virtual void update_before_encode() = 0;
 
@@ -96,14 +90,15 @@ class EncoderBase : public RTI1516_NAMESPACE::DataElement
 
    virtual std::string to_string()
    {
-      return "EncoderBase[" + data_name + "]";
+      return "EncoderBase[bytes:" + std::to_string( get_data_size() )
+             + ", " + data_name + "]";
    }
 
 #if !defined( SWIG )
 #   if defined( IEEE_1516_2025 )
-   virtual std::unique_ptr< RTI1516_NAMESPACE::DataElement > clone() const
+   virtual std::unique_ptr< RTI1516_NAMESPACE::DataElement > clone() const override
 #   else
-   virtual std::auto_ptr< RTI1516_NAMESPACE::DataElement > clone() const
+   virtual std::auto_ptr< RTI1516_NAMESPACE::DataElement > clone() const override
 #   endif // IEEE_1516_2025
    {
       return data_encoder->clone();
@@ -113,17 +108,19 @@ class EncoderBase : public RTI1516_NAMESPACE::DataElement
 #   if defined( IEEE_1516_2010 )
       throw( RTI1516_NAMESPACE::EncoderException )
 #   endif // IEEE_1516_2010
+         override
    {
-      return ( data_encoder != NULL ) ? data_encoder->encode()
-                                      : RTI1516_NAMESPACE::VariableLengthData();
+      return ( data_encoder != nullptr ) ? data_encoder->encode()
+                                         : RTI1516_NAMESPACE::VariableLengthData();
    }
 
    virtual void encode( RTI1516_NAMESPACE::VariableLengthData &inData ) const
 #   if defined( IEEE_1516_2010 )
       throw( RTI1516_NAMESPACE::EncoderException )
 #   endif // IEEE_1516_2010
+         override
    {
-      if ( data_encoder != NULL ) {
+      if ( data_encoder != nullptr ) {
          data_encoder->encode( inData );
       }
    }
@@ -132,21 +129,22 @@ class EncoderBase : public RTI1516_NAMESPACE::DataElement
 #   if defined( IEEE_1516_2010 )
       throw( RTI1516_NAMESPACE::EncoderException )
 #   endif // IEEE_1516_2010
+         override
    {
-      if ( data_encoder != NULL ) {
+      if ( data_encoder != nullptr ) {
          data_encoder->encodeInto( buffer );
       }
    }
 
 #   if defined( IEEE_1516_2025 )
-   virtual RTI1516_NAMESPACE::DataElement &decode( RTI1516_NAMESPACE::VariableLengthData const &inData )
+   virtual RTI1516_NAMESPACE::DataElement &decode( RTI1516_NAMESPACE::VariableLengthData const &inData ) override
    {
-      return ( ( data_encoder != NULL ) ? data_encoder->decode( inData ) : *this ); // cppcheck-suppress [returnTempReference]
+      return ( ( data_encoder != nullptr ) ? data_encoder->decode( inData ) : *this ); // cppcheck-suppress [returnTempReference]
    }
 #   else
-   virtual void decode( RTI1516_NAMESPACE::VariableLengthData const &inData ) throw( RTI1516_NAMESPACE::EncoderException )
+   virtual void decode( RTI1516_NAMESPACE::VariableLengthData const &inData ) throw( RTI1516_NAMESPACE::EncoderException ) override
    {
-      if ( data_encoder != NULL ) {
+      if ( data_encoder != nullptr ) {
          data_encoder->decode( inData );
       }
    }
@@ -158,31 +156,33 @@ class EncoderBase : public RTI1516_NAMESPACE::DataElement
 #   if defined( IEEE_1516_2010 )
       throw( RTI1516_NAMESPACE::EncoderException )
 #   endif // IEEE_1516_2010
+         override
    {
-      return ( data_encoder != NULL ) ? data_encoder->decodeFrom( buffer, index ) : index;
+      return ( data_encoder != nullptr ) ? data_encoder->decodeFrom( buffer, index ) : index;
    }
 
    virtual std::size_t getEncodedLength() const
 #   if defined( IEEE_1516_2010 )
       throw( RTI1516_NAMESPACE::EncoderException )
 #   endif // IEEE_1516_2010
+         override
    {
-      return ( data_encoder != NULL ) ? data_encoder->getEncodedLength() : 0;
+      return ( data_encoder != nullptr ) ? data_encoder->getEncodedLength() : 0;
    }
 
-   virtual unsigned int getOctetBoundary() const
+   virtual unsigned int getOctetBoundary() const override
    {
-      return ( data_encoder != NULL ) ? data_encoder->getOctetBoundary() : 1;
+      return ( data_encoder != nullptr ) ? data_encoder->getOctetBoundary() : 1;
    }
 
-   virtual bool isSameTypeAs( RTI1516_NAMESPACE::DataElement const &inData ) const
+   virtual bool isSameTypeAs( RTI1516_NAMESPACE::DataElement const &inData ) const override
    {
-      return ( data_encoder != NULL ) ? data_encoder->isSameTypeAs( inData ) : false;
+      return ( data_encoder != nullptr ) ? data_encoder->isSameTypeAs( inData ) : false;
    }
 
-   virtual RTI1516_NAMESPACE::Integer64 hash() const
+   virtual RTI1516_NAMESPACE::Integer64 hash() const override
    {
-      return ( data_encoder != NULL ) ? data_encoder->hash() : RTI1516_NAMESPACE::Integer64( 0 );
+      return ( data_encoder != nullptr ) ? data_encoder->hash() : RTI1516_NAMESPACE::Integer64( 0 );
    }
 #endif // SWIG
 

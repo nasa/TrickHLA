@@ -36,32 +36,34 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
-#include <ostream>
+#include <ostream> // IWYU pragma: keep
 #include <sstream>
 #include <string>
 
 // Trick includes.
-#include "trick/MemoryManager.hh"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 #include "trick/reference_frame.h"
 #include "trick/vector_macros.h"
 
 // TrickHLA includes.
 #include "TrickHLA/Attribute.hh"
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
 #include "TrickHLA/DebugHandler.hh"
+#include "TrickHLA/MemoryServices.hh"
+#include "TrickHLA/MemoryServices_impl.hh" // NOLINT(misc-include-cleaner)
 #include "TrickHLA/Object.hh"
+#include "TrickHLA/Packing.hh"
 #include "TrickHLA/Types.hh"
 
 // SpaceFOM includes.
 #include "SpaceFOM/PhysicalEntityBase.hh"
+#include "SpaceFOM/PhysicalEntityData.hh"
 #include "SpaceFOM/QuaternionData.hh"
-#if !defined( USE_SPACEFOM_ENCODERS )
+#include "SpaceFOM/SpaceTimeCoordinateData.hh"
+#if !defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
 #   include "SpaceFOM/QuaternionConfig.hh"
 #   include "SpaceFOM/SpaceTimeCoordinateConfig.hh"
-#endif // USE_SPACEFOM_ENCODERS
+#endif // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
 
 using namespace std;
 using namespace TrickHLA;
@@ -73,20 +75,20 @@ using namespace SpaceFOM;
 PhysicalEntityBase::PhysicalEntityBase() // RETURN: -- None.
    : TrickHLA::Packing( "PhysicalEntityBase" ),
      debug( false ),
-     name_attr( NULL ),
-     type_attr( NULL ),
-     status_attr( NULL ),
-     parent_frame_attr( NULL ),
-     state_attr( NULL ),
-     accel_attr( NULL ),
-     ang_accel_attr( NULL ),
-     cm_attr( NULL ),
-     body_frame_attr( NULL )
-#if defined( USE_SPACEFOM_ENCODERS )
+     name_attr( nullptr ),
+     type_attr( nullptr ),
+     status_attr( nullptr ),
+     parent_frame_attr( nullptr ),
+     state_attr( nullptr ),
+     accel_attr( nullptr ),
+     ang_accel_attr( nullptr ),
+     cm_attr( nullptr ),
+     body_frame_attr( nullptr )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
      ,
      stc_encoder( pe_packing_data.state ),
      quat_encoder( pe_packing_data.body_wrt_struct )
-#endif // USE_SPACEFOM_ENCODERS
+#endif // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
 {
    //
    // Initialize the PhysicalEntity packing data structure.
@@ -118,9 +120,9 @@ PhysicalEntityBase::PhysicalEntityBase() // RETURN: -- None.
 PhysicalEntityBase::~PhysicalEntityBase() // RETURN: -- None.
 {
    initialized     = false;
-   name_attr       = NULL;
-   state_attr      = NULL;
-   body_frame_attr = NULL;
+   name_attr       = nullptr;
+   state_attr      = nullptr;
+   body_frame_attr = nullptr;
 
    return;
 }
@@ -140,22 +142,21 @@ void PhysicalEntityBase::base_config(
 {
    string const entity_full_name_str = sim_obj_name + "." + entity_pkg_name;
 
-   // Make sure that the TrickHLA::Object pointer is not NULL.
-   // If NULL, this it means this object has not been allocated yet.
+   // Make sure that the TrickHLA::Object pointer is not nullptr.
+   // If nullptr, this it means this object has not been allocated yet.
    // If not allocated, there are two options:
    // 1). We are configuring in the input file, which is okay.
    // 2). We are configuring in default_data but forgot to allocate and
    //     assign the associated object in the 'create_connections()' routine.
-   if ( mngr_object == NULL ) {
+   if ( mngr_object == nullptr ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         ostringstream errmsg;
-         errmsg << "PhysicalEntityBase::base_config() Warning: " << endl
-                << "\tThe TrickHLA::Object associated with object \'" << entity_fed_name << "\' is NULL." << endl
-                << "\tEither of the two things are possible:" << endl
-                << "\t1). We are configuring in the input file, which is okay." << endl
-                << "\t2). We are configuring in default_data but forgot to allocate and" << endl
-                << "\t    assign the associated object in the 'create_connections()' routine.";
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         ostringstream msg;
+         msg << "\n\tThe TrickHLA::Object associated with object '" << entity_fed_name << "' is a nullptr.\n"
+             << "\tEither of the two things are possible:\n"
+             << "\t1). We are configuring in the input file, which is okay.\n"
+             << "\t2). We are configuring in default_data but forgot to allocate and\n"
+             << "\t    assign the associated object in the 'create_connections()' routine.";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
       }
       return;
    } else {
@@ -165,10 +166,7 @@ void PhysicalEntityBase::base_config(
 
    // Set the entity name.
    if ( entity_fed_name.empty() ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::PhysicalEntityBase::base_config():" << __LINE__
-             << " ERROR: Unexpected empty federation instance frame name!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected empty federation instance frame name!\n" );
    } else {
       set_name( entity_fed_name );
    }
@@ -183,7 +181,7 @@ void PhysicalEntityBase::base_config(
    object->packing             = this;
    // Allocate the attributes for the PhysicalEntity HLA object.
    object->attr_count = 9;
-   object->attributes = static_cast< TrickHLA::Attribute * >( trick_MM->declare_var( "TrickHLA::Attribute", object->attr_count ) );
+   object->attributes = MemoryServices::declare_var( object->attributes, object->attr_count );
 
    bool const publish_attr   = create || publish;
    bool const subscribe_attr = !create || subscribe;
@@ -222,7 +220,7 @@ void PhysicalEntityBase::base_config(
    object->attributes[3].locally_owned = create;
    object->attributes[3].rti_encoding  = TrickHLA::ENCODING_UNICODE_STRING;
 
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
    object->attributes[4].FOM_name      = "state";
    object->attributes[4].trick_name    = entity_full_name_str + string( ".stc_encoder.buffer" );
    object->attributes[4].config        = TrickHLA::CONFIG_INITIALIZE_AND_CYCLIC;
@@ -242,7 +240,7 @@ void PhysicalEntityBase::base_config(
       publish_attr,
       subscribe_attr,
       create );
-#endif // USE_SPACEFOM_ENCODERS
+#endif // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
 
    object->attributes[5].FOM_name      = "acceleration";
    object->attributes[5].trick_name    = entity_full_name_str + string( ".pe_packing_data.accel" );
@@ -268,7 +266,7 @@ void PhysicalEntityBase::base_config(
    object->attributes[7].locally_owned = create;
    object->attributes[7].rti_encoding  = TrickHLA::ENCODING_LITTLE_ENDIAN;
 
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
    object->attributes[8].FOM_name      = "body_wrt_structural";
    object->attributes[8].trick_name    = entity_full_name_str + string( ".quat_encoder.buffer" );
    object->attributes[8].config        = TrickHLA::CONFIG_INITIALIZE_AND_CYCLIC;
@@ -288,7 +286,7 @@ void PhysicalEntityBase::base_config(
       publish_attr,
       subscribe_attr,
       create );
-#endif // USE_SPACEFOM_ENCODERS
+#endif // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
    return;
 }
 
@@ -299,23 +297,15 @@ void PhysicalEntityBase::initialize()
 {
    // Must have federation instance name.
    if ( pe_packing_data.name.empty() ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::PhysicalEntityBase::initialize():" << __LINE__
-             << " ERROR: Unexpected empty federation instance name!"
-             << endl;
-      // Print message and terminate.
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected empty federation instance name!\n" );
    }
 
    // Must have federation instance parent_ref_frame.
    if ( pe_packing_data.parent_frame.empty() ) {
       ostringstream errmsg;
-      errmsg << "SpaceFOM::PhysicalEntityBase::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL entity parent_ref_frame!"
-             << " Setting parent_ref_frame to empty string."
-             << endl;
-      // Print message and terminate.
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << " Unexpected nullptr entity parent_ref_frame!"
+             << " Setting parent_ref_frame to empty string.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Mark this as initialized.
@@ -365,7 +355,8 @@ void PhysicalEntityBase::initialize_callback(
 /*!
  * @job_class{initialization}
  */
-void PhysicalEntityBase::set_name( std::string const &new_name )
+void PhysicalEntityBase::set_name(
+   std::string const &new_name )
 {
    pe_packing_data.set_name( new_name );
    return;
@@ -374,7 +365,8 @@ void PhysicalEntityBase::set_name( std::string const &new_name )
 /*!
  * @job_class{initialization}
  */
-void PhysicalEntityBase::set_type( std::string const &new_type )
+void PhysicalEntityBase::set_type(
+   std::string const &new_type )
 {
    pe_packing_data.set_type( new_type );
    return;
@@ -383,7 +375,8 @@ void PhysicalEntityBase::set_type( std::string const &new_type )
 /*!
  * @job_class{initialization}
  */
-void PhysicalEntityBase::set_status( std::string const &new_status )
+void PhysicalEntityBase::set_status(
+   std::string const &new_status )
 {
    pe_packing_data.set_status( new_status );
    return;
@@ -392,7 +385,8 @@ void PhysicalEntityBase::set_status( std::string const &new_status )
 /*!
  * @job_class{initialization}
  */
-void PhysicalEntityBase::set_parent_frame( std::string const &new_frame )
+void PhysicalEntityBase::set_parent_frame(
+   std::string const &new_frame )
 {
    pe_packing_data.set_parent_frame( new_frame );
    return;
@@ -405,35 +399,32 @@ void PhysicalEntityBase::pack()
 {
    // Check for initialization.
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "PhysicalEntityBase::pack():" << __LINE__
+
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
-             << " ERROR: The initialize() function has not been called!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
 #else
-             << " WARNING: The initialize() function has not been called!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n", MSG_WARNING );
 #endif
    }
 
    // Check for latency/lag compensation.
-   if ( this->object->lag_comp == NULL ) {
+   if ( this->object->lag_comp == nullptr ) {
       pack_from_working_data();
    }
 
    // Print out debug information if desired.
    if ( debug ) {
       ostringstream msg;
-      msg << "PhysicalEntityBase::pack():" << __LINE__ << endl;
+      msg << "\n";
       debug_print( msg );
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Encode the data into the buffer.
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
    stc_encoder.encode();
    quat_encoder.encode();
-#endif // USE_SPACEFOM_ENCODERS
+#endif // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
 
    return;
 }
@@ -446,22 +437,19 @@ void PhysicalEntityBase::unpack()
    // double dt; // Local vs. remote time difference.
 
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "PhysicalEntityBase::unpack():" << __LINE__
+
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
-             << " ERROR: The initialize() function has not been called!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
 #else
-             << " WARNING: The initialize() function has not been called!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n", MSG_WARNING );
 #endif
    }
 
    // Use the HLA encoder helpers to decode the PhysicalEntity fixed record.
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
    stc_encoder.decode();
    quat_encoder.decode();
-#endif // USE_SPACEFOM_ENCODERS
+#endif // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
 
    // Transfer the packing data into the working data.
    unpack_into_working_data();
@@ -469,9 +457,9 @@ void PhysicalEntityBase::unpack()
    // Print out debug information if desired.
    if ( debug ) {
       ostringstream msg;
-      msg << "PhysicalEntityBase::unpack():" << __LINE__ << endl;
+      msg << "\n";
       debug_print( msg );
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    return;
@@ -480,7 +468,8 @@ void PhysicalEntityBase::unpack()
 /*!
  * @job_class{scheduled}
  */
-void PhysicalEntityBase::debug_print( std::ostream &stream ) const
+void PhysicalEntityBase::debug_print(
+   std::ostream &stream ) const
 {
    double euler_angles[3];
    pe_packing_data.state.att.get_Euler_deg( Roll_Pitch_Yaw, euler_angles );
@@ -488,7 +477,7 @@ void PhysicalEntityBase::debug_print( std::ostream &stream ) const
    // Set the print precision.
    stream.precision( 15 );
 
-   stream << "        Object-Name: '" << object->get_name() << "'" << endl;
+   stream << "        Object-Name: '" << object->get_name() << "'\n";
 
    pe_packing_data.print_data( stream );
 

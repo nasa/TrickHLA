@@ -26,8 +26,6 @@ NASA, Johnson Space Center\n
 */
 
 // System include files.
-#include <cstdlib>
-#include <ostream>
 #include <sstream>
 #include <string>
 
@@ -36,11 +34,13 @@ NASA, Johnson Space Center\n
 
 // TrickHLA include files.
 #include "TrickHLA/DebugHandler.hh"
+#include "TrickHLA/utils/StringUtilities.hh"
 
 // Model include files.
 #include "encoding/include/Enum64Data.hh"
 
 using namespace std;
+using namespace TrickHLA;
 using namespace TrickHLAModel;
 
 /*!
@@ -73,11 +73,8 @@ Enum64Data::Enum64Data(
 
    ptr_enum64 = static_cast< TrickHLAModel::Int64Enum * >(
       TMM_declare_var_1d( "TrickHLAModel::Int64Enum", ptr_enum64_size ) );
-   if ( ptr_enum64 == NULL ) {
-      ostringstream errmsg;
-      errmsg << "Enum64Data::Enum64Data():" << __LINE__
-             << " ERROR: Failed to allocate memory for ptr_enum64!\n";
-      TrickHLA::DebugHandler::terminate( errmsg.str() );
+   if ( ptr_enum64 == nullptr ) {
+      TrickHLA::DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Failed to allocate memory for ptr_enum64!\n" );
       return;
    }
    for ( int i = 0; i < ptr_enum64_size; ++i ) {
@@ -100,7 +97,7 @@ bool Enum64Data::compare(
    bool equal_values = true;
 
    ostringstream msg;
-   msg << "Enum64Data::compare():" << __LINE__ << "\n";
+   msg << StringUtilities::format( __PRETTY_FUNCTION__, __LINE__ ) << "\n";
 
    if ( this->enum64 == data.enum64 ) {
       msg << "this->enum64 (" << (long long)this->enum64 << ") == (" << (long long)data.enum64 << ") data.enum64\n";
@@ -163,7 +160,7 @@ bool Enum64Data::compare(
 string Enum64Data::to_string()
 {
    ostringstream msg;
-   msg << "Enum64Data::to_string():" << __LINE__ << "\n"
+   msg << StringUtilities::format( __PRETTY_FUNCTION__, __LINE__ ) << "\n"
        << "enum64:" << (long long)enum64 << "\n";
 
    for ( int i = 0; i < 3; ++i ) {

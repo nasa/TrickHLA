@@ -35,9 +35,6 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_SYNC_POINT_HH
 #define TRICKHLA_SYNC_POINT_HH
 
-// System includes.
-#include <string>
-
 // TrickHLA includes.
 #include "TrickHLA/CheckpointConversionBase.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
@@ -62,7 +59,7 @@ NASA, Johnson Space Center\n
 namespace TrickHLA
 {
 
-class SyncPoint : public TrickHLA::CheckpointConversionBase
+class SyncPoint : public CheckpointConversionBase
 {
    // Let the Trick input processor access protected and private data.
    // InputProcessor is really just a marker class (does not really
@@ -86,7 +83,7 @@ class SyncPoint : public TrickHLA::CheckpointConversionBase
    explicit SyncPoint( std::wstring const &lbl );
 
    /*! @brief Destructor for the TrickHLA SyncPoint class. */
-   virtual ~SyncPoint();
+   virtual ~SyncPoint() override;
 
    // Functions to check synchronization point state.
    /*! @brief Check if the synchronization point has been created and is_known
@@ -99,17 +96,30 @@ class SyncPoint : public TrickHLA::CheckpointConversionBase
     *  @return True if the synchronization point is known. */
    virtual bool is_known() const;
 
+   /*! @brief Mark the sync-point as registered. */
+   virtual void mark_registered();
+
    /*! @brief Check if the synchronization point is registered.
     *  @return True if the synchronization point is registered. */
    virtual bool is_registered() const;
+
+   /*! @brief Mark the sync-point as announced.
+    *  @param tag The user supplied tag. */
+   virtual void mark_announced( RTI1516_NAMESPACE::VariableLengthData const &tag );
 
    /*! @brief Check if the synchronization point is announced.
     *  @return True if the synchronization point is announced. */
    virtual bool is_announced() const;
 
+   /*! @brief Mark the sync-point as achieved. */
+   virtual void mark_achieved();
+
    /*! @brief Check if the synchronization point is achieved.
     *  @return True if the synchronization point is achieved. */
    virtual bool is_achieved() const;
+
+   /*! @brief Mark the sync-point as synchronized. */
+   virtual void mark_synchronized();
 
    /*! @brief Check if the synchronization point is synchronized.
     *  @return True if the synchronization point is synchronized. */
@@ -127,7 +137,7 @@ class SyncPoint : public TrickHLA::CheckpointConversionBase
       return this->label;
    }
 
-   /*! @brief Get the synchronization point label.
+   /*! @brief Set the synchronization point label.
     *  @param lbl The synchronization point label. */
    virtual void set_label( std::wstring const &lbl )
    {
@@ -163,24 +173,22 @@ class SyncPoint : public TrickHLA::CheckpointConversionBase
    virtual std::string to_string();
 
    //
-   // Checkpoint
+   // CheckpointConversionBase Interface.
    //
    /*! @brief Encode the variables to a form Trick can checkpoint. */
-   virtual void convert_data_before_checkpoint();
+   virtual void convert_data_before_checkpoint() override;
 
    /*! @brief Decode the state of this class from the Trick checkpoint. */
-   virtual void restore_data_after_checkpoint();
+   virtual void restore_data_after_checkpoint() override;
 
    /*! @brief Free/release the memory used for the checkpoint data structures. */
-   virtual void free_converted_data_for_checkpoint();
+   virtual void free_converted_data_for_checkpoint() override;
 
   protected:
-   std::wstring    label; ///< @trick_io{**} Sync-point name.
+   std::wstring    label; ///< @trick_units{--} Sync-point name.
    SyncPtStateEnum state; ///< @trick_units{--} Sync-point state.
 
    RTI1516_NAMESPACE::VariableLengthData user_supplied_tag; ///< @trick_io{**} Sync-point user supplied data.
-
-   char *label_chkpt; ///< @trick_units{--} Trick memory allocated label that is checkpointable.
 };
 
 } // namespace TrickHLA

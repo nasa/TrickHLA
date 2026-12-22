@@ -4,7 +4,7 @@
 @brief This class provides basic services for connecting a Trick based
 simulation in to a HLA based distributed simulation environment.
 
-@copyright Copyright 2019 United States Government as represented by the
+@copyright Copyright 2026 United States Government as represented by the
 Administrator of the National Aeronautics and Space Administration.
 No copyright is claimed in the United States under Title 17, U.S. Code.
 All Other Rights Reserved.
@@ -21,11 +21,14 @@ NASA, Johnson Space Center\n
 
 @tldh
 @trick_link_dependency{../../source/TrickHLA/DebugHandler.cpp}
+@trick_link_dependency{../../source/TrickHLA/ExecutionConfigurationBase.cpp}
 @trick_link_dependency{../../source/TrickHLA/ExecutionControlBase.cpp}
 @trick_link_dependency{../../source/TrickHLA/FedAmb.cpp}
 @trick_link_dependency{../../source/TrickHLA/Federate.cpp}
-@trick_link_dependency{../../source/TrickHLA/Manager.cpp}
+@trick_link_dependency{../../source/TrickHLA/InteractionServices.cpp}
+@trick_link_dependency{../../source/TrickHLA/ObjectServices.cpp}
 @trick_link_dependency{../../source/TrickHLA/SaveRestoreServices.cpp}
+@trick_link_dependency{../../source/TrickHLA/ReportingServices.cpp}
 @trick_link_dependency{../../source/TrickHLA/Types.cpp}
 @trick_link_dependency{../../source/TrickHLA/time/Int64Time.cpp}
 @trick_link_dependency{../../source/TrickHLA/time/TimeManagementServices.cpp}
@@ -39,6 +42,7 @@ NASA, Johnson Space Center\n
 @rev_entry{Dan Dexter, NASA ER7, TrickHLA, March 2019, --, Version 2 origin.}
 @rev_entry{Edwin Z. Crues, NASA ER7, TrickHLA, Jan 2019, --, SRFOM support & test.}
 @rev_entry{Edwin Z. Crues, NASA ER7, TrickHLA, June 2019, --, Version 3 rewrite.}
+@rev_entry{Edwin Z. Crues, NASA ER7, TrickHLA, May 2026, --, Adjustments for SaveRestore support.}
 @revs_end
 
 */
@@ -48,15 +52,16 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstddef>
-#include <string>
-
-// Trick includes.
-#include "trick/Flag.h"
 
 // TrickHLA includes.
 #include "TrickHLA/CompileConfig.hh"
+#include "TrickHLA/ExecutionControlBase.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
+#include "TrickHLA/InteractionServices.hh"
 #include "TrickHLA/KnownFederate.hh"
+#include "TrickHLA/MemoryServices.hh"
+#include "TrickHLA/ObjectServices.hh"
+#include "TrickHLA/ReportingServices.hh"
 #include "TrickHLA/SaveRestoreServices.hh"
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/time/Int64Interval.hh"
@@ -84,6 +89,7 @@ NASA, Johnson Space Center\n
 #include "RTI/Enums.h"
 #include "RTI/Handle.h"
 #include "RTI/RTI1516.h"
+#include "RTI/RTIambassador.h"
 #include "RTI/Typedefs.h"
 #include "RTI/VariableLengthData.h"
 
@@ -94,13 +100,7 @@ NASA, Johnson Space Center\n
 namespace TrickHLA
 {
 
-// Forward Declared Classes:  Since these classes are only used as references
-// through pointers, these classes are included as forward declarations. This
-// helps to limit issues with recursive includes.
-class Manager;
-class ExecutionControlBase;
-
-class Federate : public TimeManagementServices, public SaveRestoreServices
+class Federate : public CheckpointConversionBase
 {
    // Let the Trick input processor access protected and private data.
    // InputProcessor is really just a marker class (does not really
@@ -112,23 +112,32 @@ class Federate : public TimeManagementServices, public SaveRestoreServices
    // Syntax: friend void init_attr<namespace>__<class name>();
    friend void init_attrTrickHLA__Federate();
 
-   // Allow the save and restore services access to the Federate protected
+   // Allow the Federate core classes to have access to protected
    // and private data.
+   friend class ExecutionControlBase;
+   friend class FedAmb;
+   friend class Interaction;
+   friend class InteractionServices;
+   friend class Object;
+   friend class ObjectServices;
+   friend class ReportingServices;
    friend class SaveRestoreServices;
+   friend class TimeManagementServices;
+   friend class TrickThreadCoordinator;
 
    //----------------------------- USER VARIABLES -----------------------------
    // The variables below are configured by the user in the input files.
    //--------------------------------------------------------------------------
   public:
-   std::string name;            ///< @trick_units{--} The federate name.
-   std::string type;            ///< @trick_units{--} The federate type.
+   std::string name;            ///< @trick_units{--} The federate name string.
+   std::string type;            ///< @trick_units{--} The federate type string.
    std::string federation_name; ///< @trick_units{--} Federation execution name.
 
    std::string rti_address; ///< @trick_units{--} RTI address of the form host:port.
 
    std::string local_settings; /**< @trick_units{--}
       Vendor specific HLA-Evolved local settings for the connect API.
-      Pitch RTI: "crcHost = 192.168.1.1\ncrcPort = 8989" \n
+      Pitch RTI: "crcHost = 192.168.1.1:8989"
       MAK RTI: "(setqb RTI_tcpForwarderAddr \"192.168.1.1\") (setqb RTI_distributedForwarderPort 5000)" */
 
    std::string FOM_modules; /**< @trick_units{--}
@@ -139,26 +148,15 @@ class Federate : public TimeManagementServices, public SaveRestoreServices
    FederateJoinConstraintsEnum join_constraint; ///< @trick_units{--} The Join constraints for this federate.
 
    // The Federates known to be in the Federation, and specified in the input files.
-   // TODO: change this to be an STL Array.
-   bool           enable_known_feds; ///< @trick_units{--} Enable use of known Federates list (default: true)
-   int            known_feds_count;  ///< @trick_units{--} Number of required Federates (default: 0)
-   KnownFederate *known_feds;        ///< @trick_units{--} Array of all the known Federates in the simulation.
+   bool                enable_known_feds; ///< @trick_units{--} Enable use of known Federates list (default: true)
+   KnownFederateVector known_federates;   ///< @trick_io{**} Array of all the known Federates in the simulation.
 
    DebugLevelEnum  debug_level;  ///< @trick_units{--} Maximum debug report level requested by the user, default: THLA_NO_TRACE
    DebugSourceEnum code_section; ///< @trick_units{--} Code section(s) for which to activate debug messages, default: THLA_ALL_MODULES
 
-   double wait_status_time; ///< @trick_units{s} How long to wait in a spin-lock in seconds before we print a status message.
-
    bool can_rejoin_federation; /**< @trick_units{--}
       Enables this federate to resign in a way to allow re-joining of the
-      federation at a later time. */
-
-   double freeze_delay_frames; /**< @trick_units{--}
-      For DIS: Number of lookahead_time frames to delay when freeze issued so
-      all feds freeze together. */
-
-   bool unfreeze_after_save; /**< @trick_units{--}
-      Flag to indicate that we should go to run immediately after a save. */
+      federation at a later time. TODO: Is this needed anymore? */
 
    //--------------------------------------------------------------------------
 
@@ -172,7 +170,7 @@ class Federate : public TimeManagementServices, public SaveRestoreServices
    /*! @brief Default constructor for the TrickHLA Federate class. */
    Federate();
    /*! @brief Destructor for the TrickHLA Federate class. */
-   virtual ~Federate();
+   virtual ~Federate() override;
 
    /*! @brief Print the TrickHLA version string. */
    static void print_version();
@@ -182,14 +180,12 @@ class Federate : public TimeManagementServices, public SaveRestoreServices
    void fix_FPU_control_word();
 
    /*! @brief Setup the required class instance associations.
-    *  @param federate_amb               Associated federate ambassador class instance.
-    *  @param federate_manager           Associated federate manager class instance.
-    *  @param federate_execution_control Associated federate execution control class instance. */
-   void setup( FedAmb               &federate_amb,
-               Manager              &federate_manager,
-               ExecutionControlBase &federate_execution_control );
+    *  @param federate_execution_control Associated federate execution control class instance.
+    *  @param federate_execution_config  Associated federate execution configuration class instance. */
+   void setup( ExecutionControlBase       &federate_execution_control,
+               ExecutionConfigurationBase &federate_execution_config );
 
-   /*! @brief Initialization the debug settings. */
+   /*! @brief Initialize the debug settings. */
    void initialize_debug();
 
    /*! @brief Composite initialization routine for an object instance of a Federate class. */
@@ -205,11 +201,6 @@ class Federate : public TimeManagementServices, public SaveRestoreServices
       this->join_constraint = fed_join_constraint;
    }
 
-   double get_wait_status_time()
-   {
-      return this->wait_status_time;
-   }
-
    /*! @brief Begin the pre-multiphase initialization process of standing up
     * the federate in the federation execution. */
    void pre_multiphase_initialization();
@@ -220,6 +211,13 @@ class Federate : public TimeManagementServices, public SaveRestoreServices
 
    //! @brief Create the RTI ambassador and connect to the RTI.
    void create_RTI_ambassador_and_connect();
+
+   /*! @brief Checks to make sure the RTI is ready by making sure the
+    * TrickHLA::Federate and TrickHLA:FedAmb exist and the RTI handles are
+    * initialized.
+    *  @return True if the RTI is ready, false otherwise.
+    *  @param method_name The method/function name. */
+   bool is_RTI_ready( std::string const &method_name );
 
    //! @brief Create and then join the Federation.
    void create_and_join_federation();
@@ -252,25 +250,457 @@ class Federate : public TimeManagementServices, public SaveRestoreServices
     *  @param label Sync-point label. */
    void federation_synchronized( std::wstring const &label );
 
-   /*! @brief Wait for all the required federates to joined the federation.
-    *  @return A non-empty string whrn there is a problem. */
-   std::string wait_for_required_federates_to_join();
+   /*! @brief Achieve then wait for the federation to become synchronized for
+    * the specified sync-point label. Can be called as S_define job.
+    *  @param sync_point_label Name of the synchronization point label. */
+   void wait_for_init_sync_point( std::string const &sync_point_label );
 
-   /*! @brief Get a const reference to the joined federate handles.
-    *  @return Pointer to associated federation execution name. */
-   RTI1516_NAMESPACE::FederateHandleSet const &get_joined_federate_handles()
+   /*! @brief Clear any remaining initialization sync-points.
+    * Can be called as S_define job. */
+   void clear_init_sync_points()
    {
-      return joined_federate_handles;
+      // Clear the multiphase initialization synchronization points associated
+      // with ExecutionControl initialization.
+      execution_control->clear_multiphase_init_sync_points();
+   }
+
+   void set_achieve_init_sync_points_behavior(
+      SyncPtListAchieveBehaviorEnum const behavior )
+   {
+      execution_control->set_achieve_init_sync_points_behavior( behavior );
    }
 
    //
+   // Federate management functions.
+   //
+   /*! @brief Add a federate to the list of known federates.
+    *  @param required Is the federate required.
+    *  @param known_fed_name The name of the known federate.
+    *  @param known_fed_type The type of the known federate. */
+   void add_known_federate( bool const         required,
+                            std::string const &known_fed_name,
+                            std::string const &known_fed_type );
+
+   /*! @brief Add a federate to the list of known federates.
+    *  @param required Is the federate required.
+    *  @param known_fed_name The name of the known federate.
+    *  @param known_fed_type The type of the known federate. */
+   void add_known_federate( bool const          required,
+                            std::wstring const &known_fed_name,
+                            std::wstring const &known_fed_type );
+
+   /*! @brief Verify the joined federates list against the federates in Federates list.
+    *  @return True if all federate in Federation and only all are in the joined federates map. */
+   bool verify_joined_federates();
+
+   /*! @brief Check that every federate in the joined federates list has a
+    *  match in the federatesInFederation list.
+    *  @return True if all joined federates have a match. */
+   bool check_joined_federates_match();
+
+   /*! @brief Update the joined federates list. */
+   void update_joined_federates();
+
+   /*! @brief Wait for the joined federates list to be updated. */
+   void wait_for_joined_federates_update();
+
+   /*! @brief Get a wide string list of joined federates.
+    *  @return Wide string containing a line separated list of the federates
+    *  in the joined_federates_map. */
+   std::wstring list_joined_federates();
+
+   /*! @brief Wait for all the required federates to joined the federation.
+    *  @return A non-empty string when there is a problem. */
+   std::string wait_for_required_federates_to_join();
+
+   /*! @brief Update and print the joined federates list. */
+   void update_and_print_joined_federates();
+
+   /*! @brief Get a list of the joined federate handles.
+    *  @details This function will clear the incoming list.
+    *  @param handle_set The set to fill with joined federate handles. */
+   void get_joined_federate_handle_set( RTI1516_NAMESPACE::FederateHandleSet &handle_set );
+
+   //-------------------------------------------------------------------------
+   // Object Management interfaces.
+   //
+   /*! @brief Publishes Object & Interaction classes and their member data. */
+   void publish();
+
+   /*! @brief Unpublish the Object & Interaction classes. */
+   void unpublish();
+
+   /*! @brief Subscribe to Object and Interaction classes and their member data. */
+   void subscribe();
+
+   /*! @brief Unubscribe from the Object and Interaction classes. */
+   void unsubscribe();
+
+   /*! @brief Publish and Subscribe to Object and Interaction classes and their
+    * member data. */
+   void publish_and_subscribe();
+
+   // Delegate these to the ObjectServices instance.
+   /*! @brief Process the received interactions. */
+   void process_interactions()
+   {
+      interaction_service.process_interactions();
+   }
+
+   /*! @brief Scheduled method used as a callback to identify if any objects
+    * were deleted from the RTI. */
+   void process_deleted_objects()
+   {
+      object_service.process_deleted_objects();
+   }
+
+   /*! @brief Handle the received cyclic data. */
+   void receive_cyclic_data()
+   {
+      object_service.receive_cyclic_data();
+   }
+
+   /*! @brief Send cyclic an requested atrributes data to the remote federates. */
+   void send_cyclic_and_requested_data()
+   {
+      object_service.send_cyclic_and_requested_data();
+   }
+
+   /*! @brief Process the ownership requests. */
+   void process_ownership()
+   {
+      object_service.process_ownership();
+   }
+
+   /*! @brief Blocking function call to pull ownership of the named object
+    * instance at initialization.
+    * @param obj_instance_name Object instance name to pull ownership
+    * of for all attributes. */
+   void pull_ownership_at_init( std::string const &obj_instance_name )
+   {
+      object_service.pull_ownership_at_init( obj_instance_name, "" );
+   }
+
+   /*! @brief Blocking function call to pull ownership of the named object
+    * instance at initialization.
+    * @param obj_instance_name Object instance name to pull ownership
+    * of for all attributes
+    * @param attribute_list Comma separated list of attributes. */
+   void pull_ownership_at_init(
+      std::string const &obj_instance_name,
+      std::string const &attribute_list )
+   {
+      object_service.pull_ownership_at_init( obj_instance_name, attribute_list );
+   }
+
+   /*! @brief Blocking function call to wait to handle the remote request to Pull
+    * ownership object attributes to this federate.
+    * @param obj_instance_name Object instance name to handle the remote
+    *  pulled ownership attributes from. */
+   void handle_pulled_ownership_at_init( std::string const &obj_instance_name )
+   {
+      object_service.handle_pulled_ownership_at_init( obj_instance_name );
+   }
+
+   /*! @brief Blocking function call to push ownership of all the locally owned
+    * object attributes.
+    * @param obj_instance_name Object instance name to push ownership
+    * of for all attributes. */
+   void push_ownership_at_init( std::string const &obj_instance_name )
+   {
+      object_service.push_ownership_at_init( obj_instance_name, "" );
+   }
+
+   /*! @brief Blocking function call to push ownership of the named object
+    * instance at initialization.
+    * @param obj_instance_name Object instance name to push ownership
+    * of for all attributes.
+    * @param attribute_list Comma separated list of attribute FOM names. */
+   void push_ownership_at_init(
+      std::string const &obj_instance_name,
+      std::string const &attribute_list )
+   {
+      object_service.push_ownership_at_init( obj_instance_name, attribute_list );
+   }
+
+   /*!@brief Blocking function call to wait to handle the remote request to
+    * Push ownership object attributes to this federate.
+    * @param obj_instance_name Object instance name to handle the remote
+    * pushed ownership attributes from. */
+   void handle_pushed_ownership_at_init( std::string const &obj_instance_name )
+   {
+      object_service.handle_pushed_ownership_at_init( obj_instance_name );
+   }
+
+   /*! @brief Sends all the initialization data. */
+   void send_init_data()
+   {
+      object_service.send_init_data();
+   }
+
+   /*! @brief Sends the initialization data for the specified object instance name.
+    *  @param instance_name Name of object instance name to send data for. */
+   void send_init_data( std::string const &instance_name )
+   {
+      object_service.send_init_data( instance_name );
+   }
+
+   /*! @brief Wait to receive all the initialization data that is marked as required. */
+   void receive_init_data()
+   {
+      object_service.receive_init_data();
+   }
+
+   /*! @brief Wait to receive the initialization data for the specified object
+    * instance name.
+    * @param instance_name Name of object instance name to receive data for. */
+   void receive_init_data( std::string const &instance_name )
+   {
+      object_service.receive_init_data( instance_name );
+   }
+
+   /*! @brief Send zero lookahead or requested data for the specified object instance.
+    *  @param obj_instance_name Object instance name to send data for. */
+   void send_zero_lookahead_and_requested_data( std::string const &obj_instance_name );
+
+   /*! @brief Blocking function call to wait to receive the zero lookahead
+    *  data for the specified object instance.
+    *  @param obj_instance_name Object instance name to wait for data. */
+   void wait_to_receive_zero_lookahead_data( std::string const &obj_instance_name );
+
+   /*! @brief Send blocking I/O or requested data for the specified object instance.
+    *  @param obj_instance_name Object instance name to send data for. */
+   void send_blocking_io_data( std::string const &obj_instance_name );
+
+   /*! @brief Blocking function call to wait to receive the blocking I/O data
+    *  for the specified object instance.
+    *  @param obj_instance_name Object instance name to wait for data. */
+   void wait_to_receive_blocking_io_data( std::string const &obj_instance_name );
+
+   //-------------------------------------------------------------------------
+   // Time Management interfaces.
+   //
+   // Delegate these to the TimeManagementServices instance.
+
+   /*! @brief Sets the HLA base time unit.
+    *  @param base_time_unit HLA base time unit. */
+   void set_HLA_base_time_unit( HLABaseTimeEnum const base_time_unit )
+   {
+      time_management_service.set_HLA_base_time_unit( base_time_unit );
+   }
+
+   /*! @brief Sets the HLA base time unit and scale Trick tics multiplier.
+    *  @param base_time_unit HLA base time unit. */
+   void set_HLA_base_time_unit_and_scale_trick_tics( HLABaseTimeEnum const base_time_unit )
+   {
+      time_management_service.set_HLA_base_time_unit_and_scale_trick_tics( base_time_unit );
+   }
+
+   /*! @brief Wait for a HLA time-advance grant. */
+   void wait_for_time_advance_grant()
+   {
+      time_management_service.wait_for_time_advance_grant();
+      // Update the federate interface time values.
+      hla_logical_time = time_management_service.granted_time.get_base_time();
+      hlt_seconds      = time_management_service.granted_time.get_time_in_seconds();
+      if ( execution_control ) {
+         if ( execution_control->sim_timeline ) {
+            elapsed_time = execution_control->sim_timeline->get_time();
+         } else {
+            elapsed_time = 0.0;
+         }
+         if ( execution_control->scenario_timeline ) {
+            scenario_time = execution_control->scenario_timeline->get_time();
+         } else {
+            scenario_time = elapsed_time;
+         }
+      }
+      return;
+   }
+
+   /*! @brief Increment the requested time by the lookahead time and make a
+    *  HLA time advance request. */
+   void time_advance_request()
+   {
+      time_management_service.time_advance_request();
+   }
+
+   /*! @brief Get the simulation elapsed time SET.
+    *  @return Simulation elapsed time. */
+   double get_SET()
+   {
+      if ( execution_control != nullptr ) {
+         return ( execution_control->get_sim_time() );
+      }
+      return ( 0.0 );
+   }
+
+   /*! @brief Get the current HLA Logical Time (HLT).
+    *  @return Current granted HLA Logical Time. */
+   Int64Time get_HLT()
+   {
+      return ( time_management_service.get_granted_time() );
+   }
+
+   /*! @brief Get the simulation scenario time SST.
+    *  @return Simulation scenario time. */
+   double get_SST()
+   {
+      if ( execution_control != nullptr ) {
+         return ( execution_control->get_scenario_time() );
+      }
+      return ( 0.0 );
+   }
+
+   /*! @brief Initialize the thread memory associated with the Trick child threads. */
+   void initialize_thread_coordinator( double const main_thread_data_cycle_time )
+   {
+      time_management_service.initialize_thread_coordinator( main_thread_data_cycle_time );
+   }
+
+   /*! @brief Associate to a trick child thread. */
+   void associate_to_trick_child_thread(
+      unsigned int const thread_id,
+      double const       data_cycle )
+   {
+      time_management_service.associate_to_trick_child_thread( thread_id, data_cycle );
+   }
+
+   /*! @brief Verify the threads IDs associated to objects in the input file. */
+   void verify_trick_thread_associations()
+   {
+      time_management_service.verify_trick_thread_associations();
+   }
+
+   /*! @brief Initialize the thread memory associated with the Trick child threads. */
+   void initialize_thread_state( double const main_thread_data_cycle_time )
+   {
+      time_management_service.initialize_thread_state( main_thread_data_cycle_time );
+   }
+
+   /*! @brief Announce to all the child threads the main thread has data available. */
+   void announce_data_available()
+   {
+      time_management_service.announce_data_available();
+   }
+
+   /*! @brief Wait to receive data until all Trick child threads are ready. */
+   void wait_to_receive_data()
+   {
+      time_management_service.wait_to_receive_data();
+   }
+
+   /*! @brief Wait to send data until all Trick child threads are ready. */
+   void wait_to_send_data()
+   {
+      time_management_service.wait_to_send_data();
+   }
+
+   /*! @brief Announce to all the child threads the main thread sent the data. */
+   void announce_data_sent()
+   {
+      time_management_service.announce_data_sent();
+   }
+
+   /*! @brief Get the current federate lookahead time.
+    *  @return Reference to current federate lookahead time. */
+   Int64Interval const &get_lookahead() const
+   {
+      return time_management_service.get_lookahead();
+   }
+
+   /*! @brief Setup the basic HLA time management parameters.
+    *  @details This is meant to be called from the input file. Do not use the
+    *  set_lookahead call.
+    *  @param lookahead   HLA lookahead time in seconds.
+    *  @param constrained Flag to set Federate time constrained state.
+    *  @param regulating  Flag to set Federate time regulating state. */
+   void setup_time_management( double lookahead, bool constrained, bool regulating )
+   {
+      time_management_service.lookahead_time   = lookahead;
+      time_management_service.time_constrained = constrained;
+      time_management_service.time_regulating  = regulating;
+   }
+
+   /*! @brief Sets the HLA lookahead time.
+    *  @param value HLA lookahead time in seconds. */
+   void set_lookahead( double const value )
+   {
+      time_management_service.set_lookahead( value );
+   }
+
+   /*! @brief Sets the HLA time management constrained state.
+    *  @param value Time constrained status. True = On, False = Off. */
+   void set_time_constrained( bool const value )
+   {
+      time_management_service.time_constrained = value;
+   }
+
+   /*! @brief Sets the HLA time management regulating state.
+    *  @param value Time regulated status. True = On, False = Off. */
+   void set_time_regulating( bool const value )
+   {
+      time_management_service.time_regulating = value;
+   }
+
+   /*! @brief Get the current granted HLA federation execution time.
+    *  @return Reference to current granted HLA federation execution time. */
+   Int64Time const &get_granted_time() const
+   {
+      return time_management_service.get_granted_time();
+   }
+
+   /*! @brief Get the current granted HLA federation execution time.
+    *  @return Reference to current granted HLA federation execution time. */
+   Int64Time const &get_requested_time() const
+   {
+      return time_management_service.get_requested_time();
+   }
+
+   /*! @brief Verify the time constraints (i.e. Lookahead, LCTS, RT and dt). */
+   bool verify_time_constraints()
+   {
+      return time_management_service.verify_time_constraints();
+   }
+
+   /*! @brief Setup this federate's time management. */
+   void setup_time_management()
+   {
+      time_management_service.setup_time_management();
+   }
+
+   /*! @brief Moves the federates time to the Greatest Available Logical Time
+    * (GALT) that is an integer multiple of the Least-Common-Time-Step (LCTS)
+    * time if we are time constrained and Not time regulating. */
+   void time_advance_request_to_GALT()
+   {
+      time_management_service.time_advance_request_to_GALT();
+   }
+
+   /*! @brief Enable the collection of HLA time statistics.
+    *  @param enable True to enable statistics, false to disable. */
+   void enable_time_statistics( bool const enable )
+   {
+      time_management_service.tag_wait_stats.set_enabled( enable );
+      time_management_service.tar_tag_stats.set_enabled( enable );
+      time_management_service.tara_tag_stats.set_enabled(
+         enable && time_management_service.is_zero_lookahead_time() );
+   }
+
+   //-------------------------------------------------------------------------
    // Management Object Model (MOM) interfaces.
    //
    /*! @brief Initialize the MOM interface handles. */
    void initialize_MOM_handles();
 
-   /*! @brief Request names of joined federates from the MOM. */
-   void ask_MOM_for_federate_names();
+   /*! @brief Subscribe and request MOM information of joined federates. */
+   void ask_MOM_for_federate_info();
+
+   /*! @brief Subscribe and request MOM information on the federation. */
+   void ask_MOM_for_federation_info();
+
+   /*! @brief Unsubscribe from MOM federation information. */
+   void unsubscribe_from_MOM_federation_info();
 
    /*! @brief Unsubscribe from all MOM federate class attributes. */
    void unsubscribe_all_HLAfederate_class_attributes_from_MOM();
@@ -304,53 +734,17 @@ class Federate : public TimeManagementServices, public SaveRestoreServices
    /*! @brief Restore the backed up "auto-provide" state to the MOM. */
    void restore_orig_MOM_auto_provide_setting();
 
-   // TODO: Consider renaming "instance_id" functions from ID to handle.
-
-   /*! @brief Add the specified Federate instance ID to the list of discovered federates.
-    * @param instance_hndl Federate instance to add. */
-   void add_federate_instance_id( RTI1516_NAMESPACE::ObjectInstanceHandle const &instance_hndl );
-
-   /*! @brief Remove the specified Federate instance ID from the list of discovered federates.
-    * @param instance_hndl Federate instance to remove. */
-   void remove_federate_instance_id( RTI1516_NAMESPACE::ObjectInstanceHandle const &instance_hndl );
-
-   /*! @brief Deallocate running federates based on current known information
-    * in preparation for re-size. */
-   void clear_known_feds();
-
-   /*! @brief Add the specified MOM HLAfederate instance ID to the list of
-    * discovered federates.
+   /*! @brief Reloads the federate handle set from the MOM after a checkpoint reload.
     *  @param instance_hndl Object instance handle.
-    *  @param instance_name Object instance Name. */
-   void add_MOM_HLAfederate_instance_id( RTI1516_NAMESPACE::ObjectInstanceHandle const &instance_hndl,
-                                         std::wstring const                            &instance_name );
+    *  @param values        Attribute values. */
+   void rebuild_federate_handles( RTI1516_NAMESPACE::ObjectInstanceHandle const    &instance_hndl,
+                                  RTI1516_NAMESPACE::AttributeHandleValueMap const &values );
 
-   /*! @brief Remove the specified Federate instance ID to the list of
-    * discovered federates.
-    *  @param instance_hndl Object instance handle. */
-   void remove_MOM_HLAfederate_instance_id( RTI1516_NAMESPACE::ObjectInstanceHandle const &instance_hndl );
+   //=======================================================================
 
-   /*! @brief Perform setup for federate save.
-    * Delegates to Execution Control interface. */
-   void setup_checkpoint();
-
-   /*! @brief Federates that did not announce the save, perform a checkpoint.
-    *  Delegates to Execution Control interface. */
-   void perform_checkpoint();
-
-   /*! @brief Perform setup for federate restore.
-    *  Delegates to Execution Control interface.*/
-   void setup_restore();
-
-   /*! @brief Federates that did not announce the restore, perform a restore.
-    *  Delegates to Execution Control interface. */
-   void perform_restore();
-
-   /*! @brief Checks for the existence 'startup' initialization sync point as
-    *  an indication if this federate is running.
-    *  @return True if federate is running; False otherwise. */
-   bool is_federate_executing() const;
-
+   //-------------------------------------------------------------------------
+   // Clean up / shutdown functions.
+   //
    /*! @brief Checks to see if shutdown has been commanded.
     *  @return True if shutdown has been announced, else False. */
    bool check_for_shutdown();
@@ -366,45 +760,6 @@ class Federate : public TimeManagementServices, public SaveRestoreServices
       return this->shutdown_called;
    }
 
-   /*! @brief Ask for all federate handles from MOM after a checkpoint reload. */
-   void restore_federate_handles_from_MOM();
-
-   /*! @brief Reloads the federate handle set from the MOM after a checkpoint reload.
-    *  @param instance_hndl Object instance handle.
-    *  @param values        Attribute values. */
-   void rebuild_federate_handles( RTI1516_NAMESPACE::ObjectInstanceHandle const    &instance_hndl,
-                                  RTI1516_NAMESPACE::AttributeHandleValueMap const &values );
-
-   /*! @brief Send zero lookahead or requested data for the specified object instance.
-    *  @param obj_instance_name Object instance name to send data for. */
-   void send_zero_lookahead_and_requested_data( std::string const &obj_instance_name );
-
-   /*! @brief Blocking function call to wait to receive the zero lookahead
-    *  data for the specified object instance.
-    *  @param obj_instance_name Object instance name to wait for data. */
-   void wait_to_receive_zero_lookahead_data( std::string const &obj_instance_name );
-
-   /*! @brief Send blocking I/O or requested data for the specified object instance.
-    *  @param obj_instance_name Object instance name to send data for. */
-   void send_blocking_io_data( std::string const &obj_instance_name );
-
-   /*! @brief Blocking function call to wait to receive the blocking I/O data
-    *  for the specified object instance.
-    *  @param obj_instance_name Object instance name to wait for data. */
-   void wait_to_receive_blocking_io_data( std::string const &obj_instance_name );
-
-   /*! @brief Set federate execution startup state.
-    *  @param flag True for federate started; False otherwise. */
-   void set_startup( bool const flag )
-   {
-      this->got_startup_sync_point = flag;
-   }
-
-   //=======================================================================
-
-   //
-   // Clean up / shutdown functions.
-   //
    /*! @brief Shutdown the federate. */
    void shutdown();
 
@@ -421,17 +776,12 @@ class Federate : public TimeManagementServices, public SaveRestoreServices
     * simulation run that did not shutdown cleanly. */
    void destroy_orphaned_federation();
 
-   /*! @brief Determine if the specified instance ID is for one of the discovered federates.
-    *  @return True if ID is for a federate.
-    *  @param id MOM HLAfederate instance ID. */
-   bool is_federate_instance_id( RTI1516_NAMESPACE::ObjectInstanceHandle const &id );
-
    /*! @brief Decode the specified encoded Federate Handle.
     *  @return Federate Handle.
-    *  @param encoded_handle encoded Federate Handle */
-   RTI1516_NAMESPACE::FederateHandle decode_federate_handle( RTI1516_NAMESPACE::VariableLengthData const &encoded_handle );
+    *  @param enc_handle encoded Federate Handle */
+   RTI1516_NAMESPACE::FederateHandle decode_federate_handle( RTI1516_NAMESPACE::VariableLengthData const &enc_handle );
 
-   //
+   //-------------------------------------------------------------------------
    // MOM HLAfederate class and attributes.
    //
    /*! @brief Check with the MOM if the is an HLAfederate class.
@@ -451,9 +801,9 @@ class Federate : public TimeManagementServices, public SaveRestoreServices
 
    /*! @brief Set the Federates name given the instance ID as well as the
     * FederateHandle ID associated with the Federate instance.
-    * @param id     Object instance handle.
-    * @param values Attribute values. */
-   void set_MOM_HLAfederate_instance_attributes( RTI1516_NAMESPACE::ObjectInstanceHandle const    &id,
+    * @param instance_hndl Object instance handle.
+    * @param values        Attribute values. */
+   void set_MOM_HLAfederate_instance_attributes( RTI1516_NAMESPACE::ObjectInstanceHandle const    &instance_hndl,
                                                  RTI1516_NAMESPACE::AttributeHandleValueMap const &values );
 
    /*! @brief Set all the federate MOM instance handles by using the previously
@@ -469,17 +819,17 @@ class Federate : public TimeManagementServices, public SaveRestoreServices
     *  HLAfederation instance.
     *  @return True if ID is for a federate; False otherwise.
     *  @param instance_hndl Federate instance handle. */
-   bool is_MOM_HLAfederation_instance_id( RTI1516_NAMESPACE::ObjectInstanceHandle const &instance_hndl );
+   bool is_MOM_HLAfederation_instance_handle( RTI1516_NAMESPACE::ObjectInstanceHandle const &instance_hndl );
 
-   /*! @brief Add the specified MOM HLAfederation instance handle to the list
-    *  of running federates.
+   /*! @brief Add the specified MOM HLAfederation instance handle to list of
+    *  federations.
     *  @param instance_hndl Object instance handle. */
-   void add_MOM_HLAfederation_instance_id( RTI1516_NAMESPACE::ObjectInstanceHandle const &instance_hndl );
+   void add_MOM_HLAfederation_instance_handle( RTI1516_NAMESPACE::ObjectInstanceHandle const &instance_hndl );
 
    /*! @brief Remove the specified MOM HLAfederation instance handle from the
-    *  list of running federates.
+    *  list of federations.
     *  @param instance_hndl Object instance handle. */
-   void remove_MOM_HLAfederation_instance_id( RTI1516_NAMESPACE::ObjectInstanceHandle const &instance_hndl );
+   void remove_MOM_HLAfederation_instance_handle( RTI1516_NAMESPACE::ObjectInstanceHandle const &instance_hndl );
 
    /*! @brief Query if the an object class handle is a federation class.
     *  @return True if class handle is a federation class; False otherwise.
@@ -496,28 +846,66 @@ class Federate : public TimeManagementServices, public SaveRestoreServices
    void set_MOM_HLAfederation_instance_attributes( RTI1516_NAMESPACE::ObjectInstanceHandle const    &instance_hndl,
                                                    RTI1516_NAMESPACE::AttributeHandleValueMap const &values );
 
+   //-------------------------------------------------------------------------
+   // Routines to manage the Joined Federates list.
    //
-   // Routines to return federation state values.
-   //
-   /*! @brief Get the pointer to the associated TrickHLA Federate Ambassador instance.
-    *  @return Pointer to associated TrickHLA::FedAmb. */
-   FedAmb *get_fed_ambassador()
+
+   /*! @brief Determine if the specified federate handle is for one of the joined federates.
+    *  @return True if joined federate, otherwise false.
+    *  @param fed_handle MOM HLAfederate instance handle. */
+   bool is_joined_federate_by_federate_handle( RTI1516_NAMESPACE::FederateHandle const &fed_handle );
+
+   /*! @brief Determine if the specified instance handle is for one of the joined federates.
+    *  @return True if joined federate, otherwise false.
+    *  @param instance_hndl MOM HLAfederate instance handle. */
+   bool is_joined_federate_by_object_handle( RTI1516_NAMESPACE::ObjectInstanceHandle const &instance_hndl );
+
+   /*! @brief Determine if the specified federate MOM name is a joined federate.
+    *  @return True if a name of joined federate, otherwise false.
+    *  @param MOM_name Federate MOM name to test. */
+   bool is_joined_federate_by_MOM_name( std::wstring const &MOM_name );
+
+   /*! @brief Determine if the specified federate name is a joined federate.
+    *  @return True if a name of joined federate, otherwise false.
+    *  @param federate_name Federate name to test. */
+   bool is_joined_federate_by_name( std::string const &federate_name );
+
+   /*! @brief Determine if the specified federate name is a joined federate.
+    *  @return True if a name of joined federate, otherwise false.
+    *  @param federate_name Federate name to test. */
+   bool is_joined_federate_by_name( std::wstring const &federate_name );
+
+   /*! @brief Add the specified Federate to the list of joined federates.
+    * @param instance_hndl Federate object instance to add. */
+   void add_joined_federate( RTI1516_NAMESPACE::ObjectInstanceHandle const &instance_hndl )
    {
-      return this->federate_ambassador;
+      add_joined_federate( instance_hndl, L"" );
    }
 
-   /*! @brief Get the pointer to the associated TrickHLA::Manager instance.
-    *  @return Pointer to associated TrickHLA::Manager. */
-   Manager *get_manager()
-   {
-      return this->manager;
-   }
+   /*! @brief Add the specified Federate to the list of joined federates.
+    * @param instance_hndl Federate object instance to add.
+    * @param instance_name Federate MOM instance name to add. */
+   void add_joined_federate( RTI1516_NAMESPACE::ObjectInstanceHandle const &instance_hndl,
+                             std::wstring const                            &instance_name );
 
-   /*! @brief Get the pointer to the associated TrickHLA::Manager instance.
-    *  @return Pointer to associated TrickHLA::Manager. */
-   ExecutionControlBase *get_execution_control()
+   /*! @brief Remove the specified Federate instance ID from the list of discovered federates.
+    * @param instance_hndl Federate instance to remove. */
+   void remove_joined_federate( RTI1516_NAMESPACE::ObjectInstanceHandle const &instance_hndl );
+
+   /*! @brief Get the joined federate MOM object instance name from the RTI.
+    *  @return True if an ID of joined federate, otherwise false.
+    *  @param federate Known federate. */
+   std::wstring get_federate_MOM_name( KnownFederate const &federate );
+
+   //-------------------------------------------------------------------------
+   // Routines to return Federate state values.
+   //
+
+   /*! @brief Check if this is a late joining federate.
+    *  @return True if the is a late joining federate. */
+   bool is_late_joining_federate() const
    {
-      return this->execution_control;
+      return this->execution_control->is_late_joiner();
    }
 
    /*! @brief Get the pointer to the associated federate name.
@@ -577,72 +965,294 @@ class Federate : public TimeManagementServices, public SaveRestoreServices
     *  @return True if the federate is execution member; False otherwise. */
    bool is_execution_member();
 
-   //
-   // Federation freeze management functions.
-   //
+   /*! @brief Query if Federate should publish data.
+    *  @return True if data should be published; False otherwise. */
+   bool should_publish_data() const
+   {
+      return publish_data;
+   }
 
+   //-------------------------------------------------------------------------
+   // Federate service accessor methods.
+   //
+   // These functions provide access to the Federate's service instances.
+   // These are typically used to support the service classes.
+   //
+   /*! @brief Get the pointer to the associated HLA RTI Ambassador instance.
+    *  @return Pointer to associated RTI Ambassador. */
+   RTI1516_NAMESPACE::RTIambassador *get_RTI_ambassador() const // cppcheck-suppress [functionStatic, unmatchedSuppression]
+   {
+      return RTI_ambassador.get();
+   }
+
+   /*! @brief Get the pointer to the associated TrickHLA Federate Ambassador instance.
+    *  @return Pointer to associated TrickHLA::FedAmb. */
+   FedAmb *get_fed_ambassador()
+   {
+      return ( &( this->federate_ambassador ) );
+   }
+
+   /*! @brief Get the pointer to the associated TrickHLA::ObjectServices instance.
+    *  @return Pointer to associated TrickHLA::ObjectServices. */
+   ObjectServices *get_object_service()
+   {
+      return ( &( this->object_service ) );
+   }
+
+   /*! @brief Get the pointer to the associated TrickHLA::TimeManagementServices instance.
+    *  @return Pointer to associated TrickHLA::TimeManagementServices. */
+   TimeManagementServices *get_time_management_service()
+   {
+      return ( &( this->time_management_service ) );
+   }
+
+   /*! @brief Get the pointer to the associated TrickHLA::SaveRestoreService instance.
+    *  @return Pointer to the associated TrickHLA::SaveRestoreService instance. */
+   SaveRestoreServices *get_save_restore_service()
+   {
+      return ( &( this->save_restore_service ) );
+   }
+
+   /*! @brief Get the pointer to the associated TrickHLA::ReportingServices instance.
+    *  @return Pointer to the associated TrickHLA::ReportingServices instance. */
+   ReportingServices *get_reporting_service()
+   {
+      return ( &( this->reporting_service ) );
+   }
+
+   /*! @brief Get the pointer to the associated TrickHLA::InteractionServices instance.
+    *  @return Pointer to the associated TrickHLA::InteractionServices instance. */
+   InteractionServices *get_interaction_service()
+   {
+      return ( &( this->interaction_service ) );
+   }
+
+   /*! @brief Get the pointer to the associated TrickHLA::ExecutionControlBase instance.
+    *  @return Pointer to associated TrickHLA::ExecutionControlBase. */
+   ExecutionControlBase *get_execution_control()
+   {
+      return this->execution_control;
+   }
+
+   /*! @brief Get the pointer to the associated TrickHLA::ExecutionConfigurationBase instance.
+    *  @return Pointer to associated TrickHLA::ExecutionConfigurationBase. */
+   ExecutionConfigurationBase *get_execution_configuration()
+   {
+      return this->execution_config;
+   }
+
+   /*! @brief Test is an execution configuration object is used.
+    *  @return True if an execution configuration object is used. */
+   bool is_execution_configuration_used()
+   {
+      return this->execution_control->is_execution_configuration_used();
+   }
+
+   //-------------------------------------------------------------------------
+   // Federate freeze management functions.
+   //
+   // This functions support the Trick freeze mode executive processes.
+   // These functions are used in the THLABase.sm simulation module.  Users
+   // will typically NOT interact with these functions.
+   //
    /*! @brief Routine to handle going from run to freeze. */
    void freeze_init();
 
-   /*! @brief Check for exit from freeze. */
-   void check_freeze();
-
    /*! @brief Check if a Trick freeze was commanded; if we announced freeze,
-    *  tell other federates to freeze. */
+    *  tell other Federates to freeze. */
    void enter_freeze();
 
-   /*! @brief Routine to handle going from freeze to run; if we announced the
-    * freeze, tell other federates to run. */
-   void exit_freeze();
+   /*! @brief Check for exit from freeze. */
+   void freeze_check_mode();
 
-   /*! @brief Unfreeze the simulation. */
-   static void un_freeze();
+   /*! @brief Freeze routine to manage Federation Save state.
+    *  Delegates to Execution Control interface. */
+   void freeze_save();
+
+   /*! @brief Freeze routine to manage Federation Restore state..
+    *  Delegates to Execution Control interface. */
+   void freeze_restore();
+
+   /*! @brief Routine to handle going from freeze to run; if we announced the
+    * freeze, tell other Federates to run. */
+   void freeze_exit();
+
+   /*! @brief Tell the simulation executive to transition into Run mode. */
+   static void goto_run();
+
+   //-------------------------------------------------------------------------
+   // Federate SaveRestore service interfaces.
+   //
+   /*! @brief Federate commmand to initiate a Federation wide save.
+    *  @param label The Save label for the HLA save process. */
+   virtual void save( std::string const &label );
+
+   /*! @brief Federate commmand to initiate a Federation wide save.
+    *  @param label The Save label for the HLA save process. */
+   virtual void save( std::wstring const &label );
+
+   /*! @brief Initiate a Federation wide save at a specified simulation
+    *  elapsed time (SET).
+    *  @param label    The Save label for the HLA save process.
+    *  @param sim_time The SET to initiate the save. */
+   virtual void save_at_SET( std::wstring const &label,
+                             double              sim_time );
+
+   /*! @brief Initiate a Federation wide save at a specified simulation
+    *  scenario time (SST).
+    *  @param label The Save label for the HLA save process.
+    *  @param sst   The simulation scenario time SST to initiate the save. */
+   virtual void save_at_SST( std::wstring const &label,
+                             double              sst );
+
+   /*! @brief Initiate a Federation wide save at a specified HLA logical
+    *  time (HLT).
+    *  @param label The Save label for the HLA save process.
+    *  @param time  The HLT to initiate the save. */
+   virtual void save_at_HLT( std::wstring const                   &label,
+                             RTI1516_NAMESPACE::LogicalTime const &time );
+
+   /*! @brief Federate commmand to initiate a Federation wide restore.
+    *  @param label The Restore label for the HLA restore process. */
+   virtual void restore( std::string const &label );
+
+   /*! @brief Federate commmand to initiate a Federation wide restore.
+    *  @param label The Restore label for the HLA restore process. */
+   virtual void restore( std::wstring const &label );
+
+   //-------------------------------------------------------------------------
+   // CheckpointConversionBase Interface.
+   //-------------------------------------------------------------------------
+   //
+   // Save and Restore functions.
+   //
+   // These functions provide the functions used by the CheckpointConversionBase
+   // interface class to support Trick checkpoint processing.
+   //
+   /*! @brief Convert data to a form Trick can checkpoint. */
+   virtual void convert_data_before_checkpoint() override;
+
+   /*! @brief Restore data structures after loading a Trick checkpoint. */
+   virtual void restore_data_after_checkpoint() override;
+
+   /*! @brief Clear/release the memory used for the conversion data for the checkpoint. */
+   virtual void free_converted_data_for_checkpoint() override;
+
+   //
+   // Checkpoint functions.
+   //
+   // These functions support the Trick checkpoint processes. These functions
+   // are used in the THLABase.sm simulation module.  Users will typically NOT
+   // interact with these functions.
+   //
+   /*! @brief Prepare the Federate for checkpointing.  Usually for an HLA Save.
+    * Delegates to Execution Control interface. */
+   void checkpoint_before() override;
+
+   /*! @brief Prepare the Federate to load a checkpoint file.  Usually as part
+    *  of an HLA Restore.  Delegates to Execution Control interface.*/
+   void checkpoint_preload() override;
+
+   /*! @brief Federate tasks to perform after a checkpoint.  Usually for an HLA Save.
+    * Delegates to Execution Control interface. */
+   void checkpoint_after() override;
+
+   /*! @brief Federate tasks to perform after a checkpoint load.  Usually as
+    *  part of an HLA Restore.  Delegates to Execution Control interface.*/
+   void checkpoint_restart() override;
+
+   //-------------------------------------------------------------------------
+   // Federate Report service interfaces.
+   //
+   /*! @brief Add a report format to generate.
+    *  @param format Rreport format to add. */
+   void add_report( THLAReportFormatEnum format );
+
+   /*! @brief Add a report format to generate.
+    *  @param format Rreport format to add. */
+   void remove_report( THLAReportFormatEnum format );
 
   private:
+   //
    // Federation state variables.
    //
-   RTI1516_NAMESPACE::FederateHandle federate_id;                    ///< @trick_io{**} Federate ID.
-   bool                              federation_created_by_federate; ///< @trick_io{**} Federate successfully created the federation if True.
-   bool                              federation_exists;              ///< @trick_io{**} Federation exists.
-   bool                              federation_joined;              ///< @trick_io{**} Federate joined federation flag.
-   bool                              all_federates_joined;           ///< @trick_units{--} Master check for all federates joined.
-   bool                              connected;                      ///< @trick_units{--} True if connected to RTI, False otherwise.
+   RTI1516_NAMESPACE::FederateHandle federate_id; ///< @trick_io{**} Federate ID.
+
+   bool federation_created_by_federate; ///< @trick_io{**} Federate successfully created the federation if True.
+   bool federation_exists;              ///< @trick_io{**} Federation exists.
+   bool federation_joined;              ///< @trick_io{**} Federate joined federation flag.
+   bool all_federates_joined;           ///< @trick_units{--} Master check for all federates joined.
+   bool connected;                      ///< @trick_units{--} True if connected to RTI, False otherwise.
 
    bool shutdown_called; ///< @trick_units{--} Flag to indicate shutdown has been called.
 
-  private:
-   bool got_startup_sync_point;     ///< @trick_units{--} "startup" Sync-Point has been created. For DIS compatibility
-   bool make_copy_of_run_directory; ///< @trick_units{--} Make a backup of RUN directory before restarting the federation via federation manager (default: false).
+   bool publish_data; /**< @trick_io{**} Default true. indicates if this federate's data & interactions should be processed. */
 
    RTI1516_NAMESPACE::ObjectClassHandle MOM_HLAfederation_class_handle;      ///< @trick_io{**} MOM Federation class handle.
    RTI1516_NAMESPACE::AttributeHandle   MOM_HLAfederatesInFederation_handle; ///< @trick_io{**} MOM attribute handle to Federate-count.
    RTI1516_NAMESPACE::AttributeHandle   MOM_HLAautoProvide_handle;           ///< @trick_io{**} MOM AutoProvide attribute handle.
    TrickHLAObjInstanceNameMap           MOM_HLAfederation_instance_name_map; ///< @trick_io{**} Map of the MOM HLAfederation instances.
-   int                                  auto_provide_setting;                ///< @trick_units{--} MOM Federation wide HLAautoProvide setting.
-   int                                  orig_auto_provide_setting;           ///< @trick_units{--} Original MOM Federation wide HLAautoProvide setting when we joined the federation.
+
+   int auto_provide_setting;      ///< @trick_units{--} MOM Federation wide HLAautoProvide setting.
+   int orig_auto_provide_setting; ///< @trick_units{--} Original MOM Federation wide HLAautoProvide setting when we joined the federation.
 
    RTI1516_NAMESPACE::ObjectClassHandle MOM_HLAfederate_class_handle; ///< @trick_io{**} MOM Federate class handle.
-   RTI1516_NAMESPACE::AttributeHandle   MOM_HLAfederateType_handle;   ///< @trick_io{**} MOM attribute handle to Federate type (a.k.a name in IEEE 1516-2000).
+   RTI1516_NAMESPACE::AttributeHandle   MOM_HLAfederateType_handle;   ///< @trick_io{**} MOM attribute handle to Federate type.
    RTI1516_NAMESPACE::AttributeHandle   MOM_HLAfederateName_handle;   ///< @trick_io{**} MOM attribute handle to Federate name.
    RTI1516_NAMESPACE::AttributeHandle   MOM_HLAfederate_handle;       ///< @trick_io{**} MOM attribute handle to Federate-Handle.
 
-   TrickHLAObjInstanceNameMap MOM_HLAfederate_instance_name_map; ///< @trick_io{**} Map of the MOM HLAfederate instances name map.
+   MutexLock        joined_federate_mutex; ///< @trick_io{**} Mutex to lock thread over critical code sections.
+   KnownFederateMap joined_federates_map;  ///< @trick_io{**} Map used to manage the dynamic list of joined federates.
 
-   MutexLock                            joined_federate_mutex;    ///< @trick_io{**} Mutex to lock thread over critical code sections.
-   TrickHLAObjInstanceNameMap           joined_federate_name_map; ///< @trick_io{**} Map of the federate instances and corresponding names.
-   RTI1516_NAMESPACE::FederateHandleSet joined_federate_handles;  ///< @trick_io{**} FederateHandles of joined federates.
-   VectorOfWstrings                     joined_federate_names;    ///< @trick_io{**} Names of the joined federates.
+   MutexLock                            federate_update_mutex; ///< @trick_io{**}    Mutex to lock thread over critical code sections.
+   THLAFederateUpdateProcessEnum        federate_update_state; ///< @trick_units{--} State for joined federate update process.
+   RTI1516_NAMESPACE::FederateHandleSet federate_handles;      ///< @trick_io{**}    Handles from MOM for federates in the federation list.
 
    RTI1516_NAMESPACE::InteractionClassHandle MOM_HLAsetSwitches_class_handle; ///< @trick_io{**} MOM HLAsetSwitches class handle.
    RTI1516_NAMESPACE::ParameterHandle        MOM_HLAautoProvide_param_handle; ///< @trick_io{**} MOM HLAautoProvide parameter handle.
 
+   //
+   // Federation services required and contained within the Federate class.
+   //
+   FedAmb                 federate_ambassador;     ///< @trick_units{--} Federate ambassador.
+   MemoryServices         memory_services;         ///< @trick_units{--} Memory services class.
+   TimeManagementServices time_management_service; ///< @trick_units{--} Time Management services.
+   ObjectServices         object_service;          ///< @trick_units{--} Object Management services.
+   InteractionServices    interaction_service;     ///< @trick_units{--} Interaction services.
+   SaveRestoreServices    save_restore_service;    ///< @trick_units{--} Save & Restore services.
+   ReportingServices      reporting_service;       ///< @trick_units{--} Reporting services.
+
+   //
+   // Federation required associations.
+   // This are passed in and set during the 'setup' process.
+   //
+   ExecutionControlBase       *execution_control; ///< @trick_units{--} Associated TrickHLA Federate ExecutionControlBase implementation.
+   ExecutionConfigurationBase *execution_config;  ///< @trick_units{--} Associated TrickHLA Federate ExecutionConfigurationBase implementation.
+
+   //
+   // Federate and federation time parameters.
+   // This are updated as part of the wait for time advance grant and are primarily
+   // intended for use as external interface variables accessible through the Trick
+   // variable server interface.
+   //
+   int64_t hla_logical_time; ///< @trick_units{--} Current granted HLA logical time (HLT).
+   double  hlt_seconds;      ///< @trick_units{s}  Current granted HLA logical time (HLT) in seconds.
+   double  elapsed_time;     ///< @trick_units{s}  Current simulation elapsed time (SET).
+   double  scenario_time;    ///< @trick_units{s}  Current simulation scenario time (SST).
+
    // Federation required associations.
    //
-   FedAmb               *federate_ambassador; ///< @trick_units{--} Federate ambassador.
-   Manager              *manager;             ///< @trick_units{--} Associated TrickHLA Federate Manager.
-   ExecutionControlBase *execution_control;   /**< @trick_units{--} Execution control object. This has to point to an allocated execution control class that inherits from the ExecutionControlBase interface class. For instance SRFOM::ExecutionControl. */
+#if defined( IEEE_1516_2025 )
+#   if !defined( SWIG )
+   std::unique_ptr< RTI1516_NAMESPACE::RTIambassador > RTI_ambassador; ///< @trick_units{--} RTI ambassador.
+#   endif
+#else
+#   pragma GCC diagnostic push
+#   pragma GCC diagnostic ignored "-Wdeprecated"
+   std::auto_ptr< RTI1516_NAMESPACE::RTIambassador > RTI_ambassador; ///< @trick_units{--} RTI ambassador.
+#   pragma GCC diagnostic pop
+#endif // IEEE_1516_2025
 
-  private:
    /*! @brief Subscribe to the specified attributes for the given class handle.
     *  @param class_handle   Class handle.
     *  @param attribute_list Attributes handles. */
@@ -692,17 +1302,6 @@ class Federate : public TimeManagementServices, public SaveRestoreServices
     *  @param federate_name Federate name to test. */
    bool is_required_federate( std::wstring const &federate_name );
 
-   /*! @brief Determine if the specified federate name is a joined federate.
-    *  @return True if a name of joined federate, otherwise false.
-    *  @param federate_name Federate name to test. */
-   bool is_joined_federate( std::string const &federate_name );
-
-   /*! @brief Determine if the specified federate name is a joined federate.
-    *  @return True if a name of joined federate, otherwise false.
-    *  @param federate_name Federate name to test. */
-   bool is_joined_federate( std::wstring const &federate_name );
-
-  private:
    // Do not allow the copy constructor or assignment operator.
    /*! @brief Copy constructor for Federate class.
     *  @details This constructor is private to prevent inadvertent copies. */

@@ -1,0 +1,7 @@
+/**
+ * @defgroup FixedRecord FixedRecord
+ * A class to demonstrate packing and unpacking of HLA fixed record data
+ * @details This model shows how to pack and unpack nested HLAfixedRecord
+ * data types using the TrickHLA::Packing interface.
+ * @ingroup TrickHLAModels
+ */

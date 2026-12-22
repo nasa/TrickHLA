@@ -17,13 +17,16 @@ NASA, Johnson Space Center\n
 @tldh
 @trick_link_dependency{TimeManagementServices.cpp}
 @trick_link_dependency{Int64BaseTime.cpp}
+@trick_link_dependency{ScenarioTimeline.cpp}
+@trick_link_dependency{SimTimeline.cpp}
 @trick_link_dependency{TrickThreadCoordinator.cpp}
 @trick_link_dependency{../DebugHandler.cpp}
 @trick_link_dependency{../ExecutionControlBase.cpp}
 @trick_link_dependency{../FedAmb.cpp}
 @trick_link_dependency{../Federate.cpp}
-@trick_link_dependency{../Manager.cpp}
+@trick_link_dependency{../ObjectServices.cpp}
 @trick_link_dependency{../Types.cpp}
+@trick_link_dependency{../utils/ElapsedTimeStats.cpp}
 @trick_link_dependency{../utils/MutexLock.cpp}
 @trick_link_dependency{../utils/MutexProtection.cpp}
 @trick_link_dependency{../utils/SleepTimeout.cpp}
@@ -41,36 +44,37 @@ NASA, Johnson Space Center\n
 
 // System include files.
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
 #include <iomanip>
-#include <iostream>
 #include <limits>
-#include <ostream>
+#include <memory>
 #include <sstream>
 #include <string>
 
 // Trick includes.
+#include "trick/MemoryManager.hh"
 #include "trick/exec_proto.h"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 #include "trick/sim_mode.h"
 
 // TrickHLA includes.
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/ExecutionControlBase.hh"
 #include "TrickHLA/Federate.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
-#include "TrickHLA/Manager.hh"
 #include "TrickHLA/Object.hh"
+#include "TrickHLA/ObjectServices.hh"
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/time/Int64BaseTime.hh"
+#include "TrickHLA/time/Int64Interval.hh"
+#include "TrickHLA/time/Int64Time.hh"
+#include "TrickHLA/time/ScenarioTimeline.hh"
+#include "TrickHLA/time/SimTimeline.hh"
 #include "TrickHLA/time/TimeManagementServices.hh"
 #include "TrickHLA/time/TrickThreadCoordinator.hh"
+#include "TrickHLA/utils/ElapsedTimeStats.hh"
+#include "TrickHLA/utils/MutexLock.hh"
 #include "TrickHLA/utils/MutexProtection.hh"
 #include "TrickHLA/utils/SleepTimeout.hh"
-#include "TrickHLA/utils/StringUtilities.hh"
 #include "TrickHLA/utils/Utilities.hh"
 
 // C++11 deprecated dynamic exception specifications for a function so we need
@@ -84,7 +88,7 @@ NASA, Johnson Space Center\n
 // HLA include files.
 #include "RTI/Exception.h"
 #include "RTI/RTIambassador.h"
-#include "RTI/RTIambassadorFactory.h"
+#include "RTI/time/HLAinteger64Interval.h" // NOLINT(misc-include-cleaner)
 #include "RTI/time/HLAinteger64Time.h"
 
 #if defined( IEEE_1516_2010 )
@@ -95,40 +99,74 @@ using namespace RTI1516_NAMESPACE;
 using namespace std;
 using namespace TrickHLA;
 
+// Declare default time lines.
+namespace TrickHLA
+{
+SimTimeline      def_sim_timeline;                          // NOLINT(misc-use-internal-linkage)
+ScenarioTimeline def_scenario_timeline( def_sim_timeline ); // NOLINT(misc-use-internal-linkage)
+} // namespace TrickHLA
+
 /*!
  * @details NOTE: In most cases, we would allocate and set default names in
  * the constructor. However, since we want this class to be Input Processor
  * friendly, we cannot do that here since the Input Processor may not have
- * been initialized yet. So, we have to set the name information to NULL and
+ * been initialized yet. So, we have to set the name information to nullptr and
  * then allocate and set the defaults in the initialization job if not
  * already set in the input stream.
  *
  * @job_class{initialization}
  */
 TimeManagementServices::TimeManagementServices(
-   Federate *fed )
-   : TrickThreadCoordinator( fed ),
+   Federate &fed )
+   : TrickThreadCoordinator( &fed ),
      lookahead_time( 0.0 ),
      time_regulating( true ),
      time_constrained( true ),
      time_management( true ),
-     lookahead( 0.0 ),
+     lookahead( (int64_t)0 ),
      HLA_cycle_time( 0.0 ),
      HLA_cycle_time_in_base_time( 0 ),
-     granted_time( 0.0 ),
-     requested_time( 0.0 ),
+     granted_time( (int64_t)0 ),
+     requested_time( (int64_t)0 ),
      HLA_time( 0.0 ),
      time_adv_state( TrickHLA::TIME_ADVANCE_RESET ),
      time_adv_state_mutex(),
      time_regulating_state( false ),
      time_constrained_state( false ),
-     tag_wait_sum( 0 ),
-     tag_wait_count( 0 )
-#if defined( IEEE_1516_2010 )
-     ,
-     RTI_ambassador( NULL )
-#endif
+     tag_wait_stats( false ),
+     tar_tag_stats( false ),
+     tara_tag_stats( false )
 {
+   // Register the default Simulation and Scenario Timelines with the
+   // Trick Memory Manager.  We need to do this for Trick checkpoint
+   // and load checkpoint to work properly when using the default
+   // timelines.  These will be assigned to the ExecutionControlBase
+   // class in its constructors.  The ExecutionControl instance can
+   // override these if needed.
+
+   /* Ultimately Trick calls this routine.  It parses the type sepcification
+    * extracts the data that goes into this call.  This is left to show what
+    * to do if we did not want Trick to parse the type specification.
+   int cdims = 1;
+   trick_MM->declare_extern_var( &TrickHLA::def_sim_timeline,
+                                 TRICK_STRUCTURED,
+                                 "TrickHLA::SimTimeline",
+                                 0,
+                                 "TrickHLA__def_sim_timeline",
+                                 1,
+                                 &cdims );
+   trick_MM->declare_extern_var( &TrickHLA::def_scenario_timeline,
+                                 TRICK_STRUCTURED,
+                                 "TrickHLA::ScenarioTimeline",
+                                 0,
+                                 "TrickHLA__def_scenario_timeline",
+                                 1,
+                                 &cdims );
+   */
+   // Alternate declaration call.  This call relies on Trick to parse the type specification.
+   trick_MM->declare_extern_var( &TrickHLA::def_sim_timeline, "TrickHLA::SimTimeline TrickHLA__def_sim_timeline" );
+   trick_MM->declare_extern_var( &TrickHLA::def_scenario_timeline, "TrickHLA::ScenarioTimeline TrickHLA__def_scenario_timeline" );
+
    return;
 }
 
@@ -139,6 +177,10 @@ TimeManagementServices::TimeManagementServices(
  */
 TimeManagementServices::~TimeManagementServices()
 {
+   // Unregister the default timeline registrations with the Trick Memory Manager.
+   trick_MM->delete_var( &TrickHLA::def_sim_timeline );
+   trick_MM->delete_var( &TrickHLA::def_scenario_timeline );
+
    // Make sure we destroy the mutex.
    time_adv_state_mutex.destroy();
 }
@@ -152,9 +194,11 @@ void TimeManagementServices::initialize_thread_state(
    this->HLA_cycle_time              = main_thread_data_cycle_time;
    this->HLA_cycle_time_in_base_time = Int64BaseTime::to_base_time( this->HLA_cycle_time );
 
-   if ( DebugHandler::show( DEBUG_LEVEL_5_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "TimeManagementServices::initialize_thread_state():%d Trick main thread (id:0, data_cycle:%.3f).\n",
-                       __LINE__, this->HLA_cycle_time );
+   if ( DebugHandler::show( DEBUG_LEVEL_5_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+      ostringstream msg;
+      msg << "Trick main thread (id:0, data_cycle:"
+          << setprecision( 18 ) << this->HLA_cycle_time << ")\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Make sure the Trick thread coordinator is initialized. This will
@@ -166,9 +210,9 @@ void TimeManagementServices::initialize_thread_state(
    // Set the core job cycle time now that we know what it is so that the
    // attribute cyclic ratios can now be calculated for any multi-rate
    // attributes.
-   Manager const *manager = federate->get_manager();
-   for ( int n = 0; n < manager->obj_count; ++n ) {
-      manager->objects[n].set_core_job_cycle_time(
+   ObjectServices const *object_service = federate->get_object_service();
+   for ( int n = 0; n < object_service->obj_count; ++n ) {
+      object_service->objects[n].set_core_job_cycle_time(
          Int64BaseTime::to_seconds(
             get_data_cycle_base_time_for_obj( n, get_HLA_cycle_time_in_base_time() ) ) );
    }
@@ -179,9 +223,8 @@ void TimeManagementServices::initialize_thread_state(
  */
 void TimeManagementServices::restart_initialization()
 {
-   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "TimeManagementServices::restart_initialization():%d\n",
-                       __LINE__ );
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
@@ -192,13 +235,12 @@ void TimeManagementServices::restart_initialization()
    // The lookahead time can not be negative.
    if ( lookahead_time < 0.0 ) {
       ostringstream errmsg;
-      errmsg << "TimeManagementServices::restart_initialization():" << __LINE__
-             << " ERROR: Invalid HLA lookahead time!"
-             << " Lookahead time (" << lookahead_time << " seconds)"
-             << " must be greater than or equal to zero and not negative. Make"
-             << " sure 'lookahead_time' in your input.py or modified-data file is"
-             << " not a negative number.\n";
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Invalid HLA lookahead time!"
+             << " Lookahead time (" << setprecision( 18 ) << lookahead_time
+             << " seconds) must be greater than or equal to zero and not negative."
+             << " Make sure 'lookahead_time' in your input.py or modified-data"
+             << " file is not a negative number.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
@@ -228,17 +270,22 @@ void TimeManagementServices::set_time_advance_granted(
 
       this->time_adv_state = TIME_ADVANCE_GRANTED;
 
-      if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "TimeManagementServices::set_time_advance_granted():%d Granted-time:%f, Requested-time:%f.\n",
-                          __LINE__, this->HLA_time, requested_time.get_time_in_seconds() );
+      if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+         ostringstream msg;
+         msg << "Granted-time:" << setprecision( 18 ) << this->HLA_time
+             << ", Requested-time:" << setprecision( 18 )
+             << requested_time.get_time_in_seconds() << " seconds\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    } else {
-      if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_WARNING, "TimeManagementServices::set_time_advance_granted():%d WARNING: TimeManagementServices \"%s\" \
-IGNORING GRANTED TIME %.12G because it is less then requested time %.12G.\n",
-                          __LINE__, federate->get_federate_name().c_str(),
-                          int64_time.get_time_in_seconds(),
-                          requested_time.get_time_in_seconds() );
+      if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+         ostringstream errmsg;
+         errmsg << "'" << federate->get_federate_name()
+                << "', IGNORING GRANTED TIME " << setprecision( 18 )
+                << int64_time.get_time_in_seconds()
+                << " seconds because it is less than the requested time "
+                << requested_time.get_time_in_seconds() << " seconds.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
    }
 }
@@ -374,12 +421,12 @@ void TimeManagementServices::refresh_HLA_time_constants()
 
 void TimeManagementServices::scale_trick_tics_to_HLA_base_time_multiplier()
 {
-   int64_t const time_res  = Int64BaseTime::get_base_time_multiplier();
-   int64_t       tic_value = exec_get_time_tic_value();
+   int64_t tic_value = exec_get_time_tic_value();
 
    // Scale up the Trick time Tic value to support the HLA base time units.
-   // Trick Time Tics is limited to a value of 2^31.
-   while ( ( tic_value < time_res ) && ( tic_value < std::numeric_limits< int >::max() ) ) {
+   // Trick Time Tics is limited to a value of (2^31 - 1) = 2,147,483,647.
+   while ( ( tic_value < Int64BaseTime::get_base_time_multiplier() )
+           && ( tic_value < std::numeric_limits< int >::max() ) ) {
       tic_value *= 10;
    }
 
@@ -388,20 +435,22 @@ void TimeManagementServices::scale_trick_tics_to_HLA_base_time_multiplier()
       if ( tic_value > exec_get_time_tic_value() ) {
          exec_set_time_tic_value( (int)tic_value );
 
-         if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-            message_publish( MSG_INFO, "TimeManagementServices::scale_trick_tics_to_HLA_base_time_multiplier():%d New Trick time tics:%d.\n",
-                             __LINE__, tic_value );
+         if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                         string( "New Trick time tics:" )
+                                            .append( std::to_string( tic_value ) )
+                                            .append( "\n" ) );
          }
       }
    } else {
       ostringstream errmsg;
-      errmsg << "TimeManagementServices::scale_trick_tics_to_HLA_base_time_multiplier():" << __LINE__
-             << " ERROR: Trick cannot represent the required time Tic value "
-             << setprecision( 18 ) << time_res
+      errmsg << "Trick cannot represent the required time Tic value "
+             << setprecision( 18 ) << tic_value
              << " in order to support the HLA base unit of '"
              << Int64BaseTime::get_base_unit()
-             << "'.\n";
-      DebugHandler::terminate( errmsg.str() );
+             << "' for the HLA base time multiplier of "
+             << Int64BaseTime::get_base_time_multiplier() << ".\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 }
 
@@ -412,8 +461,7 @@ void TimeManagementServices::set_lookahead(
    // configured HLA base time.
    if ( Int64BaseTime::exceeds_base_time_resolution( value ) ) {
       ostringstream errmsg;
-      errmsg << "TimeManagementServices::set_lookahead():" << __LINE__
-             << " ERROR: The lookahead time specified (" << setprecision( 18 ) << value
+      errmsg << "The lookahead time specified (" << setprecision( 18 ) << value
              << " seconds) requires more resolution than whole "
              << Int64BaseTime::get_base_unit()
              << ". The HLA Logical Time is a 64-bit integer"
@@ -430,19 +478,18 @@ void TimeManagementServices::set_lookahead(
              << " Specific Federation Agreement (FESFA) and TimeManagementServices Compliance"
              << " Declaration (FCD) documents for your Federation to document"
              << " the change in timing class resolution.\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Determine if the Trick time Tic can represent the lookahead time.
    if ( Int64BaseTime::exceeds_base_time_resolution( value, exec_get_time_tic_value() ) ) {
       ostringstream errmsg;
-      errmsg << "TimeManagementServices::set_lookahead():" << __LINE__
-             << " ERROR: The Trick time tic value (" << exec_get_time_tic_value()
+      errmsg << "The Trick time tic value (" << exec_get_time_tic_value()
              << ") does not have enough resolution to represent the HLA lookahead time ("
              << setprecision( 18 ) << value
              << " seconds). Please update the Trick time tic value in your"
              << " input.py file (i.e. by calling 'trick.exec_set_time_tic_value()').\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // When auto_unlock_mutex goes out of scope it automatically unlocks the
@@ -463,7 +510,9 @@ void TimeManagementServices::time_advance_request_to_GALT()
 {
    // Simply return if we are the master federate that created the federation,
    // or if time management is not enabled.
-   if ( !this->time_management || ( federate->get_execution_control()->is_master() && !federate->get_execution_control()->is_late_joiner() ) ) {
+   if ( !this->time_management
+        || ( federate->get_execution_control()->is_master()
+             && !federate->get_execution_control()->is_late_joiner() ) ) {
       return;
    }
 
@@ -472,7 +521,7 @@ void TimeManagementServices::time_advance_request_to_GALT()
 
    try {
       HLAinteger64Time time;
-      if ( RTI_ambassador->queryGALT( time ) ) {
+      if ( federate->RTI_ambassador->queryGALT( time ) ) {
          int64_t const L = lookahead.get_base_time();
          if ( L > 0 ) {
             int64_t const GALT = time.getTime();
@@ -483,32 +532,29 @@ void TimeManagementServices::time_advance_request_to_GALT()
          set_requested_time( time );
       }
    } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
-      message_publish( MSG_WARNING, "TimeManagementServices::time_advance_request_to_GALT():%d Query-GALT EXCEPTION: FederateNotExecutionMember\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::SaveInProgress const &e ) {
-      message_publish( MSG_WARNING, "TimeManagementServices::time_advance_request_to_GALT():%d Query-GALT EXCEPTION: SaveInProgress\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::RestoreInProgress const &e ) {
-      message_publish( MSG_WARNING, "TimeManagementServices::time_advance_request_to_GALT():%d Query-GALT EXCEPTION: RestoreInProgress\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
-      message_publish( MSG_WARNING, "TimeManagementServices::time_advance_request_to_GALT():%d Query-GALT EXCEPTION: NotConnected\n",
-                       __LINE__ );
-      if ( federate != NULL ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      if ( federate != nullptr ) {
          federate->set_connection_lost();
       }
    } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
-      message_publish( MSG_WARNING, "TimeManagementServices::time_advance_request_to_GALT():%d Query-GALT EXCEPTION: RTIinternalError\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "TimeManagementServices::time_advance_request_to_GALT():%d Requested-Time:%lf\n",
-                       __LINE__, requested_time.get_time_in_seconds() );
+   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+      ostringstream msg;
+      msg << "Requested-time:" << setprecision( 18 )
+          << requested_time.get_time_in_seconds() << " seconds\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Perform the time-advance request to go to the requested time.
@@ -535,7 +581,7 @@ void TimeManagementServices::time_advance_request_to_GALT_LCTS_multiple()
 
    try {
       HLAinteger64Time time;
-      if ( RTI_ambassador->queryGALT( time ) ) {
+      if ( federate->RTI_ambassador->queryGALT( time ) ) {
          if ( LCTS > 0 ) {
             int64_t const GALT = time.getTime();
 
@@ -545,32 +591,29 @@ void TimeManagementServices::time_advance_request_to_GALT_LCTS_multiple()
          set_requested_time( time );
       }
    } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
-      message_publish( MSG_WARNING, "TimeManagementServices::time_advance_request_to_GALT_LCTS_multiple():%d Query-GALT EXCEPTION: FederateNotExecutionMember\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::SaveInProgress const &e ) {
-      message_publish( MSG_WARNING, "TimeManagementServices::time_advance_request_to_GALT_LCTS_multiple():%d Query-GALT EXCEPTION: SaveInProgress\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::RestoreInProgress const &e ) {
-      message_publish( MSG_WARNING, "TimeManagementServices::time_advance_request_to_GALT_LCTS_multiple():%d Query-GALT EXCEPTION: RestoreInProgress\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
-      message_publish( MSG_WARNING, "TimeManagementServices::time_advance_request_to_GALT_LCTS_multiple():%d Query-GALT EXCEPTION: NotConnected\n",
-                       __LINE__ );
-      if ( federate != NULL ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      if ( federate != nullptr ) {
          federate->set_connection_lost();
       }
    } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
-      message_publish( MSG_WARNING, "TimeManagementServices::time_advance_request_to_GALT_LCTS_multiple():%d Query-GALT EXCEPTION: RTIinternalError\n",
-                       __LINE__ );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "TimeManagementServices::time_advance_request_to_GALT_LCTS_multiple():%d Requested-Time:%lf\n",
-                       __LINE__, requested_time.get_time_in_seconds() );
+   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+      ostringstream msg;
+      msg << "Requested-time:" << setprecision( 18 )
+          << requested_time.get_time_in_seconds() << " seconds\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Perform the time-advance request to go to the requested time.
@@ -582,12 +625,15 @@ void TimeManagementServices::time_advance_request_to_GALT_LCTS_multiple()
  */
 void TimeManagementServices::setup_time_management()
 {
-   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "TimeManagementServices::setup_time_management():%d time_management:%s time_regulating:%s time_constrained:%s\n",
-                       __LINE__,
-                       ( this->time_management ? "Yes" : "No" ),
-                       ( this->time_regulating ? "Yes" : "No" ),
-                       ( this->time_constrained ? "Yes" : "No" ) );
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "time_management:" )
+                                      .append( this->time_management ? "Yes" : "No" )
+                                      .append( " time_regulating:" )
+                                      .append( this->time_regulating ? "Yes" : "No" )
+                                      .append( " time_constrained:" )
+                                      .append( this->time_constrained ? "Yes" : "No" )
+                                      .append( "\n" ) );
    }
 
    // Determine if HLA time management is enabled.
@@ -603,7 +649,7 @@ void TimeManagementServices::setup_time_management()
          if ( this->time_constrained_state ) {
             // Disable time constrained if our current HLA state indicates we
             // are already constrained.
-            shutdown_time_constrained();
+            disable_time_constrained();
          }
       }
 
@@ -617,7 +663,7 @@ void TimeManagementServices::setup_time_management()
          if ( this->time_regulating_state ) {
             // Disable time regulation if our current HLA state indicates we
             // are already regulating.
-            shutdown_time_regulating();
+            disable_time_regulating();
          }
       }
    } else {
@@ -625,10 +671,10 @@ void TimeManagementServices::setup_time_management()
 
       // Disable time constrained and time regulation.
       if ( this->time_constrained_state ) {
-         shutdown_time_constrained();
+         disable_time_constrained();
       }
       if ( this->time_regulating_state ) {
-         shutdown_time_regulating();
+         disable_time_regulating();
       }
    }
 }
@@ -648,11 +694,12 @@ void TimeManagementServices::set_time_constrained_enabled(
       set_time_constrained_state( true );
    }
 
-   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-      message_publish( MSG_NORMAL, "TimeManagementServices::set_time_constrained_enabled():%d TimeManagementServices \
-\"%s\" Time granted to: %.12G\n",
-                       __LINE__, federate->get_federate_name().c_str(),
-                       get_granted_time().get_time_in_seconds() );
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+      ostringstream msg;
+      msg << "'" << federate->get_federate_name()
+          << "', Time granted to: " << setprecision( 18 )
+          << get_granted_time().get_time_in_seconds() << " seconds\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 
@@ -671,15 +718,18 @@ void TimeManagementServices::setup_time_constrained()
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
    // Sanity check.
-   if ( RTI_ambassador.get() == NULL ) {
-      DebugHandler::terminate( "TimeManagementServices::setup_time_constrained() ERROR: NULL pointer to RTIambassador!" );
+   if ( federate->RTI_ambassador.get() == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                               "nullptr pointer to RTIambassador!" );
       return;
    }
 
    try {
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "TimeManagementServices::setup_time_constrained()%d \"%s\": ENABLING TIME CONSTRAINED\n",
-                          __LINE__, federate->get_federation_name().c_str() );
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "'" )
+                                         .append( federate->get_federation_name() )
+                                         .append( "', ENABLING TIME CONSTRAINED\n" ) );
       }
 
       {
@@ -697,9 +747,9 @@ void TimeManagementServices::setup_time_constrained()
       // If we are constrained and sending federates specify the Class
       // attributes and Communication interaction with timestamp in the
       // simulation fed file we will receive TimeStamp Ordered messages.
-      RTI_ambassador->enableTimeConstrained();
+      federate->RTI_ambassador->enableTimeConstrained();
 
-      SleepTimeout print_timer( federate->get_wait_status_time() );
+      SleepTimeout print_timer;
       SleepTimeout sleep_timer;
 
       // This spin lock waits for the time constrained flag to be set from the RTI.
@@ -719,106 +769,44 @@ void TimeManagementServices::setup_time_constrained()
                sleep_timer.reset();
                if ( !federate->is_execution_member() ) {
                   ostringstream errmsg;
-                  errmsg << "TimeManagementServices::setup_time_constrained():" << __LINE__
-                         << " ERROR: Unexpectedly the TimeManagementServices is no longer an execution"
-                         << " member. This means we are either not connected to the"
-                         << " RTI or we are no longer joined to the federation"
-                         << " execution because someone forced our resignation at"
-                         << " the Central RTI Component (CRC) level!\n";
-                  DebugHandler::terminate( errmsg.str() );
+                  errmsg << "Unexpectedly the TimeManagementServices is no longer"
+                         << " an execution member. This means we are either not"
+                         << " connected to the RTI or we are no longer joined to"
+                         << " the federation execution because someone forced our"
+                         << " resignation at the Central RTI Component (CRC) level!\n";
+                  DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                }
             }
 
             if ( print_timer.timeout( wallclock_time ) ) {
                print_timer.reset();
-               message_publish( MSG_NORMAL, "TimeManagementServices::setup_time_constrained()%d \"%s\": ENABLING TIME CONSTRAINED, waiting...\n",
-                                __LINE__, federate->get_federation_name().c_str() );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                            string( "'" )
+                                               .append( federate->get_federation_name() )
+                                               .append( "', ENABLING TIME CONSTRAINED, waiting...\n" ) );
             }
          }
       }
    } catch ( RTI1516_NAMESPACE::TimeConstrainedAlreadyEnabled const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
       this->time_constrained_state = true;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "TimeManagementServices::setup_time_constrained():%d \"%s\": Time Constrained Already Enabled : '%s'\n",
-                       __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::InTimeAdvancingState const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "TimeManagementServices::setup_time_constrained():%d \"%s\": ERROR: InTimeAdvancingState : '%s'\n",
-                       __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::RequestForTimeConstrainedPending const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "TimeManagementServices::setup_time_constrained():%d \"%s\": ERROR: RequestForTimeConstrainedPending : '%s'\n",
-                       __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "TimeManagementServices::setup_time_constrained():%d \"%s\": ERROR: FederateNotExecutionMember : '%s'\n",
-                       __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::SaveInProgress const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "TrickHLAFderate::setup_time_constrained():%d \"%s\": ERROR: SaveInProgress : '%s'\n",
-                       __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::RestoreInProgress const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "TimeManagementServices::setup_time_constrained():%d \"%s\": ERROR: RestoreInProgress : '%s'\n",
-                       __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "TimeManagementServices::setup_time_constrained():%d \"%s\": ERROR: NotConnected : '%s'\n",
-                       __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       federate->set_connection_lost();
    } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "TimeManagementServices::setup_time_constrained():%d \"%s\": ERROR: RTIinternalError : '%s'\n",
-                       __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "TimeManagementServices::setup_time_constrained():%d \"%s\": Unexpected RTI exception!\nRTI Exception: RTIinternalError: '%s'\n",
-                       __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -842,11 +830,12 @@ void TimeManagementServices::set_time_regulation_enabled(
       set_time_regulation_state( true );
    }
 
-   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
-      message_publish( MSG_NORMAL, "TimeManagementServices::set_time_regulation_enabled():%d TimeManagementServices \
-\"%s\" Time granted to: %.12G\n",
-                       __LINE__, federate->get_federate_name().c_str(),
-                       get_granted_time().get_time_in_seconds() );
+   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+      ostringstream msg;
+      msg << "'" << federate->get_federate_name()
+          << "', Time granted to: " << setprecision( 18 )
+          << get_granted_time().get_time_in_seconds() << " seconds\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 
@@ -865,16 +854,19 @@ void TimeManagementServices::setup_time_regulation()
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
    // Sanity check.
-   if ( RTI_ambassador.get() == NULL ) {
-      DebugHandler::terminate( "TimeManagementServices::setup_time_regulation() ERROR: NULL pointer to RTIambassador!" );
+   if ( federate->RTI_ambassador.get() == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "nullptr pointer to RTIambassador!" );
       return;
    }
 
    try {
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "TimeManagementServices::setup_time_regulation():%d \"%s\": ENABLING TIME REGULATION WITH LOOKAHEAD = %G seconds.\n",
-                          __LINE__, federate->get_federation_name().c_str(),
-                          lookahead.get_time_in_seconds() );
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+         ostringstream msg;
+         msg << "'" << federate->get_federation_name()
+             << "', ENABLING TIME REGULATION WITH LOOKAHEAD "
+             << setprecision( 18 ) << lookahead.get_time_in_seconds()
+             << " seconds\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       // RTI_amb->enableTimeRegulation() is an implicit
@@ -897,9 +889,9 @@ void TimeManagementServices::setup_time_regulation()
       // If we are regulating and our object attributes and interaction
       // parameters are specified with timestamp in the FOM we will send
       // TimeStamp Ordered messages.
-      RTI_ambassador->enableTimeRegulation( lookahead.get() );
+      federate->RTI_ambassador->enableTimeRegulation( lookahead.get() );
 
-      SleepTimeout print_timer( federate->get_wait_status_time() );
+      SleepTimeout print_timer;
       SleepTimeout sleep_timer;
 
       // This spin lock waits for the time regulation flag to be set from the RTI.
@@ -919,116 +911,49 @@ void TimeManagementServices::setup_time_regulation()
                sleep_timer.reset();
                if ( !federate->is_execution_member() ) {
                   ostringstream errmsg;
-                  errmsg << "TimeManagementServices::setup_time_regulation():" << __LINE__
-                         << " ERROR: Unexpectedly the TimeManagementServices is no longer an execution"
-                         << " member. This means we are either not connected to the"
-                         << " RTI or we are no longer joined to the federation"
-                         << " execution because someone forced our resignation at"
-                         << " the Central RTI Component (CRC) level!\n";
-                  DebugHandler::terminate( errmsg.str() );
+                  errmsg << "Unexpectedly the TimeManagementServices is no longer"
+                         << " an execution member. This means we are either not"
+                         << " connected to the RTI or we are no longer joined to"
+                         << " the federation execution because someone forced our"
+                         << " resignation at the Central RTI Component (CRC) level!\n";
+                  DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                }
             }
 
             if ( print_timer.timeout( wallclock_time ) ) {
                print_timer.reset();
-               message_publish( MSG_NORMAL, "TimeManagementServices::setup_time_regulation():%d \"%s\": ENABLING TIME REGULATION WITH LOOKAHEAD = %G seconds, waiting...\n",
-                                __LINE__, federate->get_federation_name().c_str(), lookahead.get_time_in_seconds() );
+               ostringstream msg;
+               msg << "'" << federate->get_federation_name()
+                   << "', ENABLING TIME REGULATION WITH LOOKAHEAD = "
+                   << setprecision( 18 ) << lookahead.get_time_in_seconds()
+                   << " seconds, waiting...\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
          }
       }
 
    } catch ( RTI1516_NAMESPACE::TimeRegulationAlreadyEnabled const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
       this->time_regulating_state = true;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "TimeManagementServices::setup_time_regulation():%d \"%s\": Time Regulation Already Enabled: '%s'\n",
-                       __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::InvalidLookahead const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "TimeManagementServices::setup_time_regulation():%d \"%s\": ERROR: InvalidLookahead: '%s'\n",
-                       __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::InTimeAdvancingState const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "TimeManagementServices::setup_time_regulation():%d \"%s\": ERROR: InTimeAdvancingState: '%s'\n",
-                       __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::RequestForTimeRegulationPending const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "TimeManagementServices::setup_time_regulation():%d \"%s\": ERROR: RequestForTimeRegulationPending: '%s'\n",
-                       __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "TimeManagementServices::setup_time_regulation():%d \"%s\": ERROR: FederateNotExecutionMember: '%s'\n",
-                       __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::SaveInProgress const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "TimeManagementServices::setup_time_regulation():%d \"%s\": ERROR: SaveInProgress: '%s'\n",
-                       __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::RestoreInProgress const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "TimeManagementServices::setup_time_regulation():%d \"%s\": ERROR: RestoreInProgress: '%s'\n",
-                       __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "TimeManagementServices::setup_time_regulation():%d \"%s\": ERROR: NotConnected : '%s'\n",
-                       __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       federate->set_connection_lost();
    } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "TimeManagementServices::setup_time_regulation():%d \"%s\": ERROR: RTIinternalError: '%s'\n",
-                       __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-      // Macro to restore the saved FPU Control Word register value.
-      TRICKHLA_RESTORE_FPU_CONTROL_WORD;
-      TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "TimeManagementServices::setup_time_regulation():%d \"%s\": Unexpected RTI exception!\nRTI Exception: RTIinternalError: '%s'\n",
-                       __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -1048,14 +973,13 @@ void TimeManagementServices::time_advance_request()
 
    // Do not ask for a time advance on an initialization pass.
    if ( exec_get_mode() == Initialization ) {
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "TimeManagementServices::time_advance_request():%d exec_init_pass() == true so returning.\n",
-                          __LINE__ );
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "In Initialization mode so returning.\n" );
       }
       return;
    }
 
-   // -- start of checkpoint additions --
+   // -- start_timer of checkpoint additions --
    // TEMP   federate->set_save_completed( false ); // reset ONLY at the bottom of the frame...
    //  -- end of checkpoint additions --
 
@@ -1084,7 +1008,7 @@ void TimeManagementServices::time_advance_request()
  */
 void TimeManagementServices::perform_time_advance_request()
 {
-   // -- start of checkpoint additions --
+   // -- start_timer of checkpoint additions --
    // TEMP   federate->set_save_completed( false ); // reset ONLY at the bottom of the frame...
    //  -- end of checkpoint additions --
 
@@ -1094,14 +1018,18 @@ void TimeManagementServices::perform_time_advance_request()
       return;
    }
 
-   if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      if ( is_zero_lookahead_time() ) {
-         message_publish( MSG_NORMAL, "TimeManagementServices::perform_time_advance_request():%d Time Advance Request Available (TARA) to %.12G seconds.\n",
-                          __LINE__, requested_time.get_time_in_seconds() );
+   bool const zero_lookahead = is_zero_lookahead_time();
+
+   if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+      ostringstream msg;
+      if ( zero_lookahead ) {
+         msg << "Time Advance Request Available (TARA) to " << setprecision( 18 )
+             << requested_time.get_time_in_seconds() << " seconds.\n";
       } else {
-         message_publish( MSG_NORMAL, "TimeManagementServices::perform_time_advance_request():%d Time Advance Request (TAR) to %.12G seconds.\n",
-                          __LINE__, requested_time.get_time_in_seconds() );
+         msg << "Time Advance Request (TAR) to " << setprecision( 18 )
+             << requested_time.get_time_in_seconds() << " seconds.\n";
       }
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Macro to save the FPU Control Word register value.
@@ -1113,21 +1041,22 @@ void TimeManagementServices::perform_time_advance_request()
       MutexProtection const auto_unlock_mutex( &time_adv_state_mutex );
 
       if ( this->time_adv_state == TIME_ADVANCE_REQUESTED ) {
-         message_publish( MSG_WARNING, "TimeManagementServices::perform_time_advance_request():%d WARNING: Already in time requested state!\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "Already in time requested state!\n",
+                                      MSG_WARNING );
       }
 
       // Clear the TAR flag before we make our request.
       this->time_adv_state = TIME_ADVANCE_RESET;
 
       try {
-         if ( is_zero_lookahead_time() ) {
+         if ( zero_lookahead ) {
             // Request that time be advanced to the new time, but still allow
             // TSO data for Treq = Tgrant
-            RTI_ambassador->timeAdvanceRequestAvailable( requested_time.get() );
+            federate->RTI_ambassador->timeAdvanceRequestAvailable( requested_time.get() );
          } else {
             // Request that time be advanced to the new time.
-            RTI_ambassador->timeAdvanceRequest( requested_time.get() );
+            federate->RTI_ambassador->timeAdvanceRequest( requested_time.get() );
          }
 
          // Indicate we issued a TAR since we successfully made the request
@@ -1135,45 +1064,37 @@ void TimeManagementServices::perform_time_advance_request()
          this->time_adv_state = TIME_ADVANCE_REQUESTED;
 
       } catch ( RTI1516_NAMESPACE::InvalidLogicalTime const &e ) {
-         message_publish( MSG_WARNING, "TimeManagementServices::perform_time_advance_request():%d EXCEPTION: InvalidLogicalTime\n",
-                          __LINE__ );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::LogicalTimeAlreadyPassed const &e ) {
-         message_publish( MSG_WARNING, "TimeManagementServices::perform_time_advance_request():%d EXCEPTION: LogicalTimeAlreadyPassed\n",
-                          __LINE__ );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::InTimeAdvancingState const &e ) {
          // A time advance request is still being processed by the RTI so show
          // a message and treat this as a successful time advance request.
          //
          // Indicate we are in the time advance requested state.
          this->time_adv_state = TIME_ADVANCE_REQUESTED;
-
-         message_publish( MSG_WARNING, "TimeManagementServices::perform_time_advance_request():%d WARNING: Ignoring InTimeAdvancingState HLA Exception.\n",
-                          __LINE__ );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::RequestForTimeRegulationPending const &e ) {
-         message_publish( MSG_WARNING, "TimeManagementServices::perform_time_advance_request():%d EXCEPTION: RequestForTimeRegulationPending\n",
-                          __LINE__ );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::RequestForTimeConstrainedPending const &e ) {
-         message_publish( MSG_WARNING, "TimeManagementServices::perform_time_advance_request():%d EXCEPTION: RequestForTimeConstrainedPending\n",
-                          __LINE__ );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
-         message_publish( MSG_WARNING, "TimeManagementServices::perform_time_advance_request():%d EXCEPTION: FederateNotExecutionMember\n",
-                          __LINE__ );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::SaveInProgress const &e ) {
-         message_publish( MSG_WARNING, "TimeManagementServices::perform_time_advance_request():%d EXCEPTION: SaveInProgress\n",
-                          __LINE__ );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::RestoreInProgress const &e ) {
-         message_publish( MSG_WARNING, "TimeManagementServices::perform_time_advance_request():%d EXCEPTION: RestoreInProgress\n",
-                          __LINE__ );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
-         message_publish( MSG_WARNING, "TimeManagementServices::perform_time_advance_request():%d EXCEPTION: NotConnected\n",
-                          __LINE__ );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
          federate->set_connection_lost();
       } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         message_publish( MSG_WARNING, "TimeManagementServices::perform_time_advance_request():%d \"%s\": Unexpected RTI exception!\n RTI Exception: RTIinternalError: '%s'\n",
-                          __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       }
+   }
+
+   tar_tag_stats.start_timer();
+   if ( zero_lookahead ) {
+      tara_tag_stats.start_timer();
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -1198,8 +1119,9 @@ void TimeManagementServices::wait_for_zero_lookahead_TARA_TAG()
       MutexProtection const auto_unlock_mutex( &time_adv_state_mutex );
 
       if ( this->time_adv_state == TIME_ADVANCE_REQUESTED ) {
-         message_publish( MSG_WARNING, "TimeManagementServices::wait_for_zero_lookahead_TARA_TAG():%d WARNING: Already in time requested state!\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "Already in time requested state!\n",
+                                      MSG_WARNING );
       } else {
 
          // Clear the TAR flag before we make our request.
@@ -1212,52 +1134,38 @@ void TimeManagementServices::wait_for_zero_lookahead_TARA_TAG()
          try {
             // Request that time be advanced to the new time, but still allow
             // TSO data for Treq = Tgrant
-            RTI_ambassador->timeAdvanceRequestAvailable( requested_time.get() );
+            federate->RTI_ambassador->timeAdvanceRequestAvailable( requested_time.get() );
 
             // Indicate we issued a TAR since we successfully made the request
             // without an exception.
             this->time_adv_state = TIME_ADVANCE_REQUESTED;
 
          } catch ( RTI1516_NAMESPACE::InvalidLogicalTime const &e ) {
-            message_publish( MSG_WARNING, "TimeManagementServices::wait_for_zero_lookahead_TARA_TAG():%d EXCEPTION: InvalidLogicalTime\n",
-                             __LINE__ );
+            DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
          } catch ( RTI1516_NAMESPACE::LogicalTimeAlreadyPassed const &e ) {
-            message_publish( MSG_WARNING, "TimeManagementServices::wait_for_zero_lookahead_TARA_TAG():%d EXCEPTION: LogicalTimeAlreadyPassed\n",
-                             __LINE__ );
+            DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
          } catch ( RTI1516_NAMESPACE::InTimeAdvancingState const &e ) {
             // A time advance request is still being processed by the RTI so show
             // a message and treat this as a successful time advance request.
             //
             // Indicate we are in the time advance requested state.
             this->time_adv_state = TIME_ADVANCE_REQUESTED;
-
-            message_publish( MSG_WARNING, "TimeManagementServices::wait_for_zero_lookahead_TARA_TAG():%d WARNING: Ignoring InTimeAdvancingState HLA Exception.\n",
-                             __LINE__ );
+            DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
          } catch ( RTI1516_NAMESPACE::RequestForTimeRegulationPending const &e ) {
-            message_publish( MSG_WARNING, "TimeManagementServices::wait_for_zero_lookahead_TARA_TAG():%d EXCEPTION: RequestForTimeRegulationPending\n",
-                             __LINE__ );
+            DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
          } catch ( RTI1516_NAMESPACE::RequestForTimeConstrainedPending const &e ) {
-            message_publish( MSG_WARNING, "TimeManagementServices::wait_for_zero_lookahead_TARA_TAG():%d EXCEPTION: RequestForTimeConstrainedPending\n",
-                             __LINE__ );
+            DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
          } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
-            message_publish( MSG_WARNING, "TimeManagementServices::wait_for_zero_lookahead_TARA_TAG():%d EXCEPTION: FederateNotExecutionMember\n",
-                             __LINE__ );
+            DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
          } catch ( RTI1516_NAMESPACE::SaveInProgress const &e ) {
-            message_publish( MSG_WARNING, "TimeManagementServices::wait_for_zero_lookahead_TARA_TAG():%d EXCEPTION: SaveInProgress\n",
-                             __LINE__ );
+            DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
          } catch ( RTI1516_NAMESPACE::RestoreInProgress const &e ) {
-            message_publish( MSG_WARNING, "TimeManagementServices::wait_for_zero_lookahead_TARA_TAG():%d EXCEPTION: RestoreInProgress\n",
-                             __LINE__ );
+            DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
          } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
-            message_publish( MSG_WARNING, "TimeManagementServices::wait_for_zero_lookahead_TARA_TAG():%d EXCEPTION: NotConnected\n",
-                             __LINE__ );
+            DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
             federate->set_connection_lost();
          } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
-            string rti_err_msg;
-            StringUtilities::to_string( rti_err_msg, e.what() );
-            message_publish( MSG_WARNING, "TimeManagementServices::wait_for_zero_lookahead_TARA_TAG():%d \"%s\": Unexpected RTI exception!\n RTI Exception: RTIinternalError: '%s'\n",
-                             __LINE__, federate->get_federation_name().c_str(),
-                             rti_err_msg.c_str() );
+            DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
          }
 
          // Macro to restore the saved FPU Control Word register value.
@@ -1266,14 +1174,17 @@ void TimeManagementServices::wait_for_zero_lookahead_TARA_TAG()
 
          // We had an error if we are not in the time advance requested state.
          if ( this->time_adv_state != TIME_ADVANCE_REQUESTED ) {
-            if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-               message_publish( MSG_WARNING, "TimeManagementServices::wait_for_zero_lookahead_TARA_TAG():%d WARNING: No Time Advance Request Available call made!\n",
-                                __LINE__ );
+            if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                            "No Time Advance Request Available call made!\n",
+                                            MSG_WARNING );
             }
             return;
          }
       }
    }
+
+   tara_tag_stats.start_timer();
 
    unsigned short state;
    {
@@ -1286,7 +1197,7 @@ void TimeManagementServices::wait_for_zero_lookahead_TARA_TAG()
    // Wait for Time Advance Grant (TAG)
    if ( state != TIME_ADVANCE_GRANTED ) {
 
-      SleepTimeout print_timer( federate->get_wait_status_time() );
+      SleepTimeout print_timer;
       SleepTimeout sleep_timer( THLA_LOW_LATENCY_SLEEP_WAIT_IN_MICROS );
 
       // This spin lock waits for the time advance grant from the RTI.
@@ -1312,24 +1223,24 @@ void TimeManagementServices::wait_for_zero_lookahead_TARA_TAG()
                sleep_timer.reset();
                if ( !federate->is_execution_member() ) {
                   ostringstream errmsg;
-                  errmsg << "TimeManagementServices::wait_for_zero_lookahead_TARA_TAG():" << __LINE__
-                         << " ERROR: Unexpectedly the TimeManagementServices is no longer an execution"
-                         << " member. This means we are either not connected to the"
-                         << " RTI or we are no longer joined to the federation"
-                         << " execution because someone forced our resignation at"
-                         << " the Central RTI Component (CRC) level!\n";
-                  DebugHandler::terminate( errmsg.str() );
+                  errmsg << "Unexpectedly the TimeManagementServices is no longer"
+                         << " an execution member. This means we are either not"
+                         << " connected to the RTI or we are no longer joined to"
+                         << " the federation execution because someone forced our"
+                         << " resignation at the Central RTI Component (CRC) level!\n";
+                  DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                }
             }
 
             if ( print_timer.timeout( wallclock_time ) ) {
                print_timer.reset();
-               message_publish( MSG_NORMAL, "TimeManagementServices::wait_for_zero_lookahead_TARA_TAG():%d Waiting...\n",
-                                __LINE__ );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Waiting...\n" );
             }
          }
       } while ( state != TIME_ADVANCE_GRANTED );
    }
+
+   tara_tag_stats.measure();
 }
 
 /*
@@ -1341,8 +1252,7 @@ bool TimeManagementServices::verify_time_constraints()
    // Constraint: Me >= Mhla
    if ( exec_get_time_tic_value() < Int64BaseTime::get_base_time_multiplier() ) {
       ostringstream errmsg;
-      errmsg << "TimeManagementServices::verify_time_constraints():" << __LINE__
-             << " ERROR: The Trick executive time tic value (" << exec_get_time_tic_value()
+      errmsg << "The Trick executive time tic value (" << exec_get_time_tic_value()
              << ") cannot support the HLA base time multiplier resolution ("
              << Int64BaseTime::get_base_time_multiplier() << ")";
       if ( Int64BaseTime::get_base_unit_enum() != HLA_BASE_TIME_NOT_DEFINED ) {
@@ -1355,15 +1265,14 @@ bool TimeManagementServices::verify_time_constraints()
              << " (i.e. by calling 'trick.exec_set_time_tic_value( "
              << Int64BaseTime::get_base_time_multiplier() << " )').\n";
 
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return false;
    }
 
    // Constraint: Me % Mhla == 0
    if ( ( exec_get_time_tic_value() % Int64BaseTime::get_base_time_multiplier() ) != 0 ) {
       ostringstream errmsg;
-      errmsg << "TimeManagementServices::verify_time_constraints():" << __LINE__
-             << " ERROR: The Trick executive time tic value (" << exec_get_time_tic_value()
+      errmsg << "The Trick executive time tic value (" << exec_get_time_tic_value()
              << ") must be an integer multiple of the HLA base time multiplier ("
              << Int64BaseTime::get_base_time_multiplier() << ")";
       if ( Int64BaseTime::get_base_unit_enum() != HLA_BASE_TIME_NOT_DEFINED ) {
@@ -1374,7 +1283,7 @@ bool TimeManagementServices::verify_time_constraints()
       }
       errmsg << ". Please update the Trick time tic value in your input.py file"
              << " (i.e. by calling 'trick.exec_set_time_tic_value( )').\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return false;
    }
 
@@ -1386,10 +1295,6 @@ bool TimeManagementServices::verify_time_constraints()
  */
 void TimeManagementServices::wait_for_time_advance_grant()
 {
-#if defined( TRICKHLA_COLLECT_TAG_STATS )
-   int64_t const tag_wait_start_time = clock_wall_time();
-#endif // TRICKHLA_COLLECT_TAG_STATS
-
    // Skip requesting time-advancement if time management is not enabled.
    if ( !this->time_management ) {
       return;
@@ -1397,12 +1302,13 @@ void TimeManagementServices::wait_for_time_advance_grant()
 
    // Do not ask for a time advance on an initialization pass.
    if ( exec_get_mode() == Initialization ) {
-      if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "TimeManagementServices::wait_for_time_advance_grant():%d In Initialization mode so returning.\n",
-                          __LINE__ );
+      if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "In Initialization mode so returning.\n" );
       }
       return;
    }
+
+   tag_wait_stats.start_timer();
 
    unsigned short state;
    {
@@ -1413,21 +1319,23 @@ void TimeManagementServices::wait_for_time_advance_grant()
    }
 
    if ( state == TIME_ADVANCE_RESET ) {
-      if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_WARNING, "TimeManagementServices::wait_for_time_advance_grant():%d WARNING: No Time Advance Requested!\n",
-                          __LINE__ );
+      if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "No Time Advance Requested!\n", MSG_WARNING );
       }
       return;
    }
 
    if ( state != TIME_ADVANCE_GRANTED ) {
 
-      if ( DebugHandler::show( DEBUG_LEVEL_5_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "TimeManagementServices::wait_for_time_advance_grant():%d Waiting for Time Advance Grant (TAG) to %.12G seconds.\n",
-                          __LINE__, requested_time.get_time_in_seconds() );
+      if ( DebugHandler::show( DEBUG_LEVEL_5_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+         ostringstream msg;
+         msg << "Waiting for Time Advance Grant (TAG) to " << setprecision( 18 )
+             << requested_time.get_time_in_seconds() << " seconds.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
-      SleepTimeout print_timer( federate->get_wait_status_time() );
+      SleepTimeout print_timer;
       SleepTimeout sleep_timer( THLA_LOW_LATENCY_SLEEP_WAIT_IN_MICROS );
 
       // This spin lock waits for the time advance grant from the RTI.
@@ -1453,102 +1361,92 @@ void TimeManagementServices::wait_for_time_advance_grant()
                sleep_timer.reset();
                if ( !federate->is_execution_member() ) {
                   ostringstream errmsg;
-                  errmsg << "TimeManagementServices::wait_for_time_advance_grant():" << __LINE__
-                         << " ERROR: Unexpectedly the TimeManagementServices is no longer an execution"
-                         << " member. This means we are either not connected to the"
-                         << " RTI or we are no longer joined to the federation"
-                         << " execution because someone forced our resignation at"
-                         << " the Central RTI Component (CRC) level!\n";
-                  DebugHandler::terminate( errmsg.str() );
+                  errmsg << "Unexpectedly the TimeManagementServices is no longer"
+                         << " an execution member. This means we are either not"
+                         << " connected to the RTI or we are no longer joined to"
+                         << " the federation execution because someone forced our"
+                         << " resignation at the Central RTI Component (CRC) level!\n";
+                  DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                }
             }
 
             if ( print_timer.timeout( wallclock_time ) ) {
                print_timer.reset();
-               message_publish( MSG_NORMAL, "TimeManagementServices::wait_for_time_advance_grant():%d Waiting...\n",
-                                __LINE__ );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Waiting...\n" );
             }
          }
       } while ( state != TIME_ADVANCE_GRANTED );
    }
 
-#if defined( TRICKHLA_COLLECT_TAG_STATS )
-   tag_wait_sum += ( clock_wall_time() - tag_wait_start_time );
-   ++tag_wait_count;
-#endif // TRICKHLA_COLLECT_TAG_STATS
+   tag_wait_stats.measure();
+   tar_tag_stats.measure();
+   if ( tara_tag_stats.is_enabled() && is_zero_lookahead_time() ) {
+      tara_tag_stats.measure();
+   }
 
    // Add the line number for a higher trace level.
-   if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-      message_publish( MSG_NORMAL, "TimeManagementServices::wait_for_time_advance_grant():%d Time Advance Grant (TAG) to %.12G seconds.\n",
-                       __LINE__, granted_time.get_time_in_seconds() );
+   if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+      ostringstream msg;
+      msg << "Time Advance Grant (TAG) to " << setprecision( 18 )
+          << granted_time.get_time_in_seconds() << " seconds.\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 
 /*!
- *  @details Shutdown this federate's time management by shutting down time
+ *  @details Disable this federate's time management by shutting down time
  *  constraint management and time regulating management.
  *  @job_class{shutdown}
  */
-void TimeManagementServices::shutdown_time_management()
+void TimeManagementServices::disable_time_management()
 {
-   shutdown_time_constrained();
-   shutdown_time_regulating();
+   disable_time_constrained();
+   disable_time_regulating();
 }
 
 /*!
  *  @job_class{shutdown}
  */
-void TimeManagementServices::shutdown_time_constrained()
+void TimeManagementServices::disable_time_constrained()
 {
    if ( !this->time_constrained_state ) {
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "TimeManagementServices::shutdown_time_constrained():%d HLA Time Constrained Already Disabled.\n",
-                          __LINE__ );
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "HLA Time Constrained Already Disabled.\n" );
       }
    } else {
       // Macro to save the FPU Control Word register value.
       TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
       // Make sure we've been able to get the RTI ambassador.
-      if ( RTI_ambassador.get() == NULL ) {
+      if ( federate->RTI_ambassador.get() == nullptr ) {
          return;
       }
 
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "TimeManagementServices::shutdown_time_constrained():%d Disabling HLA Time Constrained.\n",
-                          __LINE__ );
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Disabling HLA Time Constrained.\n" );
       }
 
       try {
-         RTI_ambassador->disableTimeConstrained();
+         federate->RTI_ambassador->disableTimeConstrained();
          this->time_constrained_state = false;
       } catch ( RTI1516_NAMESPACE::TimeConstrainedIsNotEnabled const &e ) {
          this->time_constrained_state = false;
-         message_publish( MSG_WARNING, "TimeManagementServices::shutdown_time_constrained():%d \"%s\": TimeConstrainedIsNotEnabled EXCEPTION!\n",
-                          __LINE__, federate->get_federation_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
          this->time_constrained_state = false;
-         message_publish( MSG_WARNING, "TimeManagementServices::shutdown_time_constrained():%d \"%s\": FederateNotExecutionMember EXCEPTION!\n",
-                          __LINE__, federate->get_federation_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::SaveInProgress const &e ) {
-         message_publish( MSG_WARNING, "TimeManagementServices::shutdown_time_constrained():%d \"%s\": SaveInProgress EXCEPTION!\n",
-                          __LINE__, federate->get_federation_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::RestoreInProgress const &e ) {
-         message_publish( MSG_WARNING, "TimeManagementServices::shutdown_time_constrained():%d \"%s\": RestoreInProgress EXCEPTION!\n",
-                          __LINE__, federate->get_federation_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
          this->time_constrained_state = false;
-         message_publish( MSG_WARNING, "TimeManagementServices::shutdown_time_constrained():%d \"%s\": NotConnected EXCEPTION!\n",
-                          __LINE__, federate->get_federation_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
          federate->set_connection_lost();
       } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         message_publish( MSG_WARNING, "TimeManagementServices::shutdown_time_constrained():%d \"%s\": RTIinternalError EXCEPTION: '%s'\n",
-                          __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-         message_publish( MSG_WARNING, "TimeManagementServices::shutdown_time_constrained():%d \"%s\": Unexpected RTI EXCEPTION!\n",
-                          __LINE__, federate->get_federation_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       }
 
       // Macro to restore the saved FPU Control Word register value.
@@ -1560,57 +1458,46 @@ void TimeManagementServices::shutdown_time_constrained()
 /*!
  *  @job_class{shutdown}
  */
-void TimeManagementServices::shutdown_time_regulating()
+void TimeManagementServices::disable_time_regulating()
 {
    if ( !this->time_regulating_state ) {
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "TimeManagementServices::shutdown_time_regulating():%d HLA Time Regulation Already Disabled.\n",
-                          __LINE__ );
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "HLA Time Regulation Already Disabled.\n" );
       }
    } else {
       // Macro to save the FPU Control Word register value.
       TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
       // Make sure we've been able to get the RTI ambassador.
-      if ( RTI_ambassador.get() == NULL ) {
+      if ( federate->RTI_ambassador.get() == nullptr ) {
          return;
       }
 
-      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
-         message_publish( MSG_NORMAL, "TimeManagementServices::shutdown_time_regulating():%d Disabling HLA Time Regulation.\n",
-                          __LINE__ );
+      if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Disabling HLA Time Regulation.\n" );
       }
 
       try {
-         RTI_ambassador->disableTimeRegulation();
+         federate->RTI_ambassador->disableTimeRegulation();
          this->time_regulating_state = false;
       } catch ( RTI1516_NAMESPACE::TimeConstrainedIsNotEnabled const &e ) {
          this->time_regulating_state = false;
-         message_publish( MSG_WARNING, "TimeManagementServices::shutdown_time_regulating():%d \"%s\": TimeConstrainedIsNotEnabled EXCEPTION!\n",
-                          __LINE__, federate->get_federation_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
          this->time_regulating_state = false;
-         message_publish( MSG_WARNING, "TimeManagementServices::shutdown_time_regulating():%d \"%s\": FederateNotExecutionMember EXCEPTION!\n",
-                          __LINE__, federate->get_federation_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::SaveInProgress const &e ) {
-         message_publish( MSG_WARNING, "TimeManagementServices::shutdown_time_regulating():%d \"%s\": SaveInProgress EXCEPTION!\n",
-                          __LINE__, federate->get_federation_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::RestoreInProgress const &e ) {
-         message_publish( MSG_WARNING, "TimeManagementServices::shutdown_time_regulating():%d \"%s\": RestoreInProgress EXCEPTION!\n",
-                          __LINE__, federate->get_federation_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
          this->time_constrained_state = false;
-         message_publish( MSG_WARNING, "TimeManagementServices::shutdown_time_regulating():%d \"%s\": NotConnected EXCEPTION!\n",
-                          __LINE__, federate->get_federation_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
          federate->set_connection_lost();
       } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         message_publish( MSG_WARNING, "TimeManagementServices::shutdown_time_regulating():%d \"%s\": RTIinternalError EXCEPTION: '%s'\n",
-                          __LINE__, federate->get_federation_name().c_str(), rti_err_msg.c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-         message_publish( MSG_WARNING, "TimeManagementServices::shutdown_time_regulating():%d \"%s\": Unexpected RTI EXCEPTION!\n",
-                          __LINE__, federate->get_federation_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       }
 
       // Macro to restore the saved FPU Control Word register value.

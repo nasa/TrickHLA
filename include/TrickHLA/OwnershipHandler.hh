@@ -39,10 +39,6 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_OWNERSHIP_HANDLER_HH
 #define TRICKHLA_OWNERSHIP_HANDLER_HH
 
-// System includes.
-#include <map>
-#include <string>
-
 // TrickHLA includes.
 #include "TrickHLA/Attribute.hh"
 #include "TrickHLA/CheckpointConversionBase.hh"
@@ -58,7 +54,6 @@ namespace TrickHLA
 // through pointers, these classes are included as forward declarations. This
 // helps to limit issues with recursive includes.
 class Object;
-class Attribute;
 
 // FIXME: We need to rename this. Unfortunately, AttributeMap is already
 // being used by Attribute.hh.
@@ -89,22 +84,20 @@ class OwnershipHandler : public CheckpointConversionBase
    /*! @brief Default constructor for the TrickHLA Attribute class. */
    OwnershipHandler();
    /*! @brief Destructor for the TrickHLA Attribute class. */
-   virtual ~OwnershipHandler();
+   virtual ~OwnershipHandler() override;
 
   public:
    //
-   // Checkpoint
+   // CheckpointConversionBase Interface.
    //
-   /*! @brief Encodes the push and pull attribute ownership maps into
-    * checkpoint-able queues.*/
-   virtual void convert_data_before_checkpoint();
+   /*! @brief Convert data to a form Trick can checkpoint. */
+   virtual void convert_data_before_checkpoint() override;
 
-   /*! @brief Decodes the push / pull checkpoint-able queues back into
-    * attribute ownership maps. */
-   virtual void restore_data_after_checkpoint();
+   /*! @brief Restore data structures after loading a Trick checkpoint. */
+   virtual void restore_data_after_checkpoint() override;
 
-   /*! @brief Clears out the push / pull checkpoint-able queues. */
-   virtual void free_converted_data_for_checkpoint();
+   /*! @brief Clear/release the memory used for the conversion data for the checkpoint. */
+   virtual void free_converted_data_for_checkpoint() override;
 
    //
    // Instance methods
@@ -198,7 +191,7 @@ class OwnershipHandler : public CheckpointConversionBase
    double get_cte_time() const;
 
   protected:
-   /*! @brief Returns the attribute for the given attribute FOM name or NULL
+   /*! @brief Returns the attribute for the given attribute FOM name or nullptr
     * if an attribute corresponding to the FOM name is not found.
     * @return Attribute of the object.
     * @param attribute_FOM_name Attribute FOM name.*/

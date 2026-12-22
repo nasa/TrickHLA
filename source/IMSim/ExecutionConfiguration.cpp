@@ -23,7 +23,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{../TrickHLA/Object.cpp}
 @trick_link_dependency{../TrickHLA/Packing.cpp}
 @trick_link_dependency{../TrickHLA/Federate.cpp}
-@trick_link_dependency{../TrickHLA/Manager.cpp}
+@trick_link_dependency{../TrickHLA/ObjectServices.cpp}
 @trick_link_dependency{../TrickHLA/ExecutionConfigurationBase.cpp}
 @trick_link_dependency{../TrickHLA/time/Int64BaseTime.cpp}
 @trick_link_dependency{../TrickHLA/utils/SleepTimeout.cpp}
@@ -49,11 +49,7 @@ NASA, Johnson Space Center\n
 
 // Trick includes.
 #include "trick/Executive.hh"
-#include "trick/MemoryManager.hh"
 #include "trick/attributes.h"
-#include "trick/memorymanager_c_intf.h"
-#include "trick/message_proto.h"
-#include "trick/message_type.h"
 
 // TrickHLA includes.
 #include "TrickHLA/Attribute.hh"
@@ -61,6 +57,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/ExecutionControlBase.hh"
 #include "TrickHLA/Federate.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
+#include "TrickHLA/MemoryServices.hh"
 #include "TrickHLA/Object.hh"
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/time/Int64Time.hh"
@@ -82,7 +79,7 @@ extern "C" {
 // Include the Trick generated ATTRIBUTES for the ExecutionConfiguration class.
 // This is used to set up Trick based simulation variable mapping into the
 // TrickHLA::Object associated with this class.
-extern ATTRIBUTES attrIMSim__ExecutionConfiguration[];
+extern ATTRIBUTES attrIMSim__ExecutionConfiguration[]; // NOLINT(bugprone-reserved-identifier)
 #ifdef __cplusplus
 }
 #endif
@@ -141,7 +138,7 @@ ExecutionConfiguration::ExecutionConfiguration(
  */
 ExecutionConfiguration::~ExecutionConfiguration() // RETURN: -- None.
 {
-   this->execution_control = NULL;
+   this->execution_control = nullptr;
 }
 
 /*!
@@ -153,10 +150,7 @@ void ExecutionConfiguration::configure_attributes(
 {
    // Check to make sure we have a reference to the TrickHLA::FedAmb.
    if ( sim_config_name.empty() ) {
-      ostringstream errmsg;
-      errmsg << "IMSim::ExecutionConfiguration::configure_attributes():" << __LINE__
-             << " ERROR: Unexpected empty sim_config_name." << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected empty sim_config_name.\n" );
    }
 
    // Set the S_define instance name.
@@ -176,79 +170,73 @@ void ExecutionConfiguration::configure_attributes()
 {
    // Check to make sure we have an S_define name for this simulation configuration instance.
    if ( S_define_name.empty() ) {
-      ostringstream errmsg;
-      errmsg << "IMSim::ExecutionConfiguration::configure_attributes():" << __LINE__
-             << " ERROR: Unexpected empty S_define_name." << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected empty S_define_name.\n" );
    }
-
-   string const simconfig_name_str = string( S_define_name );
-   string       trick_name_str;
 
    //---------------------------------------------------------
    // Set up the execution configuration HLA object mappings.
    //---------------------------------------------------------
    // Set the FOM name of the SimulationConfiguration object.
-   this->FOM_name = trick_MM->mm_strdup( "SimulationConfiguration" );
-   this->name     = trick_MM->mm_strdup( "sim_config_v2" );
+   this->FOM_name = "SimulationConfiguration";
+   this->name     = "sim_config_v2";
    // this->create_HLA_instance = is_master;
    this->packing = this;
    // Allocate the attributes for the SimulationConfiguration HLA object.
    this->attr_count = 10;
-   this->attributes = static_cast< Attribute * >( TMM_declare_var_1d( "TrickHLA::Attribute", this->attr_count ) );
+   this->attributes = MemoryServices::declare_var( this->attributes, this->attr_count );
 
    //
    // Specify the SimulationConfiguration attributes.
    //
    // Setup the "root_frame_name" attribute.
-   this->attributes[0].FOM_name     = trick_MM->mm_strdup( "owner" );
-   trick_name_str                   = simconfig_name_str + string( ".owner" );
-   this->attributes[0].trick_name   = trick_MM->mm_strdup( trick_name_str.c_str() );
+   this->attributes[0].FOM_name     = "owner";
+   this->attributes[0].trick_name   = S_define_name + string( ".owner" );
+   this->attributes[0].config       = CONFIG_INITIALIZE_AND_INTERMITTENT;
    this->attributes[0].rti_encoding = ENCODING_UNICODE_STRING;
 
-   this->attributes[1].FOM_name     = trick_MM->mm_strdup( "scenario" );
-   trick_name_str                   = simconfig_name_str + string( ".scenario" );
-   this->attributes[1].trick_name   = trick_MM->mm_strdup( trick_name_str.c_str() );
+   this->attributes[1].FOM_name     = "scenario";
+   this->attributes[1].trick_name   = S_define_name + string( ".scenario" );
+   this->attributes[1].config       = CONFIG_INITIALIZE_AND_INTERMITTENT;
    this->attributes[1].rti_encoding = ENCODING_UNICODE_STRING;
 
-   this->attributes[2].FOM_name     = trick_MM->mm_strdup( "mode" );
-   trick_name_str                   = simconfig_name_str + string( ".mode" );
-   this->attributes[2].trick_name   = trick_MM->mm_strdup( trick_name_str.c_str() );
+   this->attributes[2].FOM_name     = "mode";
+   this->attributes[2].trick_name   = S_define_name + string( ".mode" );
+   this->attributes[2].config       = CONFIG_INITIALIZE_AND_INTERMITTENT;
    this->attributes[2].rti_encoding = ENCODING_UNICODE_STRING;
 
-   this->attributes[3].FOM_name     = trick_MM->mm_strdup( "run_duration" );
-   trick_name_str                   = simconfig_name_str + string( ".run_duration" );
-   this->attributes[3].trick_name   = trick_MM->mm_strdup( trick_name_str.c_str() );
+   this->attributes[3].FOM_name     = "run_duration";
+   this->attributes[3].trick_name   = S_define_name + string( ".run_duration" );
+   this->attributes[3].config       = CONFIG_INITIALIZE_AND_INTERMITTENT;
    this->attributes[3].rti_encoding = ENCODING_LITTLE_ENDIAN;
 
-   this->attributes[4].FOM_name     = trick_MM->mm_strdup( "number_of_federates" );
-   trick_name_str                   = simconfig_name_str + string( ".number_of_federates" );
-   this->attributes[4].trick_name   = trick_MM->mm_strdup( trick_name_str.c_str() );
+   this->attributes[4].FOM_name     = "number_of_federates";
+   this->attributes[4].trick_name   = S_define_name + string( ".number_of_federates" );
+   this->attributes[4].config       = CONFIG_INITIALIZE_AND_INTERMITTENT;
    this->attributes[4].rti_encoding = ENCODING_LITTLE_ENDIAN;
 
-   this->attributes[5].FOM_name     = trick_MM->mm_strdup( "required_federates" );
-   trick_name_str                   = simconfig_name_str + string( ".required_federates" );
-   this->attributes[5].trick_name   = trick_MM->mm_strdup( trick_name_str.c_str() );
+   this->attributes[5].FOM_name     = "required_federates";
+   this->attributes[5].trick_name   = S_define_name + string( ".required_federates" );
+   this->attributes[5].config       = CONFIG_INITIALIZE_AND_INTERMITTENT;
    this->attributes[5].rti_encoding = ENCODING_UNICODE_STRING;
 
-   this->attributes[6].FOM_name     = trick_MM->mm_strdup( "start_year" );
-   trick_name_str                   = simconfig_name_str + string( ".start_year" );
-   this->attributes[6].trick_name   = trick_MM->mm_strdup( trick_name_str.c_str() );
+   this->attributes[6].FOM_name     = "start_year";
+   this->attributes[6].trick_name   = S_define_name + string( ".start_year" );
+   this->attributes[6].config       = CONFIG_INITIALIZE_AND_INTERMITTENT;
    this->attributes[6].rti_encoding = ENCODING_LITTLE_ENDIAN;
 
-   this->attributes[7].FOM_name     = trick_MM->mm_strdup( "start_seconds" );
-   trick_name_str                   = simconfig_name_str + string( ".start_seconds" );
-   this->attributes[7].trick_name   = trick_MM->mm_strdup( trick_name_str.c_str() );
+   this->attributes[7].FOM_name     = "start_seconds";
+   this->attributes[7].trick_name   = S_define_name + string( ".start_seconds" );
+   this->attributes[7].config       = CONFIG_INITIALIZE_AND_INTERMITTENT;
    this->attributes[7].rti_encoding = ENCODING_LITTLE_ENDIAN;
 
-   this->attributes[8].FOM_name     = trick_MM->mm_strdup( "DUT1" );
-   trick_name_str                   = simconfig_name_str + string( ".DUT1" );
-   this->attributes[8].trick_name   = trick_MM->mm_strdup( trick_name_str.c_str() );
+   this->attributes[8].FOM_name     = "DUT1";
+   this->attributes[8].trick_name   = S_define_name + string( ".DUT1" );
+   this->attributes[8].config       = CONFIG_INITIALIZE_AND_INTERMITTENT;
    this->attributes[8].rti_encoding = ENCODING_LITTLE_ENDIAN;
 
-   this->attributes[9].FOM_name     = trick_MM->mm_strdup( "deltaAT" );
-   trick_name_str                   = simconfig_name_str + string( ".deltaAT" );
-   this->attributes[9].trick_name   = trick_MM->mm_strdup( trick_name_str.c_str() );
+   this->attributes[9].FOM_name     = "deltaAT";
+   this->attributes[9].trick_name   = S_define_name + string( ".deltaAT" );
+   this->attributes[9].config       = CONFIG_INITIALIZE_AND_INTERMITTENT;
    this->attributes[9].rti_encoding = ENCODING_LITTLE_ENDIAN;
 }
 
@@ -258,26 +246,20 @@ void ExecutionConfiguration::configure_attributes()
 void ExecutionConfiguration::configure()
 {
    // Check to make sure we have a reference to the TrickHLA::FedAmb.
-   if ( manager == NULL ) {
-      ostringstream errmsg;
-      errmsg << "IMSim::ExecutionConfiguration::configure():" << __LINE__
-             << " ERROR: Unexpected NULL TrickHLA::Manager." << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( federate == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr TrickHLA::Federate.\n" );
    }
 
    // The Simulation Configuration object must have a name.
    if ( name.empty() ) {
-      ostringstream errmsg;
-      errmsg << "IMSim::ExecutionConfiguration::configure():" << __LINE__
-             << " ERROR: Simulation configuration must have a name!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Simulation configuration must have a name!\n" );
    }
 
    // Lag compensation is not supported for the Execution Configuration object.
    set_lag_compensation_type( LAG_COMPENSATION_NONE );
 
    // Ownership transfer will not be used for the Execution Configuration object.
-   ownership = NULL;
+   ownership = nullptr;
 
    // Make sure the ExecutionConfiguration attributes go out in
    // Receive-Order so that a late joining federate can get them.
@@ -287,7 +269,8 @@ void ExecutionConfiguration::configure()
 /*!
  * @job_class{scheduled}
  */
-void ExecutionConfiguration::set_imsim_control( IMSim::ExecutionControl *exec_control )
+void ExecutionConfiguration::set_imsim_control(
+   IMSim::ExecutionControl *exec_control )
 {
    execution_control = static_cast< TrickHLA::ExecutionControlBase * >( exec_control );
 }
@@ -300,11 +283,8 @@ IMSim::ExecutionControl *ExecutionConfiguration::get_imsim_control()
    IMSim::ExecutionControl *imsim_exec_cntrl;
 
    imsim_exec_cntrl = dynamic_cast< IMSim::ExecutionControl * >( execution_control );
-   if ( imsim_exec_cntrl == NULL ) {
-      ostringstream errmsg;
-      errmsg << "IMSim::ExecutionConfiguration::get_imsim_control():" << __LINE__
-             << " ERROR: Dynamic cast error from base class reference to IMSim reference!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( imsim_exec_cntrl == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Dynamic cast error from base class reference to IMSim reference!\n" );
    }
 
    return imsim_exec_cntrl;
@@ -317,16 +297,15 @@ void ExecutionConfiguration::pack()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONFIG ) ) {
       ostringstream msg;
-      msg << "=============================================================" << endl
-          << "IMSim::ExecutionConfiguration::pack():" << __LINE__ << endl
-          << "\t Current Scenario Time:   " << setprecision( 18 ) << execution_control->scenario_timeline->get_time() << endl
-          << "\t Current Simulation Time: " << the_exec->get_sim_time() << endl
-          << "\t Current HLA grant time:  " << get_federate()->get_granted_time().get_time_in_seconds() << endl
-          << "\t Current HLA request time:" << get_federate()->get_requested_time().get_time_in_seconds() << endl
-          << "............................................................." << endl;
+      msg << "\n"
+          << "\t Current Scenario Time:   " << setprecision( 18 ) << execution_control->scenario_timeline->get_time() << "\n"
+          << "\t Current Simulation Time: " << the_exec->get_sim_time() << "\n"
+          << "\t Current HLA grant time:  " << federate->get_granted_time().get_time_in_seconds() << "\n"
+          << "\t Current HLA request time:" << federate->get_requested_time().get_time_in_seconds() << "\n"
+          << ".............................................................\n";
       print_simconfig( msg );
-      msg << "=============================================================" << endl;
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      msg << "=============================================================\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 
@@ -337,16 +316,15 @@ void ExecutionConfiguration::unpack()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONFIG ) ) {
       ostringstream msg;
-      msg << "=============================================================" << endl
-          << "IMSim::ExecutionConfiguration::unpack():" << __LINE__ << endl
-          << "\t Current Scenario Time:   " << setprecision( 18 ) << execution_control->scenario_timeline->get_time() << endl
-          << "\t Current Simulation Time: " << the_exec->get_sim_time() << endl
-          << "\t Current HLA grant time:  " << get_federate()->get_granted_time().get_time_in_seconds() << endl
-          << "\t Current HLA request time:" << get_federate()->get_requested_time().get_time_in_seconds() << endl
-          << "............................................................." << endl;
+      msg << "\n"
+          << "\t Current Scenario Time:   " << setprecision( 18 ) << execution_control->scenario_timeline->get_time() << "\n"
+          << "\t Current Simulation Time: " << the_exec->get_sim_time() << "\n"
+          << "\t Current HLA grant time:  " << federate->get_granted_time().get_time_in_seconds() << "\n"
+          << "\t Current HLA request time:" << federate->get_requested_time().get_time_in_seconds() << "\n"
+          << ".............................................................\n";
       print_simconfig( msg );
-      msg << "=============================================================" << endl;
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      msg << "=============================================================\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Mark that we have a Simulation Configuration update with pending changes.
@@ -389,41 +367,36 @@ void ExecutionConfiguration::set_required_federates(
 void ExecutionConfiguration::setup_ref_attributes(
    TrickHLA::Packing *packing_obj )
 {
-   ostringstream errormsg;
-   errormsg << "IMSim::ExecutionConfiguration::setup_ref_attributes():" << __LINE__
-            << " ERROR: This routine does NOT work and should not be called!" << endl;
-   DebugHandler::terminate( errormsg.str() );
+   DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "This routine does NOT work and should not be called!\n" );
 }
 #pragma GCC diagnostic pop
 
 void ExecutionConfiguration::print_execution_configuration() const
 {
    ostringstream msg;
-   msg << "=============================================================" << endl
-       << "IMSim::ExecutionConfiguration::print_execution_configuration():" << __LINE__ << endl;
+   msg << "\n";
    print_simconfig( msg );
-   msg << "=============================================================" << endl;
-   message_publish( MSG_NORMAL, msg.str().c_str() );
+   msg << "=============================================================\n";
+   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
 }
 
 void ExecutionConfiguration::print_simconfig( std::ostream &stream ) const
 {
-   stream << "\t Object-Name:         '" << get_name() << "'" << endl
-          << "\t owner:               '" << owner << endl
-          << "\t scenario:            " << scenario << endl
-          << "\t mode:                " << mode << endl
-          << "\t run duration:        " << run_duration << endl
-          << "\t number of federates: " << number_of_federates << endl
-          << "\t required federates:  " << required_federates << endl
-          << "\t start year:          '" << start_year << endl
-          << "\t start seconds:       " << start_seconds << " (s)" << endl
-          << "\t DUT1:                " << DUT1 << " (s)" << endl
-          << "\t delta AT:            " << deltaAT << " (s)" << endl;
+   stream << "\t Object-Name:         '" << get_name() << "'\n"
+          << "\t owner:               '" << owner << "\n"
+          << "\t scenario:            " << scenario << "\n"
+          << "\t mode:                " << mode << "\n"
+          << "\t run duration:        " << run_duration << "\n"
+          << "\t number of federates: " << number_of_federates << "\n"
+          << "\t required federates:  " << required_federates << "\n"
+          << "\t start year:          '" << start_year << "\n"
+          << "\t start seconds:       " << start_seconds << " (s)\n"
+          << "\t DUT1:                " << DUT1 << " (s)\n"
+          << "\t delta AT:            " << deltaAT << " (s)\n";
 }
 
 bool ExecutionConfiguration::wait_for_update() // RETURN: -- None.
 {
-   Federate *federate = get_federate();
 
    // We can only receive the exec-configuration if we are not the master.
    if ( execution_control->is_master() ) {
@@ -431,14 +404,13 @@ bool ExecutionConfiguration::wait_for_update() // RETURN: -- None.
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONFIG ) ) {
-      message_publish( MSG_NORMAL, "IMSim::ExecutionConfiguration::wait_for_update():%d Waiting...\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Waiting...\n" );
    }
 
    // Make sure we have at least one piece of exec-config data we can receive.
    if ( any_remotely_owned_subscribed_init_attribute() ) {
 
-      SleepTimeout print_timer( federate->wait_status_time );
+      SleepTimeout print_timer;
       SleepTimeout sleep_timer( THLA_LOW_LATENCY_SLEEP_WAIT_IN_MICROS );
 
       // Wait for the data to arrive.
@@ -458,27 +430,24 @@ bool ExecutionConfiguration::wait_for_update() // RETURN: -- None.
                sleep_timer.reset();
                if ( !federate->is_execution_member() ) {
                   ostringstream errmsg;
-                  errmsg << "IMSim::ExecutionConfiguration::wait_for_update():" << __LINE__
-                         << " ERROR: Unexpectedly the Federate is no longer an execution member."
+                  errmsg << "Unexpectedly the Federate is no longer an execution member."
                          << " This means we are either not connected to the"
                          << " RTI or we are no longer joined to the federation"
                          << " execution because someone forced our resignation at"
-                         << " the Central RTI Component (CRC) level!" << endl;
-                  DebugHandler::terminate( errmsg.str() );
+                         << " the Central RTI Component (CRC) level!\n";
+                  DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                }
             }
 
             if ( print_timer.timeout( wallclock_time ) ) {
                print_timer.reset();
-               message_publish( MSG_NORMAL, "IMSim::ExecutionConfiguration::wait_for_update():%d Waiting...\n",
-                                __LINE__ );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Waiting...\n" );
             }
          }
       }
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONFIG ) ) {
-         message_publish( MSG_NORMAL, "IMSim::ExecutionConfiguration::wait_for_update():%d Received data.\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Received data.\n" );
       }
 
       // Receive the exec-config data from the master federate.
@@ -486,13 +455,12 @@ bool ExecutionConfiguration::wait_for_update() // RETURN: -- None.
 
    } else {
       ostringstream errmsg;
-      errmsg << "IMSim::ExecutionConfiguration::wait_for_update():" << __LINE__
-             << " ERROR: Execution-Configuration"
-             << " is not configured to receive at least one object attribute."
-             << " Make sure at least one 'exec_config' attribute has"
-             << " 'subscribe = true' set. Please check your input or modified-data"
-             << " files to make sure the 'subscribe' value is correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Execution Configuration is not configured to receive at least"
+             << " one object attribute. Make sure at least one 'exec_config'"
+             << " attribute has 'subscribe = true' set. Please check your input"
+             << " or modified-data files to make sure the 'subscribe' value is"
+             << " correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    return true;

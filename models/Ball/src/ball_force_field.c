@@ -3,7 +3,7 @@
 @file models/Ball/src/ball_force_field.c
 @brief Compute forces based on ball position.
 
-@detail
+@details
 - computes a relative vector from the ball to the force field origin
 - computes the unit vector in the direction of this relative vector
 - scales the unit vector by the magnitude of the constant force field)
@@ -39,22 +39,21 @@ NASA, Johnson Space Center\n
 */
 
 /* System include files. */
-#include <math.h>
-
-/* Trick include files. */
+#include <math.h> // IWYU pragma: keep
+// IWYU pragma: no_include <cmath>
 
 /* Model include files. */
-#include "../include/ball_force.h"
-#include "../include/ball_proto.h"
+#include "Ball/include/ball_force.h"
+#include "Ball/include/ball_proto.h"
+#include "Ball/include/ball_state.h"
 
 /*!
  * @job_class{derivative}
  */
 int ball_force_field(
-   BallForce *force,
-   BallState *state )
+   BallForce       *force,
+   BallState const *state )
 {
-
    /* GET SHORTHAND NOTATION FOR DATA STRUCTURES */
    BallForce_In const *FI = &( force->input );
    BallForce_Out      *FO = &( force->output );

@@ -34,17 +34,17 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstring>
-#include <ostream>
 #include <sstream>
+#include <string>
+// IWYU pragma: no_include <_string.h>
 
 // Trick includes.
-#include "trick/MemoryManager.hh"
-#include "trick/memorymanager_c_intf.h"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // TrickHLA includes.
 #include "TrickHLA/DebugHandler.hh"
+#include "TrickHLA/MemoryServices.hh"
+#include "TrickHLA/MemoryServices_impl.hh" // NOLINT(misc-include-cleaner)
 #include "TrickHLA/OpaqueBuffer.hh"
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/utils/Utilities.hh"
@@ -60,7 +60,7 @@ OpaqueBuffer::OpaqueBuffer()
      push_pos( 0 ),
      pull_pos( 0 ),
      capacity( 0 ),
-     buffer( NULL )
+     buffer( nullptr )
 {
    // Default to a buffer capacity of 1 for now just to make sure we have
    // a buffer allocated in Trick managed memory. This allows the buffer to
@@ -74,12 +74,11 @@ OpaqueBuffer::OpaqueBuffer()
  */
 OpaqueBuffer::~OpaqueBuffer() // RETURN: -- None.
 {
-   if ( buffer != NULL ) {
-      if ( trick_MM->delete_var( static_cast< void * >( buffer ) ) ) {
-         message_publish( MSG_WARNING, "OpaqueBuffer::~OpaqueBuffer():%d WARNING failed to delete Trick Memory for 'buffer'\n",
-                          __LINE__ );
+   if ( buffer != nullptr ) {
+      if ( !MemoryServices::delete_var( buffer ) ) {
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to delete Trick Memory for 'buffer'\n", MSG_WARNING );
       }
-      buffer   = NULL;
+      buffer   = nullptr;
       capacity = 0;
       push_pos = 0;
       pull_pos = 0;
@@ -89,7 +88,8 @@ OpaqueBuffer::~OpaqueBuffer() // RETURN: -- None.
 /*!
  * @job_class{initialization}
  */
-void OpaqueBuffer::set_byte_alignment( unsigned int const size )
+void OpaqueBuffer::set_byte_alignment(
+   unsigned int const size )
 {
    switch ( size ) {
       case 1:
@@ -102,9 +102,8 @@ void OpaqueBuffer::set_byte_alignment( unsigned int const size )
 
       default:
          ostringstream errmsg;
-         errmsg << "OpaqueBuffer::set_byte_alignment():" << __LINE__
-                << " ERROR: Unsupported byte alignment: " << size << "!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         errmsg << " Unsupported byte alignment: " << size << "!\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
    }
 }
@@ -127,37 +126,35 @@ void OpaqueBuffer::ensure_buffer_capacity(
 
    if ( requested_size > capacity ) {
       capacity = requested_size;
-      if ( buffer == NULL ) {
-         buffer = static_cast< unsigned char * >( TMM_declare_var_1d( "unsigned char", (int)capacity ) );
+      if ( buffer == nullptr ) {
+         buffer = MemoryServices::declare_var( buffer, capacity );
       } else {
-         buffer = static_cast< unsigned char * >( TMM_resize_array_1d_a( buffer, (int)capacity ) );
+         buffer = MemoryServices::resize_array( buffer, capacity );
       }
-   } else if ( buffer == NULL ) {
+   } else if ( buffer == nullptr ) {
       // Handle the case where the buffer has not been created yet and we
       // might have an invalid user capacity specified.
 
       // Make sure the capacity is at least the same size as the byte alignment.
       capacity = ( requested_size >= alignment ) ? requested_size : alignment;
-      buffer   = static_cast< unsigned char * >( TMM_declare_var_1d( "unsigned char", (int)capacity ) );
+      buffer   = MemoryServices::declare_var( buffer, capacity );
    }
 
-   if ( buffer == NULL ) {
+   if ( buffer == nullptr ) {
       ostringstream errmsg;
-      errmsg << "OpaqueBuffer::ensure_buffer_capacity():" << __LINE__
-             << " ERROR: Could not allocate memory for buffer for requested"
-             << " capacity " << capacity << "!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Could not allocate memory for buffer for requested"
+             << " capacity " << capacity << "!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 }
 
 void OpaqueBuffer::push_to_buffer(
    void const        *src,
-   size_t const       size,
+   std::size_t const  size,
    EncodingEnum const encoding )
 {
    if ( size == 0 ) {
-      message_publish( MSG_WARNING, "OpaqueBuffer::push_to_buffer():%d WARNING: Unexpected zero number of bytes to push into buffer!\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected zero number of bytes to push into buffer!\n", MSG_WARNING );
       return;
    }
 
@@ -173,12 +170,11 @@ void OpaqueBuffer::push_to_buffer(
    // Determine if we are overflowing the capacity of the buffer.
    if ( ( push_pos + size ) > capacity ) {
       ostringstream errmsg;
-      errmsg << "OpaqueBuffer::push_to_buffer():" << __LINE__
-             << " WARNING: Trying to push " << size << " bytes into the buffer at"
-             << " position " << push_pos << ", which exceeds the buffer capacity"
-             << " by " << ( ( push_pos + size ) - capacity ) << " bytes! Resizing the"
-             << " buffer to accommodate the data." << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      errmsg << "Trying to push " << size << " bytes into the buffer at position "
+             << push_pos << ", which exceeds the buffer capacity by "
+             << ( ( push_pos + size ) - capacity )
+             << " bytes! Resizing the buffer to accommodate the data.\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       ensure_buffer_capacity( push_pos + size );
    }
 
@@ -187,12 +183,11 @@ void OpaqueBuffer::push_to_buffer(
         && ( encoding != ENCODING_BIG_ENDIAN )
         && ( encoding != ENCODING_NONE ) ) {
       ostringstream errmsg;
-      errmsg << "OpaqueBuffer::push_to_buffer():" << __LINE__
-             << " WARNING: Unsupported 'encoding' " << encoding << ". It must be"
-             << " one of ENCODING_LITTLE_ENDIAN:" << ENCODING_LITTLE_ENDIAN
+      errmsg << "Unsupported 'encoding' " << encoding
+             << ". It must be one of ENCODING_LITTLE_ENDIAN:" << ENCODING_LITTLE_ENDIAN
              << ", ENCODING_BIG_ENDIAN:" << ENCODING_BIG_ENDIAN
-             << ", or ENCODING_NONE:" << ENCODING_NONE << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+             << ", or ENCODING_NONE:" << ENCODING_NONE << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    }
 
    // Copy the source data into the buffer and do a byte-swap if needed.
@@ -208,12 +203,11 @@ void OpaqueBuffer::push_to_buffer(
  */
 void OpaqueBuffer::pull_from_buffer(
    void              *dest,
-   size_t const       size,
+   std::size_t const  size,
    EncodingEnum const encoding )
 {
    if ( size == 0 ) {
-      message_publish( MSG_WARNING, "OpaqueBuffer::pull_from_buffer():%d WARNING: Unexpected zero number of bytes to pull from buffer!\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected zero number of bytes to pull from buffer!\n", MSG_WARNING );
       return;
    }
 
@@ -229,22 +223,20 @@ void OpaqueBuffer::pull_from_buffer(
    // Determine if we are overflowing the capacity of the buffer.
    if ( ( pull_pos + size ) > capacity ) {
       ostringstream errmsg;
-      errmsg << "OpaqueBuffer::pull_from_buffer():" << __LINE__
-             << " ERROR: Trying to pull " << size << " bytes from the buffer at"
+      errmsg << "Trying to pull " << size << " bytes from the buffer at"
              << " position " << pull_pos << ", which exceeds the end of the buffer"
-             << " by " << ( ( pull_pos + size ) - capacity ) << " bytes!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " by " << ( ( pull_pos + size ) - capacity ) << " bytes!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Display a warning if an unsupported encoding is used.
    if ( ( encoding != ENCODING_LITTLE_ENDIAN ) && ( encoding != ENCODING_BIG_ENDIAN ) && ( encoding != ENCODING_NONE ) ) {
       ostringstream errmsg;
-      errmsg << "OpaqueBuffer::pull_from_buffer():" << __LINE__
-             << " WARNING: Unsupported 'encoding' " << encoding << ". It must be"
-             << " one of ENCODING_LITTLE_ENDIAN:" << ENCODING_LITTLE_ENDIAN
+      errmsg << "Unsupported 'encoding' " << encoding
+             << ". It must be one of ENCODING_LITTLE_ENDIAN:" << ENCODING_LITTLE_ENDIAN
              << ", ENCODING_BIG_ENDIAN:" << ENCODING_BIG_ENDIAN
-             << ", or ENCODING_NONE:" << ENCODING_NONE << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+             << ", or ENCODING_NONE:" << ENCODING_NONE << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    }
 
    // Copy the data from the buffer into the destination and do a byte-swap
@@ -265,17 +257,17 @@ void OpaqueBuffer::push_pad_to_buffer(
    // Determine if we are overflowing the capacity of the buffer.
    if ( ( push_pos + pad_size ) > capacity ) {
       ostringstream errmsg;
-      errmsg << "OpaqueBuffer::push_pad_to_buffer():" << __LINE__
-             << " WARNING: Trying to push " << pad_size << " pad bytes into the"
-             << " buffer at position " << push_pos << ", which exceeds the buffer"
-             << " capacity by " << ( ( push_pos + pad_size ) - capacity ) << " bytes!"
-             << " Resizing the buffer to accommodate the data." << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      errmsg << "Trying to push " << pad_size
+             << " pad bytes into the buffer at position " << push_pos
+             << ", which exceeds the buffer capacity by "
+             << ( ( push_pos + pad_size ) - capacity )
+             << " bytes! Resizing the buffer to accommodate the data.\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       ensure_buffer_capacity( push_pos + pad_size );
    }
 
    // Add the pad bytes to the buffer.
-   memset( &buffer[push_pos], '\0', pad_size );
+   std::memset( &buffer[push_pos], '\0', pad_size );
 
    // Update buffer position where we push new data to next.
    push_pos += pad_size;
@@ -291,12 +283,11 @@ void OpaqueBuffer::pull_pad_from_buffer(
    // Determine if we are overflowing the capacity of the buffer.
    if ( ( pull_pos + pad_size ) > capacity ) {
       ostringstream errmsg;
-      errmsg << "OpaqueBuffer::pull_pad_from_buffer():" << __LINE__
-             << " ERROR: Trying to pull " << pad_size << " pad bytes from the"
+      errmsg << "Trying to pull " << pad_size << " pad bytes from the"
              << " buffer at position " << pull_pos << ", which exceeds the end of"
              << " the buffer by " << ( ( pull_pos + pad_size ) - capacity )
-             << " bytes!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " bytes!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Update the buffer position where we pull data from.
@@ -319,7 +310,7 @@ void OpaqueBuffer::byteswap_buffer_copy(
       // Do a byte-swap based on the size of the data.
       switch ( size ) {
          case 1: {
-            memcpy( dest, src, 1 ); // flawfinder: ignore
+            std::memcpy( dest, src, 1 ); // flawfinder: ignore
             break;
          }
          case 2: {
@@ -357,16 +348,14 @@ void OpaqueBuffer::byteswap_buffer_copy(
                ull_dest[0]                        = Utilities::byteswap_unsigned_long_long( ull_src[0] );
             } else {
                ostringstream errmsg;
-               errmsg << "OpaqueBuffer::byteswap_buffer_copy():"
-                      << __LINE__ << " ERROR: Don't know how to byteswap "
-                      << size << " bytes!" << endl;
-               DebugHandler::terminate( errmsg.str() );
+               errmsg << "Don't know how to byteswap " << size << " bytes!\n";
+               DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             }
             break;
          }
       }
    } else {
       // No byte-swap needed so just copy the data.
-      memcpy( dest, src, size ); // flawfinder: ignore
+      std::memcpy( dest, src, size ); // flawfinder: ignore
    }
 }

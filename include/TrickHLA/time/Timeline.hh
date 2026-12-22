@@ -33,10 +33,6 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_TIMELINE_HH
 #define TRICKHLA_TIMELINE_HH
 
-// System includes.
-#include <cfloat>
-#include <cstdint>
-
 namespace TrickHLA
 {
 
@@ -97,22 +93,6 @@ class Timeline
    virtual double get_epoch() const
    {
       return ( this->epoch );
-   }
-
-   /*! @brief Convert value to a time on the timeline with the minimum time resolution.
-    *  @return Returns the time in seconds on the timeline with the minimum resolution.
-    *  @param value The time value to convert. */
-   virtual double convert( double const value )
-   {
-      double const min_resolution = get_min_resolution();
-      if ( min_resolution > DBL_MIN ) {
-         // Compute the time in tics, which truncates to a fixed-point number.
-         int64_t const time_tics = (int64_t)( value / min_resolution );
-
-         // Convert to a time in seconds with the minimum time resolution.
-         return (double)( time_tics * min_resolution );
-      }
-      return ( value );
    }
 
   protected:

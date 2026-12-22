@@ -38,7 +38,6 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstdint>
-#include <string>
 
 // SpaceFOM includes.
 #include "SpaceFOM/Types.hh"
@@ -89,11 +88,10 @@ class MTRInteractionHandler : public TrickHLA::InteractionHandler
 
   public:
    // Public constructors and destructors.
-   /*! @brief Initialization constructor for the SpaceFOM MTRInteractionHandler class.
-    *  @param fed  TrickHLA::Federate associated with this MTRInteractionHandler instance. */
-   explicit MTRInteractionHandler( TrickHLA::Federate const *fed );
+   /*! @brief Default constructor for the SpaceFOM MTRInteractionHandler class. */
+   explicit MTRInteractionHandler();
    /*! @brief Destructor for the SpaceFOM MTRInteractionHandler class. */
-   virtual ~MTRInteractionHandler(); // Destructor.
+   virtual ~MTRInteractionHandler() override; // Destructor.
 
   public:
    // Working send and receive functions.
@@ -103,7 +101,7 @@ class MTRInteractionHandler : public TrickHLA::InteractionHandler
 
    /*! @brief Receive the HLA interaction.
     *  @param the_user_supplied_tag User supplied interaction tag. */
-   virtual void receive_interaction( RTI1516_NAMESPACE::VariableLengthData const &the_user_supplied_tag );
+   virtual void receive_interaction( RTI1516_NAMESPACE::VariableLengthData const &the_user_supplied_tag ) override;
 
    // Public utility functions.
    /*! @brief Set the associated name for this interaction handler.
@@ -134,10 +132,6 @@ class MTRInteractionHandler : public TrickHLA::InteractionHandler
 
   private:
    // Do not allow these constructors or assignment operator.
-   /*! @brief Default constructor for MTRInteractionHandler class.
-    *  @details This constructor is private to prevent instantiation without
-    *  an associated TrickHLA::Federate. */
-   MTRInteractionHandler();
    /*! @brief Copy constructor for MTRInteractionHandler class.
     *  @details This constructor is private to prevent inadvertent copies. */
    MTRInteractionHandler( MTRInteractionHandler const &rhs );

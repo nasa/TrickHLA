@@ -42,22 +42,20 @@ NASA, Johnson Space Center\n
 #ifndef SPACEFOM_REF_FRAME_BASE_HH
 #define SPACEFOM_REF_FRAME_BASE_HH
 
-#define NO_ENABLE_STC_ENCODER
-
 // System includes.
 #include <iostream>
-#include <string>
+
+// TrickHLA includes.
+#include "TrickHLA/CompileConfig.hh"
+#include "TrickHLA/Packing.hh"
 
 // SpaceFOM includes.
 #include "SpaceFOM/LRTreeNodeBase.hh"
 #include "SpaceFOM/RefFrameData.hh"
 #include "SpaceFOM/SpaceTimeCoordinateData.hh"
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
 #   include "SpaceFOM/SpaceTimeCoordinateEncoder.hh"
-#endif // USE_SPACEFOM_ENCODERS
-
-// TrickHLA includes.
-#include "TrickHLA/Packing.hh"
+#endif // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
 
 // Forward Declared Classes:  Since these classes are only used as references
 // through pointers, these classes are included as forward declarations. This
@@ -102,7 +100,7 @@ class RefFrameBase : public TrickHLA::Packing, public SpaceFOM::LRTreeNodeBase
    /*! @brief Default constructor for the SpaceFOM RefFrameBase class. */
    RefFrameBase();
    /*! @brief Destructor for the SpaceFOM RefFrameBase class. */
-   virtual ~RefFrameBase();
+   virtual ~RefFrameBase() override;
 
    // Default data.
    /*! @brief Sets up the attributes for a reference frame using default values.
@@ -110,8 +108,6 @@ class RefFrameBase : public TrickHLA::Packing, public SpaceFOM::LRTreeNodeBase
     *  @param sim_obj_name          Name of SimObject containing this reference frame.
     *  @param ref_frame_pkg_name    Name of the ReferenceFrame object in the SimObject.
     *  @param ref_frame_fed_name    Name of the ReferenceFrame instance in federation.
-    *  @param ref_frame_parent_name Name of the parent frame for this ReferenceFrame instance.
-    *  @param ref_frame_parent      Reference to parent frame for this ReferenceFrame instance.
     *  @param mngr_object           TrickHLA::Object associated with this reference frame.
     *  @param publish_attr          True to publish attributes, default will publish if create is true.
     *  @param subscribe_attr        True to subscribe attributes, default will subscribe if create if false.
@@ -120,22 +116,22 @@ class RefFrameBase : public TrickHLA::Packing, public SpaceFOM::LRTreeNodeBase
                              std::string const &sim_obj_name,
                              std::string const &ref_frame_pkg_name,
                              std::string const &ref_frame_fed_name,
-                             TrickHLA::Object  *mngr_object    = NULL,
+                             TrickHLA::Object  *mngr_object    = nullptr,
                              bool const         publish_attr   = false,
                              bool const         subscribe_attr = false );
 
    // Initialize the packing object.
    /*! @brief Finish the initialization of the RefFrame. */
-   virtual void initialize();
+   virtual void initialize() override;
 
    /*! @brief Initialization callback as part of the TrickHLA::Packing functions.
     *  @param obj Object associated with this packing class. */
-   virtual void initialize_callback( TrickHLA::Object *obj );
+   virtual void initialize_callback( TrickHLA::Object *obj ) override;
 
    // Access functions.
    /*! @brief Access function to set the HLA federation instance name for the reference frame.
     *  @param new_name Object instance name for this reference frame. */
-   virtual void set_name( std::string const &new_name );
+   virtual void set_name( std::string const &new_name ) override;
 
    /*! @brief Access function to get the HLA federation instance name for the reference frame.
     *  @return Object instance name for this reference frame. */
@@ -167,11 +163,12 @@ class RefFrameBase : public TrickHLA::Packing, public SpaceFOM::LRTreeNodeBase
    }
 
    /*! @brief Set this reference frame as the root reference frame.
-    *  @return True if set succeeded, false otherwise. */
-   virtual bool set_root( bool root_state );
+    *  @return True if set succeeded, false otherwise.
+    *  @param root_status Set this reference frame's root status state. */
+   virtual bool set_root( bool root_status ) override;
 
-   /*! @brief Get the current scenario time associated with the PhysicalEntity.
-    *  @return Current time associated with the PhysicalEntity. */
+   /*! @brief Get the current scenario time associated with the RefFrame.
+    *  @return Current time associated with the RefFrame. */
    double get_time() const
    {
       return packing_data.state.time;
@@ -185,11 +182,11 @@ class RefFrameBase : public TrickHLA::Packing, public SpaceFOM::LRTreeNodeBase
 
    // From the TrickHLA::Packing class.
    /*! @brief Called to pack the data before the data is sent to the RTI. */
-   virtual void pack();
+   virtual void pack() override;
 
    // From the TrickHLA::Packing class.
    /*! @brief Called to unpack the data after data is received from the RTI. */
-   virtual void unpack();
+   virtual void unpack() override;
 
    /*! @brief Packs the packing data object from the working data object(s),
     *  @details Called from the pack() function to pack the data from the working
@@ -217,9 +214,9 @@ class RefFrameBase : public TrickHLA::Packing, public SpaceFOM::LRTreeNodeBase
    RefFrameData packing_data; ///< @trick_units{--} Reference frame packing data.
 
    // Instantiate the Space/Time Coordinate encoder
-#if defined( USE_SPACEFOM_ENCODERS )
+#if defined( USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS )
    SpaceTimeCoordinateEncoder stc_encoder; ///< @trick_units{--} Encoder.
-#endif                                     // USE_SPACEFOM_ENCODERS
+#endif                                     // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
 
   private:
    // This object is not copyable

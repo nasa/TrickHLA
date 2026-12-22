@@ -16,7 +16,7 @@
 # Simulation and Graphics Branch, Mail Code ER7\n
 # Software, Robotics & Simulation Division\n
 # NASA, Johnson Space Center\n
-# # 2101 NASA Parkway, Houston, TX  77058
+# 2101 NASA Parkway, Houston, TX  77058
 # 
 # @python_module{ArtemisFOM}
 #
@@ -43,8 +43,7 @@ if trickhla_home not in sys.path :
    sys.path.append( trickhla_home )
 
 # Import the Ball Simulation Configuration class.
-from Modified_data.BallSimConfig import TrickSimConfig, BallSimConfig
-
+from Modified_data.BallSimConfig import BallSimConfig, TrickSimConfig
 
 #---------------------------------------------------------------------------
 # Configure the Ball simulation.

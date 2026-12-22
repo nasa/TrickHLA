@@ -23,6 +23,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{../../../source/TrickHLA/Object.cpp}
 @trick_link_dependency{../../../source/TrickHLA/Types.cpp}
 @trick_link_dependency{../../../source/TrickHLA/time/Int64BaseTime.cpp}
+@trick_link_dependency{../../../source/TrickHLA/utils/StringUtilities.cpp}
 @trick_link_dependency{simconfig/src/SimpleSimConfig.cpp}
 
 @revs_title
@@ -34,15 +35,12 @@ NASA, Johnson Space Center\n
 */
 
 // System include files.
-#include <iostream>
-#include <ostream>
 #include <sstream>
-#include <stdlib.h>
+#include <string>
 
 // Trick include files.
 #include "trick/MemoryManager.hh"
 #include "trick/exec_proto.h"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // TrickHLA include files.
@@ -51,6 +49,8 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/Object.hh"
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/time/Int64BaseTime.hh"
+#include "TrickHLA/time/Int64Time.hh"
+#include "TrickHLA/utils/StringUtilities.hh"
 
 // Model include files.
 #include "simconfig/include/SimpleSimConfig.hh"
@@ -66,8 +66,8 @@ SimpleSimConfig::SimpleSimConfig()
    : run_duration( 0.0 ),
      run_duration_base_time( 0L ),
      num_federates( 0 ),
-     required_federates( NULL ),
-     owner( NULL )
+     required_federates( nullptr ),
+     owner( nullptr )
 {
    return;
 }
@@ -77,20 +77,18 @@ SimpleSimConfig::SimpleSimConfig()
  */
 SimpleSimConfig::~SimpleSimConfig()
 {
-   if ( required_federates != NULL ) {
+   if ( required_federates != nullptr ) {
       if ( trick_MM->delete_var( static_cast< void * >( required_federates ) ) ) {
-         message_publish( MSG_WARNING, "TrickHLAModel::SimpleSimConfig::~SimpleSimConfig():%d WARNING failed to delete Trick Memory for 'required_federates'\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to delete Trick Memory for 'required_federates'\n", MSG_WARNING );
       }
-      required_federates = NULL;
+      required_federates = nullptr;
    }
 
-   if ( owner != NULL ) {
+   if ( owner != nullptr ) {
       if ( trick_MM->delete_var( static_cast< void * >( owner ) ) ) {
-         message_publish( MSG_WARNING, "TrickHLAModel::SimpleSimConfig::~SimpleSimConfig():%d WARNING failed to delete Trick Memory for 'owner'\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to delete Trick Memory for 'owner'\n", MSG_WARNING );
       }
-      owner = NULL;
+      owner = nullptr;
    }
 }
 
@@ -102,12 +100,11 @@ void SimpleSimConfig::configure(
    TrickHLA::KnownFederate *known_feds )
 {
    // Release the memory used by the required_federates c-string.
-   if ( required_federates != NULL ) {
+   if ( required_federates != nullptr ) {
       if ( trick_MM->delete_var( static_cast< void * >( required_federates ) ) ) {
-         message_publish( MSG_WARNING, "TrickHLAModel::SimpleSimConfig::initialize():%d WARNING failed to delete Trick Memory for 'required_federates'\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to delete Trick Memory for 'required_federates'\n", MSG_WARNING );
       }
-      required_federates = NULL;
+      required_federates = nullptr;
    }
 
    ostringstream fed_list;
@@ -119,7 +116,9 @@ void SimpleSimConfig::configure(
          if ( req_fed_cnt > 0 ) {
             fed_list << ",";
          }
-         fed_list << known_feds[i].name;
+         string fed_name;
+         StringUtilities::to_string( fed_name, known_feds[i].name );
+         fed_list << fed_name;
          ++req_fed_cnt;
       }
    }
@@ -151,10 +150,7 @@ void SimpleSimConfig::initialize()
 void SimpleSimConfig::pack()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "SimpleSimConfig::pack():" << __LINE__
-             << " ERROR: The initialize() function has not been called!\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
    }
 
    ostringstream msg;
@@ -169,8 +165,7 @@ void SimpleSimConfig::pack()
    // run_duration setting.
    if ( terminate_time >= 1.0e20 ) {
       if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_PACKING ) ) {
-         msg << "SimpleSimConfig::pack():" << __LINE__
-             << " Setting simulation termination time to "
+         msg << "Setting simulation termination time to "
              << run_duration << " seconds.\n";
       }
       exec_set_terminate_time( this->run_duration );
@@ -183,9 +178,7 @@ void SimpleSimConfig::pack()
       }
 
       if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_PACKING ) ) {
-         msg << "SimpleSimConfig::pack(:" << __LINE__
-             << " Setting simulation duration to "
-             << run_duration << " seconds.\n";
+         msg << "Setting simulation duration to " << run_duration << " seconds.\n";
       }
    }
 
@@ -193,26 +186,22 @@ void SimpleSimConfig::pack()
    this->run_duration_base_time = Int64BaseTime::to_base_time( this->run_duration );
 
    if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_PACKING ) ) {
-      msg << "SimpleSimConfig::pack():" << __LINE__ << "\n"
-          << "\t Object-Name:'" << object->get_name() << "'\n"
-          << "\t owner:'" << ( owner != NULL ? owner : "" ) << "'\n"
+      msg << "\n\t Object-Name:'" << object->get_name() << "'\n"
+          << "\t owner:'" << ( owner != nullptr ? owner : "" ) << "'\n"
           << "\t run_duration:" << run_duration << " seconds\n"
           << "\t run_duration_base_time:" << run_duration_base_time << " "
           << Int64BaseTime::get_base_unit() << "\n"
           << "\t num_federates:" << num_federates << "\n"
-          << "\t required_federates:'" << ( required_federates != NULL ? required_federates : "" ) << "'\n"
+          << "\t required_federates:'" << ( required_federates != nullptr ? required_federates : "" ) << "'\n"
           << "===================================================\n";
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 
 void SimpleSimConfig::unpack()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "SimpleSimConfig::unpack():" << __LINE__
-             << " ERROR: The initialize() function has not been called!\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
    }
 
    ostringstream msg;
@@ -227,23 +216,20 @@ void SimpleSimConfig::unpack()
    // run_duration setting.
    if ( run_duration >= 0.0 ) {
       if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_PACKING ) ) {
-         msg << "SimpleSimConfig::unpack():" << __LINE__
-             << " Setting simulation duration to "
-             << run_duration << " seconds.\n";
+         msg << " Setting simulation duration to " << run_duration << " seconds.\n";
       }
       exec_set_terminate_time( this->run_duration );
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_PACKING ) ) {
-      msg << "SimpleSimConfig::unpack():" << __LINE__ << "\n"
-          << "\t Object-Name:'" << object->get_name() << "'\n"
-          << "\t owner:'" << ( owner != NULL ? owner : "" ) << "'\n"
+      msg << "\n\t Object-Name:'" << object->get_name() << "'\n"
+          << "\t owner:'" << ( owner != nullptr ? owner : "" ) << "'\n"
           << "\t run_duration:" << run_duration << " seconds\n"
           << "\t run_duration_base_time:" << run_duration_base_time << " "
           << Int64BaseTime::get_base_unit() << "\n"
           << "\t num_federates:" << num_federates << "\n"
-          << "\t required_federates:'" << ( required_federates != NULL ? required_federates : "" ) << "'\n"
+          << "\t required_federates:'" << ( required_federates != nullptr ? required_federates : "" ) << "'\n"
           << "===================================================\n";
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }

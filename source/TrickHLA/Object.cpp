@@ -20,7 +20,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{DebugHandler.cpp}
 @trick_link_dependency{Federate.cpp}
 @trick_link_dependency{LagCompensation.cpp}
-@trick_link_dependency{Manager.cpp}
+@trick_link_dependency{ObjectServices.cpp}
 @trick_link_dependency{Object.cpp}
 @trick_link_dependency{ObjectDeletedHandler.cpp}
 @trick_link_dependency{OwnershipHandler.cpp}
@@ -29,6 +29,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{time/Int64BaseTime.cpp}
 @trick_link_dependency{time/Int64Interval.cpp}
 @trick_link_dependency{time/Int64Time.cpp}
+@trick_link_dependency{time/TimeManagementServices.cpp}
 @trick_link_dependency{utils/MutexLock.cpp}
 @trick_link_dependency{utils/MutexProtection.cpp}
 @trick_link_dependency{utils/SleepTimeout.cpp}
@@ -44,31 +45,30 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstdint>
-#include <cstdlib>
-#include <cstring>
-#include <ostream>
+#include <cstdlib> // IWYU pragma: keep
+#include <iomanip>
+#include <map>
 #include <pthread.h>
-#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
+// IWYU pragma: no_include <_stdlib.h>
 
 // Trick includes.
-#include "trick/MemoryManager.hh"
 #include "trick/exec_proto.h"
-#include "trick/memorymanager_c_intf.h"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // TrickHLA includes.
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
+#include "TrickHLA/Attribute.hh"
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
 #include "TrickHLA/Conditional.hh"
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/ExecutionControlBase.hh"
 #include "TrickHLA/Federate.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/LagCompensation.hh"
-#include "TrickHLA/Manager.hh"
+#include "TrickHLA/MemoryServices.hh"
+#include "TrickHLA/MemoryServices_impl.hh" // NOLINT(misc-include-cleaner)
 #include "TrickHLA/Object.hh"
 #include "TrickHLA/ObjectDeletedHandler.hh"
 #include "TrickHLA/OwnershipHandler.hh"
@@ -77,6 +77,8 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/time/Int64BaseTime.hh"
 #include "TrickHLA/time/Int64Interval.hh"
 #include "TrickHLA/time/Int64Time.hh"
+#include "TrickHLA/time/TimeManagementServices.hh"
+#include "TrickHLA/utils/MutexLock.hh"
 #include "TrickHLA/utils/MutexProtection.hh"
 #include "TrickHLA/utils/SleepTimeout.hh"
 #include "TrickHLA/utils/StringUtilities.hh"
@@ -91,12 +93,13 @@ NASA, Johnson Space Center\n
 #endif
 
 // HLA include files.
-#include "RTI/Enums.h"
+#include "RTI/Enums.h" // IWYU pragma: keep
 #include "RTI/Exception.h"
 #include "RTI/Handle.h"
 #include "RTI/RTIambassador.h"
 #include "RTI/Typedefs.h"
 #include "RTI/VariableLengthData.h"
+#include "RTI/time/HLAinteger64Time.h" // NOLINT(misc-include-cleaner)
 
 #if defined( IEEE_1516_2010 )
 #   pragma GCC diagnostic pop
@@ -105,20 +108,6 @@ NASA, Johnson Space Center\n
 using namespace RTI1516_NAMESPACE;
 using namespace std;
 using namespace TrickHLA;
-
-//-----------------------------------------------------------------
-// Enable/disable (verbose) debug printing
-//-----------------------------------------------------------------
-#define THLA_OBJ_DEBUG 0
-#define THLA_OBJ_DEBUG_SEND 0
-#define THLA_OBJ_DEBUG_RECEIVE 0
-#define THLA_OBJ_OWNERSHIP_DEBUG 0
-
-//-----------------------------------------------------------------
-// Enable/disable debug printing when the object is valid but we do
-// not have a data update for it...
-//-----------------------------------------------------------------
-#define THLA_OBJ_DEBUG_VALID_OBJECT_RECEIVE 0
 
 /*!
  * @job_class{initialization}
@@ -133,22 +122,21 @@ Object::Object()
      blocking_cyclic_read( false ),
      thread_ids(),
      attr_count( 0 ),
-     attributes( NULL ),
-     lag_comp( NULL ),
+     attributes( nullptr ),
+     lag_comp( nullptr ),
      lag_comp_type( LAG_COMPENSATION_NONE ),
-     packing( NULL ),
-     ownership( NULL ),
-     deleted( NULL ),
-     conditional( NULL ),
+     packing( nullptr ),
+     ownership( nullptr ),
+     deleted( nullptr ),
+     conditional( nullptr ),
      thread_ids_array_count( 0 ),
-     thread_ids_array( NULL ),
+     thread_ids_array( nullptr ),
      process_object_deleted_from_RTI( false ),
      object_deleted_from_RTI( false ),
      push_mutex(),
      ownership_mutex(),
      send_mutex(),
      receive_mutex(),
-     clock(),
      name_registered( false ),
      changed( false ),
      attr_update_requested( false ),
@@ -160,25 +148,24 @@ Object::Object()
      divest_requested( false ),
      ownership_acquired( false ),
      attribute_FOM_names(),
-     manager( NULL ),
      reflected_attributes_queue(),
      thla_attribute_map(),
      class_handle(),
      instance_handle(),
+     federate( nullptr ),
      elapsed_time_stats()
 {
 #ifdef TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
    this->send_count    = 0;
    this->receive_count = 0;
-#endif
+#endif // TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
 
    // Make sure we allocate the map.
    this->attribute_values_map = new AttributeHandleValueMap();
 }
 
 /*!
- * @details Frees memory allocated, and remove this object from the federation
- * execution.
+ * @details Clean up this object as appropriate.
  * @job_class{shutdown}
  */
 Object::~Object()
@@ -194,22 +181,24 @@ Object::~Object()
       // blocking threads go.
       set_to_unblocking_cyclic_reads();
 
-      if ( this->thread_ids_array != NULL ) {
-         if ( trick_MM->delete_var( static_cast< void * >( this->thread_ids_array ) ) ) {
-            message_publish( MSG_WARNING, "Object::~Object():%d WARNING failed to delete Trick Memory for 'this->thread_ids_array'\n",
-                             __LINE__ );
+      if ( this->thread_ids_array != nullptr
+           && MemoryServices::is_alloced( this->thread_ids_array ) ) {
+         if ( !MemoryServices::delete_var( this->thread_ids_array ) ) {
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                         "Failed to delete Trick Memory for 'this->thread_ids_array'\n",
+                                         MSG_WARNING );
          }
-         this->thread_ids_array       = NULL;
+         this->thread_ids_array       = nullptr;
          this->thread_ids_array_count = 0;
       }
 
       // FIXME: There is a problem with deleting attribute_values_map?
-      if ( attribute_values_map != NULL ) {
+      if ( attribute_values_map != nullptr ) {
          if ( !attribute_values_map->empty() ) {
             attribute_values_map->clear();
          }
          delete attribute_values_map;
-         attribute_values_map = NULL;
+         attribute_values_map = nullptr;
       }
 
       thla_attribute_map.clear();
@@ -228,139 +217,131 @@ Object::~Object()
  * @job_class{initialization}
  */
 void Object::initialize(
-   Manager *trickhla_mgr )
+   Federate *fed )
 {
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-   if ( trickhla_mgr == NULL ) {
-      ostringstream errmsg;
-      errmsg << "Object::initialize():" << __LINE__
-             << " ERROR: Unexpected NULL TrickHLA-Manager!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+   this->federate = fed;
+
+   // FIXME: This needs to me switched to use the Federate and then access the
+   // services from the Federate instance.
+   if ( federate == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                               "Unexpected nullptr TrickHLA::Federate!\n" );
    }
-   this->manager = trickhla_mgr;
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
       ostringstream msg;
-      msg << "Object::initialize():" << __LINE__
-          << " Name:'" << name << "' FOM_name:'" << get_FOM_name()
+      msg << "Name:'" << name << "' FOM_name:'" << get_FOM_name()
           << "' create_HLA_instance:"
-          << ( is_create_HLA_instance() ? "True" : "False" ) << endl;
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+          << ( is_create_HLA_instance() ? "True" : "False" ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Make sure we have a valid object instance name if the user has indicated
    // that we are creating the HLA instance or if the instance name is required.
    if ( ( is_create_HLA_instance() || is_name_required() ) && name.empty() ) {
       ostringstream errmsg;
-      errmsg << "Object::initialize():" << __LINE__
-             << " ERROR: Missing Object Name. Please check your input or modified-data"
+      errmsg << "Missing Object Name. Please check your input or modified-data"
              << " files to make sure the object name is correctly specified."
              << " A valid object instance name is required if you are creating"
              << " an HLA instance of this object (i.e. 'create_HLA_instance'"
              << " field is set to true) or if the 'name_required' field is set"
-             << " to true, which is the default." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " to true, which is the default.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Make sure we have a valid object FOM name.
    if ( FOM_name.empty() ) {
       ostringstream errmsg;
-      errmsg << "Object::initialize():" << __LINE__
-             << " ERROR: Object '" << name << "' is missing the Object FOM Name."
+      errmsg << "Object '" << name << "' is missing the Object FOM Name."
              << " Please check your input or modified-data files to make sure"
-             << " the object FOM name is correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " the object FOM name is correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Do a bounds check on the 'lag_comp_type' value.
-   if ( ( lag_comp_type < LAG_COMPENSATION_FIRST_VALUE ) || ( lag_comp_type > LAG_COMPENSATION_LAST_VALUE ) ) {
+   if ( ( lag_comp_type < LAG_COMPENSATION_FIRST_VALUE )
+        || ( lag_comp_type > LAG_COMPENSATION_LAST_VALUE ) ) {
       ostringstream errmsg;
-      errmsg << "Object::initialize():" << __LINE__
-             << " ERROR: For object '" << name << "', the Lag-Compensation Type"
+      errmsg << "Object '" << name << "', the Lag-Compensation Type"
              << " setting 'lag_comp_type' has a value that is out of the valid"
              << " range of " << LAG_COMPENSATION_FIRST_VALUE << " to "
              << LAG_COMPENSATION_LAST_VALUE << ". Please check your input"
              << " or modified-data files to make sure the 'lag_comp_type' value"
-             << " is correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " is correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Make sure we have a lag compensation object if lag-compensation is specified.
-   if ( ( lag_comp_type != LAG_COMPENSATION_NONE ) && ( lag_comp == NULL ) ) {
+   if ( ( lag_comp_type != LAG_COMPENSATION_NONE ) && ( lag_comp == nullptr ) ) {
       ostringstream errmsg;
-      errmsg << "Object::initialize():" << __LINE__
-             << " ERROR: For object '" << name << "', Lag-Compensation 'lag_comp_type'"
-             << " is specified, but 'lag_comp' is NULL! Please check your input"
+      errmsg << "Object '" << name << "', Lag-Compensation 'lag_comp_type'"
+             << " is specified, but 'lag_comp' is nullptr! Please check your input"
              << " or modified-data files to make sure the Lag-Compensation type"
-             << " and object are correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " and object are correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // If we have an attribute count but no attributes then let the user know.
-   if ( ( attr_count > 0 ) && ( attributes == NULL ) ) {
+   if ( ( attr_count > 0 ) && ( attributes == nullptr ) ) {
       ostringstream errmsg;
-      errmsg << "Object::initialize():" << __LINE__
-             << " ERROR: For object '" << name << "', the 'attr_count' is "
+      errmsg << "Object '" << name << "', the 'attr_count' is "
              << attr_count << " but no 'attributes' are"
              << " specified. Please check your input or modified-data files to"
-             << " make sure the attributes are correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " make sure the attributes are correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // If we have attributes but the attribute-count is invalid then let
    // the user know.
-   if ( ( attr_count <= 0 ) && ( attributes != NULL ) ) {
+   if ( ( attr_count <= 0 ) && ( attributes != nullptr ) ) {
       ostringstream errmsg;
-      errmsg << "Object::initialize():" << __LINE__
-             << " ERROR: For object '" << name << "', the 'attr_count' is "
+      errmsg << "Object '" << name << "', the 'attr_count' is "
              << attr_count << " but 'attributes' have been"
              << " specified. Please check your input or modified-data files to"
-             << " make sure the attributes are correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " make sure the attributes are correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // If the user specified a packing object then make sure it extends the
    // Packing virtual class.
-   if ( ( packing != NULL ) && ( dynamic_cast< Packing * >( packing ) == NULL ) ) {
+   if ( ( packing != nullptr ) && ( dynamic_cast< Packing * >( packing ) == nullptr ) ) {
       ostringstream errmsg;
-      errmsg << "Object::initialize():" << __LINE__
-             << " ERROR: For object '" << name << "',"
+      errmsg << "Object '" << name << "',"
              << " the 'packing' setting does not point to a class that"
              << " extends the Packing class. Please check your input"
              << " or modified-data files to make sure the attributes are"
-             << " correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // If the user specified ownership handler object then make sure it extends
    // the OwnershipHandler virtual class.
-   if ( ( ownership != NULL ) && ( dynamic_cast< OwnershipHandler * >( ownership ) == NULL ) ) {
+   if ( ( ownership != nullptr ) && ( dynamic_cast< OwnershipHandler * >( ownership ) == nullptr ) ) {
       ostringstream errmsg;
-      errmsg << "Object::initialize():" << __LINE__
-             << " ERROR: For object '" << name << "',"
+      errmsg << "Object '" << name << "',"
              << " the 'ownership' setting does not point to a class that"
              << " extends the OwnershipHandler class. Please check"
              << " your input or modified-data files to make sure the"
-             << " attributes are correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " attributes are correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // If the user specified a resignation identification object then make sure
    // it extends the ObjectDeletedHandler virtual class.
-   if ( ( deleted != NULL ) && ( dynamic_cast< ObjectDeletedHandler * >( deleted ) == NULL ) ) {
+   if ( ( deleted != nullptr ) && ( dynamic_cast< ObjectDeletedHandler * >( deleted ) == nullptr ) ) {
       ostringstream errmsg;
-      errmsg << "Object::initialize():" << __LINE__
-             << " ERROR: For object '" << name << "', the 'deleted' setting does not"
+      errmsg << "Object '" << name << "', the 'deleted' setting does not"
              << " point to a class that extends the ObjectDeletedHandler"
              << " class. Please check your input or modified-data files to make"
-             << " sure the attributes are correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " sure the attributes are correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Reset the TrickHLA Attributes count if it is negative or if there
    // are no attributes.
-   if ( ( this->attr_count < 0 ) || ( attributes == NULL ) ) {
+   if ( ( this->attr_count < 0 ) || ( attributes == nullptr ) ) {
       this->attr_count = 0;
    }
 
@@ -381,87 +362,81 @@ void Object::initialize(
       }
       if ( any_cyclic_attr && any_zero_lookahead_attr ) {
          ostringstream errmsg;
-         errmsg << "Object::initialize():" << __LINE__
-                << " ERROR: For object '" << name << "', detected Attributes"
+         errmsg << "Object '" << name << "', detected Attributes"
                 << " with a mix of CONFIG_CYCLIC and CONFIG_ZERO_LOOKAHEAD for"
                 << " the 'config' setting, which can lead to deadlock. Please"
                 << " configure all the Attributes of this object to use one of"
                 << " CONFIG_CYCLIC, CONFIG_ZERO_LOOKAHEAD or CONFIG_BLOCKING_IO"
-                << " for the Attribute 'config' setting." << endl;
-         DebugHandler::terminate( errmsg.str() );
+                << " for the Attribute 'config' setting.\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
       if ( any_cyclic_attr && any_blocking_io_attr ) {
          ostringstream errmsg;
-         errmsg << "Object::initialize():" << __LINE__
-                << " ERROR: For object '" << name << "', detected Attributes"
+         errmsg << "Object '" << name << "', detected Attributes"
                 << " with a mix of CONFIG_CYCLIC and CONFIG_BLOCKING_IO for"
                 << " the 'config' setting, which can lead to deadlock. Please"
                 << " configure all the Attributes of this object to use one of"
                 << " CONFIG_CYCLIC, CONFIG_ZERO_LOOKAHEAD or CONFIG_BLOCKING_IO"
-                << " for the Attribute 'config' setting." << endl;
-         DebugHandler::terminate( errmsg.str() );
+                << " for the Attribute 'config' setting.\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
       if ( any_zero_lookahead_attr && any_blocking_io_attr ) {
          ostringstream errmsg;
-         errmsg << "Object::initialize():" << __LINE__
-                << " ERROR: For object '" << name << "', detected Attributes"
+         errmsg << "Object '" << name << "', detected Attributes"
                 << " with a mix of CONFIG_ZERO_LOOKAHEAD and CONFIG_BLOCKING_IO for"
                 << " the 'config' setting, which can lead to deadlock. Please"
                 << " configure all the Attributes of this object to use one of"
                 << " CONFIG_CYCLIC, CONFIG_ZERO_LOOKAHEAD or CONFIG_BLOCKING_IO"
-                << " for the Attribute 'config' setting." << endl;
-         DebugHandler::terminate( errmsg.str() );
+                << " for the Attribute 'config' setting.\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
    }
 
    // If any attribute is configured for zero-lookahead then lag compensation
    // cannot be specified because zero-lookahead avoids any latency in the data
    // transfer (i.e. intra-frame).
-   if ( any_zero_lookahead_attr && ( lag_comp != NULL ) && ( lag_comp_type != LAG_COMPENSATION_NONE ) ) {
+   if ( any_zero_lookahead_attr && ( lag_comp != nullptr ) && ( lag_comp_type != LAG_COMPENSATION_NONE ) ) {
       ostringstream errmsg;
-      errmsg << "Object::initialize():" << __LINE__
-             << " ERROR: For object '" << name << "', detected Attributes"
+      errmsg << "Object '" << name << "', detected Attributes"
              << " with a 'config' setting of CONFIG_ZERO_LOOKAHEAD but a"
              << " Lag-Compensation 'lag_comp' callback has also been specified"
              << " with a 'lag_comp_type' setting that is not LAG_COMPENSATION_NONE!"
              << " Please check your input or modified-data files to make sure"
              << " the Lag-Compensation type 'lag_comp_type' is set to"
              << " LAG_COMPENSATION_NONE to disable Lag-Compensation when using"
-             << " zero-lookahead configured object attributes." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " zero-lookahead configured object attributes.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // If any attribute is configured for blocking I/O then lag compensation
    // cannot be specified because blocking I/O avoids any latency in the data
    // transfer (i.e. intra-frame).
-   if ( any_blocking_io_attr && ( lag_comp != NULL ) && ( lag_comp_type != LAG_COMPENSATION_NONE ) ) {
+   if ( any_blocking_io_attr && ( lag_comp != nullptr ) && ( lag_comp_type != LAG_COMPENSATION_NONE ) ) {
       ostringstream errmsg;
-      errmsg << "Object::initialize():" << __LINE__
-             << " ERROR: For object '" << name << "', detected Attributes"
+      errmsg << "Object '" << name << "', detected Attributes"
              << " with a 'config' setting of CONFIG_BLOCKING_IO but a"
              << " Lag-Compensation 'lag_comp' callback has also been specified"
              << " with a 'lag_comp_type' setting that is not LAG_COMPENSATION_NONE!"
              << " Please check your input or modified-data files to make sure"
              << " the Lag-Compensation type 'lag_comp_type' is set to"
              << " LAG_COMPENSATION_NONE to disable Lag-Compensation when using"
-             << " blocking I/O configured object attributes." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " blocking I/O configured object attributes.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // If any attribute is configured for zero-lookahead then the federate must
    // also be configured for a lookahead time of zero.
-   if ( any_zero_lookahead_attr && !get_federate()->is_zero_lookahead_time() ) {
+   if ( any_zero_lookahead_attr && !federate->get_time_management_service()->is_zero_lookahead_time() ) {
       ostringstream errmsg;
-      errmsg << "Object::initialize():" << __LINE__
-             << " ERROR: For object '" << name << "', detected Attributes"
+      errmsg << "Object '" << name << "', detected Attributes"
              << " with a 'config' setting of CONFIG_ZERO_LOOKAHEAD but the"
              << " federate has been configured with a non-zero lookahead time of "
-             << get_federate()->get_lookahead().get_time_in_seconds() << " seconds ("
-             << get_federate()->get_lookahead().get_base_time() << " "
+             << federate->get_lookahead().get_time_in_seconds() << " seconds ("
+             << federate->get_lookahead().get_base_time() << " "
              << Int64BaseTime::get_base_unit() << "). The lookahead time must be"
              << " set to zero to support zero-lookahead data exchanges, which"
-             << " is what this object is configured for." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " is what this object is configured for.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // TODO: Get the preferred order by parsing the FOM.
@@ -492,12 +467,11 @@ void Object::initialize(
       // the string constructor if we had a null FOM-name.
       if ( attributes[i].get_FOM_name().empty() ) {
          ostringstream errmsg;
-         errmsg << "Object::initialize():" << __LINE__
-                << " ERROR: Object '" << name << "' has a missing Attribute"
+         errmsg << "Object '" << name << "' has a missing Attribute"
                 << " FOM Name at array index " << i << ". Please check your input"
                 << " or modified-data files to make sure the object attribute"
-                << " FOM name is correctly specified." << endl;
-         DebugHandler::terminate( errmsg.str() );
+                << " FOM name is correctly specified.\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
 
       // Since Object updates are sent as a AttributeHandleValueMap there can be
@@ -506,14 +480,13 @@ void Object::initialize(
          if ( !attributes[k].get_FOM_name().empty()
               && ( attributes[i].get_FOM_name() == attributes[k].get_FOM_name() ) ) {
             ostringstream errmsg;
-            errmsg << "Object::initialize():" << __LINE__
-                   << " ERROR: Object '" << name << "' has Attributes at"
+            errmsg << "Object '" << name << "' has Attributes at"
                    << " array indexes " << i << " and " << k
                    << " that have the same FOM Name '" << attributes[i].get_FOM_name()
                    << "'. Please check your input or modified-data files to"
                    << " make sure the object attributes do not use duplicate"
-                   << " FOM names." << endl;
-            DebugHandler::terminate( errmsg.str() );
+                   << " FOM names.\n";
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          }
       }
 
@@ -523,52 +496,41 @@ void Object::initialize(
 
    // If the user specified a lag_comp object then make sure it extends the
    // LagCompensation virtual class.
-   if ( ( lag_comp != NULL ) && ( dynamic_cast< LagCompensation * >( lag_comp ) == NULL ) ) {
+   if ( ( lag_comp != nullptr ) && ( dynamic_cast< LagCompensation * >( lag_comp ) == nullptr ) ) {
       ostringstream errmsg;
-      errmsg << "Object::initialize():" << __LINE__
-             << " ERROR: For object '" << name << "', the 'lag_comp' setting does not"
+      errmsg << "Object '" << name << "', the 'lag_comp' setting does not"
              << " point to a class that extends the LagCompensation"
              << " class. Please check your input or modified-data files to make"
-             << " sure the attributes are correctly specified." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " sure the attributes are correctly specified.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Initialize the Packing handler.
-   if ( packing != NULL ) {
+   if ( packing != nullptr ) {
       packing->initialize_callback( this );
    }
 
    // Initialize the Lag-Compensation handler.
-   if ( lag_comp != NULL ) {
+   if ( lag_comp != nullptr ) {
       lag_comp->initialize_callback( this );
    }
 
    // Initialize the Conditional handler.
-   if ( conditional != NULL ) {
+   if ( conditional != nullptr ) {
       conditional->initialize_callback( this );
    }
 
    // Initialize the Ownership handler.
-   if ( ownership != NULL ) {
+   if ( ownership != nullptr ) {
       ownership->initialize_callback( this );
    }
 
    // Initialize the deleted object instance handler.
-   if ( deleted != NULL ) {
+   if ( deleted != nullptr ) {
       deleted->initialize_callback( this );
    }
 
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-}
-
-Federate *Object::get_federate() const
-{
-   return ( ( this->manager != NULL ) ? manager->get_federate() : NULL );
-}
-
-RTIambassador *Object::get_RTI_ambassador() const
-{
-   return get_federate()->get_RTI_ambassador();
 }
 
 /*!
@@ -578,114 +540,62 @@ RTIambassador *Object::get_RTI_ambassador() const
 void Object::remove()
 {
    // Only delete it if we locally own it.
-   if ( !removed_instance && is_create_HLA_instance() && is_shutdown_called() ) {
+   if ( !removed_instance && is_create_HLA_instance() && federate->is_shutdown_called() ) {
 
       // Macro to save the FPU Control Word register value.
       TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
       // Get the RTI-Ambassador.
-      RTIambassador *rti_amb = get_RTI_ambassador();
+      RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
-      if ( rti_amb == NULL ) {
+      if ( rti_amb == nullptr ) {
          TRICKHLA_RESTORE_FPU_CONTROL_WORD;
          TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-         message_publish( MSG_WARNING, "Object::remove():%d Unexpected NULL RTIambassador.\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
          return;
       }
 
       // This call returns an event retraction handle but we don't
       // support event retraction so no need to store it.
       try {
+         // Only delete an object instance that has a valid instance handle.
+         if ( is_instance_handle_valid() && federate->is_execution_member() ) {
+            TimeManagementServices const *time_service = federate->get_time_management_service();
 
-         Federate *federate = get_federate();
-         if ( federate != NULL ) {
-            // Only delete an object instance that has a valid instance handle.
-            if ( is_instance_handle_valid() && federate->is_execution_member() ) {
-
-               // Delete the object instance at a specific time if we are
-               // time-regulating.
-               if ( federate->in_time_regulating_state() ) {
-                  Int64Time const update_time( get_federate()->get_granted_time()
-                                               + get_federate()->get_lookahead() );
-                  rti_amb->deleteObjectInstance( instance_handle,
-                                                 TrickHLA::EMPTY_USER_SUPPLIED_TAG,
-                                                 update_time.get() );
-               } else {
-                  rti_amb->deleteObjectInstance( instance_handle,
-                                                 TrickHLA::EMPTY_USER_SUPPLIED_TAG );
-               }
+            // Delete the object instance at a specific time if we are
+            // time-regulating.
+            if ( time_service->in_time_regulating_state() ) {
+               Int64Time const update_time( time_service->get_granted_time()
+                                            + time_service->get_lookahead() );
+               rti_amb->deleteObjectInstance( instance_handle,
+                                              TrickHLA::EMPTY_USER_SUPPLIED_TAG,
+                                              update_time.get() );
+            } else {
+               rti_amb->deleteObjectInstance( instance_handle,
+                                              TrickHLA::EMPTY_USER_SUPPLIED_TAG );
             }
          }
       } catch ( DeletePrivilegeNotHeld const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::remove():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " DeletePrivilegeNotHeld: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( ObjectInstanceNotKnown const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::remove():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " ObjectInstanceNotKnown: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( FederateNotExecutionMember const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::remove():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " FederateNotExecutionMember: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( SaveInProgress const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::remove():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " SaveInProgress: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RestoreInProgress const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::remove():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " RestoreInProgress: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( NotConnected const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::remove():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " NotConnected: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
-         Federate *federate = get_federate();
-         if ( federate != NULL ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
+         if ( federate != nullptr ) {
             federate->set_connection_lost();
          }
       } catch ( RTIinternalError const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::remove():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " RTIinternalError: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::remove():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " Exception: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       }
 
       // Macro to restore the saved FPU Control Word register value.
@@ -726,9 +636,10 @@ void Object::remove_object_instance()
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
       string id_str;
       StringUtilities::to_string( id_str, instance_handle );
-      message_publish( MSG_NORMAL, "Object::remove_object_instance():%d Object '%s' Instance-ID:%s Valid-ID:%s\n",
-                       __LINE__, get_name().c_str(),
-                       id_str.c_str(), ( is_instance_handle_valid() ? "Yes" : "No" ) );
+      ostringstream msg;
+      msg << "Object '" << get_name() << "' Instance-Handle:" << id_str
+          << " Valid-Handle:" << ( is_instance_handle_valid() ? "Yes" : "No" ) << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 
@@ -743,13 +654,14 @@ void Object::process_deleted_object()
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
          string id_str;
          StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_NORMAL, "Object::process_deleted_object():%d Object '%s' Instance-ID:%s Valid-ID:%s\n",
-                          __LINE__, get_name().c_str(),
-                          id_str.c_str(), ( is_instance_handle_valid() ? "Yes" : "No" ) );
+         ostringstream msg;
+         msg << "Object '" << get_name() << "' Instance-Handle:" << id_str
+             << " Valid-Handle:" << ( is_instance_handle_valid() ? "Yes" : "No" ) << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       // If the callback class has been defined, call it...
-      if ( ( deleted != NULL ) && ( dynamic_cast< ObjectDeletedHandler * >( deleted ) != NULL ) ) {
+      if ( ( deleted != nullptr ) && ( dynamic_cast< ObjectDeletedHandler * >( deleted ) != nullptr ) ) {
          deleted->deleted();
       }
    }
@@ -771,8 +683,7 @@ void Object::mark_all_attributes_as_nonlocal()
       string id_str;
       StringUtilities::to_string( id_str, instance_handle );
 
-      msg << "Object::mark_all_attributes_as_nonlocal():"
-          << __LINE__ << endl
+      msg << "\n"
           << "  Object:'" << get_name() << "'"
           << " FOM-Name:'" << get_FOM_name()
           << " Instance-ID:" << id_str;
@@ -782,7 +693,7 @@ void Object::mark_all_attributes_as_nonlocal()
          attributes[i].unmark_locally_owned();
       }
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         msg << endl
+         msg << "\n"
              << "   " << ( i + 1 ) << "/" << attr_count
              << " FOM-Attribute:'" << attributes[i].get_FOM_name() << "'"
              << " Trick-Name:'" << attributes[i].get_trick_name() << "'"
@@ -790,8 +701,8 @@ void Object::mark_all_attributes_as_nonlocal()
       }
    }
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-      msg << endl;
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      msg << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 
@@ -804,21 +715,22 @@ void Object::publish_object_attributes()
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
    // Get the RTI-Ambassador.
-   RTIambassador *rti_amb = get_RTI_ambassador();
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
    // Publish our associated CLASS & attributes
-   if ( rti_amb == NULL ) {
+   if ( rti_amb == nullptr ) {
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-      message_publish( MSG_WARNING, "Object::publish_object_attributes():%d Unexpected NULL RTIambassador.\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
       return;
    }
 
    if ( ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) && any_attribute_published() ) {
-      message_publish( MSG_NORMAL, "Object::publish_object_attributes():%d For object '%s'.\n",
-                       __LINE__, get_name().c_str() );
+      ostringstream msg;
+      msg << "Object '" << get_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    try {
@@ -835,73 +747,24 @@ void Object::publish_object_attributes()
          rti_amb->publishObjectClassAttributes( this->class_handle, attrs );
       }
    } catch ( ObjectClassNotDefined const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::publish_object_attributes():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " ObjectClassNotDefined: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( AttributeNotDefined const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::publish_object_attributes():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " AttributeNotDefined: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( FederateNotExecutionMember const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::publish_object_attributes():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " FederateNotExecutionMember: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( SaveInProgress const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::publish_object_attributes():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " SaveInProgress: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RestoreInProgress const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::publish_object_attributes():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " RestoreInProgress: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::publish_object_attributes():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " NotConnected: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
-      Federate *federate = get_federate();
-      if ( federate != NULL ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
+      if ( federate != nullptr ) {
          federate->set_connection_lost();
       }
    } catch ( RTIinternalError const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::publish_object_attributes():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " RTIinternalError: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::publish_object_attributes():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " Exception: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    }
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -917,94 +780,46 @@ void Object::unpublish_all_object_attributes()
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
    // Get the RTI-Ambassador.
-   RTIambassador *rti_amb = get_RTI_ambassador();
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
    // Subscribe to CLASS & attributes
-   if ( rti_amb == NULL ) {
+   if ( rti_amb == nullptr ) {
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-      message_publish( MSG_WARNING, "Object::unpublish_all_object_attributes():%d Unexpected NULL RTIambassador.\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
       return;
    }
 
    if ( any_attribute_published() ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         message_publish( MSG_NORMAL, "Object::unpublish_all_object_attributes():%d For object '%s'.\n",
-                          __LINE__, get_name().c_str() );
+         ostringstream msg;
+         msg << "Object '" << get_name() << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       try {
          rti_amb->unpublishObjectClass( this->class_handle );
       } catch ( RTI1516_NAMESPACE::ObjectClassNotDefined const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::unpublish_all_object_attributes():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " ObjectClassNotDefined: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::OwnershipAcquisitionPending const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::unpublish_all_object_attributes():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " OwnershipAcquisitionPending: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::unpublish_all_object_attributes():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " FederateNotExecutionMember: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::SaveInProgress const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::unpublish_all_object_attributes():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " SaveInProgress: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::RestoreInProgress const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::unpublish_all_object_attributes():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " RestoreInProgress: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::unpublish_all_object_attributes():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " NotConnected: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
-         Federate *federate = get_federate();
-         if ( federate != NULL ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
+         if ( federate != nullptr ) {
             federate->set_connection_lost();
          }
       } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::unpublish_all_object_attributes():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " RTIinternalError: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::unpublish_all_object_attributes():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " Exception: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       }
       // Macro to restore the saved FPU Control Word register value.
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -1021,21 +836,22 @@ void Object::subscribe_to_object_attributes()
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
    // Get the RTI-Ambassador.
-   RTIambassador *rti_amb = get_RTI_ambassador();
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
    // Subscribe to CLASS & attributes
-   if ( rti_amb == NULL ) {
+   if ( rti_amb == nullptr ) {
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-      message_publish( MSG_WARNING, "Object::subscribe_to_object_attributes():%d Unexpected NULL RTIambassador.\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
       return;
    }
 
    if ( ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) && any_attribute_subscribed() ) {
-      message_publish( MSG_NORMAL, "Object::subscribe_to_object_attributes():%d For object '%s'.\n",
-                       __LINE__, get_name().c_str() );
+      ostringstream msg;
+      msg << "Object '" << get_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    try {
@@ -1057,81 +873,26 @@ void Object::subscribe_to_object_attributes()
                                                   true );
       }
    } catch ( ObjectClassNotDefined const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::subscribe_to_object_attributes():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " ObjectClassNotDefined: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( AttributeNotDefined const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::subscribe_to_object_attributes():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " AttributeNotDefined: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( FederateNotExecutionMember const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::subscribe_to_object_attributes():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " FederateNotExecutionMember: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( SaveInProgress const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::subscribe_to_object_attributes():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " SaveInProgress: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RestoreInProgress const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::subscribe_to_object_attributes():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " RestoreInProgress: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( InvalidUpdateRateDesignator const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::subscribe_to_object_attributes():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " InvalidUpdateRateDesignator: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::subscribe_to_object_attributes():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " NotConnected: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
-      Federate *federate = get_federate();
-      if ( federate != NULL ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
+      if ( federate != nullptr ) {
          federate->set_connection_lost();
       }
    } catch ( RTIinternalError const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::subscribe_to_object_attributes():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " RTIinternalError: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::subscribe_to_object_attributes():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " Exception: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    }
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -1147,87 +908,45 @@ void Object::unsubscribe_all_object_attributes()
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
    // Get the RTI-Ambassador.
-   RTIambassador *rti_amb = get_RTI_ambassador();
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
    // Subscribe to CLASS & attributes
-   if ( rti_amb == NULL ) {
+   if ( rti_amb == nullptr ) {
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-      message_publish( MSG_WARNING, "Object::unsubscribe_all_object_attributes():%d Unexpected NULL RTIambassador.\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
       return;
    }
 
    if ( any_attribute_subscribed() ) {
 
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         message_publish( MSG_NORMAL, "Object::unsubscribe_all_object_attributes():%d For object '%s'.\n",
-                          __LINE__, get_name().c_str() );
+         ostringstream msg;
+         msg << "Object '" << get_name() << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       try {
          rti_amb->unsubscribeObjectClass( this->class_handle );
       } catch ( RTI1516_NAMESPACE::ObjectClassNotDefined const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::unsubscribe_all_object_attributes():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " ObjectClassNotDefined: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::unsubscribe_all_object_attributes():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " FederateNotExecutionMember: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::SaveInProgress const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::unsubscribe_all_object_attributes():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " SaveInProgress: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::RestoreInProgress const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::unsubscribe_all_object_attributes():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " RestoreInProgress: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::unsubscribe_all_object_attributes():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " NotConnected: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
-         Federate *federate = get_federate();
-         if ( federate != NULL ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
+         if ( federate != nullptr ) {
             federate->set_connection_lost();
          }
       } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::unsubscribe_all_object_attributes():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " RTIinternalError: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::unsubscribe_all_object_attributes():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " Exception: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       }
       // Macro to restore the saved FPU Control Word register value.
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -1255,14 +974,14 @@ void Object::reserve_object_name_with_RTI()
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
    // Get the RTI-Ambassador.
-   RTIambassador *rti_amb = get_RTI_ambassador();
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
-   if ( rti_amb == NULL ) {
+   if ( rti_amb == nullptr ) {
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-      message_publish( MSG_WARNING, "Object::reserve_object_name_with_RTI():%d Unexpected NULL RTIambassador.\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -1272,15 +991,17 @@ void Object::reserve_object_name_with_RTI()
    // was successful or failed.
    if ( is_instance_handle_valid() ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         message_publish( MSG_WARNING, "Object::reserve_object_name_with_RTI():%d \
-WARNING: Object instance already exists so we will not reserve the instance name '%s' for it!\n",
-                          __LINE__, get_name().c_str() );
+         ostringstream msg;
+         msg << "Object instance already exists, so the instance name '"
+             << get_name() << "' will not be reserved!\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
       }
    } else {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         message_publish( MSG_NORMAL, "Object::reserve_object_name_with_RTI():%d \
-Requesting reservation of Object instance name '%s'.\n",
-                          __LINE__, get_name().c_str() );
+         ostringstream msg;
+         msg << "Requesting reservation of Object instance name '"
+             << get_name() << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       // Create the wide-string version of the object instance name.
@@ -1290,65 +1011,22 @@ Requesting reservation of Object instance name '%s'.\n",
       try {
          rti_amb->reserveObjectInstanceName( ws_obj_name );
       } catch ( IllegalName const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::reserve_object_name_with_RTI():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " IllegalName: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( FederateNotExecutionMember const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::reserve_object_name_with_RTI():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " FederateNotExecutionMember: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( SaveInProgress const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::SaveInProgress():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " FederateNotExecutionMember: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RestoreInProgress const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::SaveInProgress():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " RestoreInProgress: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( NotConnected const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::SaveInProgress():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " NotConnected: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
-         Federate *federate = get_federate();
-         if ( federate != NULL ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
+         if ( federate != nullptr ) {
             federate->set_connection_lost();
          }
       } catch ( RTIinternalError const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::SaveInProgress():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " RTIinternalError: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::SaveInProgress():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " Exception: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       }
       // Macro to restore the saved FPU Control Word register value.
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -1381,13 +1059,12 @@ void Object::wait_for_object_name_reservation()
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-      message_publish( MSG_NORMAL, "Object::wait_for_object_name_reservation():%d \
-Waiting on reservation of Object Instance Name '%s'.\n",
-                       __LINE__, get_name().c_str() );
+      ostringstream msg;
+      msg << "Waiting on reservation of Object Instance Name '" << get_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
-   Federate    *federate = get_federate();
-   SleepTimeout print_timer( federate->wait_status_time );
+   SleepTimeout print_timer;
    SleepTimeout sleep_timer;
 
    while ( !name_registered ) {
@@ -1406,29 +1083,28 @@ Waiting on reservation of Object Instance Name '%s'.\n",
             sleep_timer.reset();
             if ( !federate->is_execution_member() ) {
                ostringstream errmsg;
-               errmsg << "Object::wait_for_object_name_reservation():" << __LINE__
-                      << " ERROR: Unexpectedly the Federate is no longer an execution member."
+               errmsg << "Unexpectedly the Federate is no longer an execution member."
                       << " This means we are either not connected to the"
                       << " RTI or we are no longer joined to the federation"
                       << " execution because someone forced our resignation at"
-                      << " the Central RTI Component (CRC) level!" << endl;
-               DebugHandler::terminate( errmsg.str() );
+                      << " the Central RTI Component (CRC) level!\n";
+               DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             }
          }
 
          if ( print_timer.timeout( wallclock_time ) ) {
             print_timer.reset();
-            message_publish( MSG_NORMAL, "Object::wait_for_object_name_reservation():%d \
-Waiting on reservation of Object Instance Name '%s'.\n",
-                             __LINE__, get_name().c_str() );
+            ostringstream msg;
+            msg << "Waiting on reservation of Object Instance Name '" << get_name() << "'\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
       }
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-      message_publish( MSG_NORMAL, "Object::wait_for_object_name_reservation():%d \
-Object instance name '%s' is reserved.\n",
-                       __LINE__, get_name().c_str() );
+      ostringstream msg;
+      msg << "Reserved Object Instance Name '" << get_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 
@@ -1447,14 +1123,14 @@ void Object::register_object_with_RTI()
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
    // Get the RTI-Ambassador.
-   RTIambassador *rti_amb = get_RTI_ambassador();
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
-   if ( rti_amb == NULL ) {
+   if ( rti_amb == nullptr ) {
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-      message_publish( MSG_WARNING, "Object::register_object_with_RTI():%d Unexpected NULL RTIambassador.\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -1464,9 +1140,10 @@ void Object::register_object_with_RTI()
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
          string id_str;
          StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::register_object_with_RTI():%d WARNING: \
-Detected object already registered '%s' Instance-ID:%s\n",
-                          __LINE__, get_name().c_str(), id_str.c_str() );
+         ostringstream msg;
+         msg << "Detected object already registered '" << get_name()
+             << "' Instance-Handle:" << id_str << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
       }
    } else {
       try {
@@ -1478,89 +1155,28 @@ Detected object already registered '%s' Instance-ID:%s\n",
             this->instance_handle = rti_amb->registerObjectInstance( this->class_handle );
          }
       } catch ( ObjectInstanceNameInUse const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::register_object_with_RTI():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " ObjectInstanceNameInUse: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( ObjectInstanceNameNotReserved const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::register_object_with_RTI():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " ObjectInstanceNameNotReserved: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( ObjectClassNotDefined const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::register_object_with_RTI():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " ObjectClassNotDefined: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( ObjectClassNotPublished const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::register_object_with_RTI():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " ObjectClassNotPublished: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( FederateNotExecutionMember const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::register_object_with_RTI():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " FederateNotExecutionMember: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( SaveInProgress const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::register_object_with_RTI():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " SaveInProgress: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RestoreInProgress const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::register_object_with_RTI():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " RestoreInProgress: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( NotConnected const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::register_object_with_RTI():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " NotConnected: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
-         Federate *federate = get_federate();
-         if ( federate != NULL ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
+         if ( federate != nullptr ) {
             federate->set_connection_lost();
          }
       } catch ( RTIinternalError const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::register_object_with_RTI():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " RTIinternalError: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         ostringstream errmsg;
-         errmsg << "Object::register_object_with_RTI():" << __LINE__
-                << " Object '" << get_name() << "'"
-                << " Exception: " << rti_err_msg << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
       }
 
       // Macro to restore the saved FPU Control Word register value.
@@ -1579,49 +1195,18 @@ Detected object already registered '%s' Instance-ID:%s\n",
             set_name( StringUtilities::mm_strdup_wstring(
                rti_amb->getObjectInstanceName( this->instance_handle ) ) );
          } catch ( ObjectInstanceNotKnown const &e ) {
-            string rti_err_msg;
-            StringUtilities::to_string( rti_err_msg, e.what() );
-            ostringstream errmsg;
-            errmsg << "Object::register_object_with_RTI():" << __LINE__
-                   << " Object '" << get_name() << "'"
-                   << " ObjectInstanceNotKnown: " << rti_err_msg << endl;
-            DebugHandler::terminate( errmsg.str() );
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
          } catch ( FederateNotExecutionMember const &e ) {
-            string rti_err_msg;
-            StringUtilities::to_string( rti_err_msg, e.what() );
-            ostringstream errmsg;
-            errmsg << "Object::register_object_with_RTI():" << __LINE__
-                   << " Object '" << get_name() << "'"
-                   << " FederateNotExecutionMember: " << rti_err_msg << endl;
-            DebugHandler::terminate( errmsg.str() );
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
          } catch ( NotConnected const &e ) {
-            string rti_err_msg;
-            StringUtilities::to_string( rti_err_msg, e.what() );
-            ostringstream errmsg;
-            errmsg << "Object::register_object_with_RTI():" << __LINE__
-                   << " Object '" << get_name() << "'"
-                   << " NotConnected: " << rti_err_msg << endl;
-            DebugHandler::terminate( errmsg.str() );
-            Federate *federate = get_federate();
-            if ( federate != NULL ) {
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
+            if ( federate != nullptr ) {
                federate->set_connection_lost();
             }
          } catch ( RTIinternalError const &e ) {
-            string rti_err_msg;
-            StringUtilities::to_string( rti_err_msg, e.what() );
-            ostringstream errmsg;
-            errmsg << "Object::register_object_with_RTI():" << __LINE__
-                   << " Object '" << get_name() << "'"
-                   << " RTIinternalError: " << rti_err_msg << endl;
-            DebugHandler::terminate( errmsg.str() );
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
          } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-            string rti_err_msg;
-            StringUtilities::to_string( rti_err_msg, e.what() );
-            ostringstream errmsg;
-            errmsg << "Object::register_object_with_RTI():" << __LINE__
-                   << " Object '" << get_name() << "'"
-                   << " Exception: " << rti_err_msg << endl;
-            DebugHandler::terminate( errmsg.str() );
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
          }
          // Macro to restore the saved FPU Control Word register value.
          TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -1631,8 +1216,9 @@ Detected object already registered '%s' Instance-ID:%s\n",
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
          string id_str;
          StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_NORMAL, "Object::register_object_with_RTI():%d Registered '%s' Instance-ID:%s\n",
-                          __LINE__, get_name().c_str(), id_str.c_str() );
+         ostringstream msg;
+         msg << "Registered '" << get_name() << "' Instance-Handle:" << id_str << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    }
 }
@@ -1644,12 +1230,13 @@ Detected object already registered '%s' Instance-ID:%s\n",
 void Object::wait_for_object_registration()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-      message_publish( MSG_NORMAL, "Object::wait_for_object_registration():%d Waiting on registration of '%s' for object '%s'.\n",
-                       __LINE__, get_FOM_name().c_str(), get_name().c_str() );
+      ostringstream msg;
+      msg << "Waiting on registration of object instance '" << get_name()
+          << "' Object class '" << get_FOM_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
-   Federate    *federate = get_federate();
-   SleepTimeout print_timer( federate->wait_status_time );
+   SleepTimeout print_timer;
    SleepTimeout sleep_timer;
 
    while ( !is_instance_handle_valid() ) {
@@ -1668,29 +1255,30 @@ void Object::wait_for_object_registration()
             sleep_timer.reset();
             if ( !federate->is_execution_member() ) {
                ostringstream errmsg;
-               errmsg << "Object::wait_for_object_registration():" << __LINE__
-                      << " ERROR: Unexpectedly the Federate is no longer an execution member."
-                      << " This means we are either not connected to the"
+               errmsg << "Unexpectedly the Federate is no longer an execution"
+                      << " member. This means we are either not connected to the"
                       << " RTI or we are no longer joined to the federation"
                       << " execution because someone forced our resignation at"
-                      << " the Central RTI Component (CRC) level!" << endl;
-               DebugHandler::terminate( errmsg.str() );
+                      << " the Central RTI Component (CRC) level!\n";
+               DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             }
          }
 
          if ( print_timer.timeout( wallclock_time ) ) {
             print_timer.reset();
-            message_publish( MSG_NORMAL, "Object::wait_for_object_registration():%d Waiting on registration of '%s' for object '%s'.\n",
-                             __LINE__, get_FOM_name().c_str(), get_name().c_str() );
+            ostringstream msg;
+            msg << "Waiting on registration of object instance '" << get_name()
+                << "' Object class '" << get_FOM_name() << "'\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
       }
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-      message_publish( MSG_NORMAL, "Object::wait_for_object_registration():%d Object \
-instance '%s' for object '%s' is registered.\n",
-                       __LINE__, get_FOM_name().c_str(),
-                       get_name().c_str() );
+      ostringstream msg;
+      msg << "Registered object instance '" << get_name()
+          << "' Object class '" << get_FOM_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
 
@@ -1707,17 +1295,16 @@ void Object::setup_preferred_order_with_RTI()
 
    ostringstream msg;
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-      msg << "Object::setup_preferred_order_with_RTI():" << __LINE__ << endl
-          << "--------- Setup Preferred-Order of Locally-Owned Attributes ---------\n"
+      msg << "\n--------- Setup Preferred-Order of Locally-Owned Attributes ---------\n"
           << " Object:'" << get_name() << "'"
           << " FOM-Name:'" << get_FOM_name() << "'"
           << " Create HLA Instance:" << ( is_create_HLA_instance() ? "Yes" : "No" )
-          << endl;
+          << "\n";
    }
 
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
-   RTIambassador *rti_amb = get_RTI_ambassador();
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
    AttributeHandleSet TSO_attr_handle_set = AttributeHandleSet();
    AttributeHandleSet RO_attr_handle_set  = AttributeHandleSet();
@@ -1730,7 +1317,7 @@ void Object::setup_preferred_order_with_RTI()
             msg << "   " << ( i + 1 ) << "/" << attr_count
                 << " FOM-Attribute:'" << attributes[i].get_FOM_name() << "'"
                 << " Trick-Name:'" << attributes[i].get_trick_name() << "'"
-                << " Preferred-Order:TIMESTAMP" << endl;
+                << " Preferred-Order:TIMESTAMP\n";
          }
          TSO_attr_handle_set.insert( attributes[i].get_attribute_handle() );
       }
@@ -1744,7 +1331,7 @@ void Object::setup_preferred_order_with_RTI()
             msg << "   " << ( i + 1 ) << "/" << attr_count
                 << " FOM-Attribute:'" << attributes[i].get_FOM_name() << "'"
                 << " Trick-Name:'" << attributes[i].get_trick_name() << "'"
-                << " Preferred-Order:RECEIVE" << endl;
+                << " Preferred-Order:RECEIVE\n";
          }
          RO_attr_handle_set.insert( attributes[i].get_attribute_handle() );
       }
@@ -1757,7 +1344,7 @@ void Object::setup_preferred_order_with_RTI()
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    try {
@@ -1778,81 +1365,26 @@ void Object::setup_preferred_order_with_RTI()
       RO_attr_handle_set.clear();
 
    } catch ( ObjectInstanceNotKnown const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::setup_preferred_order_with_RTI():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " ObjectInstanceNotKnown: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( AttributeNotOwned const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::setup_preferred_order_with_RTI():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " AttributeNotOwned: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( AttributeNotDefined const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::setup_preferred_order_with_RTI():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " AttributeNotDefined: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( FederateNotExecutionMember const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::setup_preferred_order_with_RTI():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " FederateNotExecutionMember: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( SaveInProgress const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::setup_preferred_order_with_RTI():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " SaveInProgress: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RestoreInProgress const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::setup_preferred_order_with_RTI():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " RestoreInProgress: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::setup_preferred_order_with_RTI():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " NotConnected: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
-      Federate *federate = get_federate();
-      if ( federate != NULL ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
+      if ( federate != nullptr ) {
          federate->set_connection_lost();
       }
    } catch ( RTIinternalError const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::setup_preferred_order_with_RTI():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " RTIinternalError: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::setup_preferred_order_with_RTI():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " Exception: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -1873,7 +1405,7 @@ void Object::request_attribute_value_update()
 
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
-   RTIambassador *rti_amb = get_RTI_ambassador();
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
    // Create the set of Attribute handles we need to request an update for.
    AttributeHandleSet attr_handle_set = AttributeHandleSet();
@@ -1892,73 +1424,24 @@ void Object::request_attribute_value_update()
       attr_handle_set.clear();
 
    } catch ( AttributeNotDefined const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::request_attribute_value_update():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " AttributeNotDefined: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( ObjectInstanceNotKnown const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::request_attribute_value_update():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " ObjectInstanceNotKnown: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( FederateNotExecutionMember const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::request_attribute_value_update():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " FederateNotExecutionMember: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( SaveInProgress const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::request_attribute_value_update():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " SaveInProgress: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RestoreInProgress const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::request_attribute_value_update():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " RestoreInProgress: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::request_attribute_value_update():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " NotConnected: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
-      Federate *federate = get_federate();
-      if ( federate != NULL ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
+      if ( federate != nullptr ) {
          federate->set_connection_lost();
       }
    } catch ( RTIinternalError const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::request_attribute_value_update():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " RTIinternalError: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::request_attribute_value_update():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " Exception: " << rti_err_msg << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -1991,8 +1474,9 @@ void Object::provide_attribute_update(
    // attribute we need to provide an update for.
    if ( any_attr_requested ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         message_publish( MSG_NORMAL, "Object::provide_attribute_update():%d Object '%s'\n",
-                          __LINE__, get_name().c_str() );
+         ostringstream msg;
+         msg << "Object '" << get_name() << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       this->attr_update_requested = true;
@@ -2005,8 +1489,9 @@ void Object::provide_attribute_update(
 void Object::send_requested_data()
 {
    if ( attr_update_requested ) {
-      Int64Time const granted_plus_lookahead( get_federate()->get_granted_time()
-                                              + get_federate()->get_lookahead() );
+      TimeManagementServices const *time_service = federate->get_time_management_service();
+      Int64Time const               granted_plus_lookahead( time_service->get_granted_time()
+                                                            + time_service->get_lookahead() );
       send_requested_data( granted_plus_lookahead );
    }
 }
@@ -2033,8 +1518,9 @@ void Object::send_requested_data(
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-      message_publish( MSG_NORMAL, "Object::send_requested_data():%d Object '%s'\n",
-                       __LINE__, get_name().c_str() );
+      ostringstream msg;
+      msg << "Object '" << get_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Macro to save the FPU Control Word register value.
@@ -2045,7 +1531,7 @@ void Object::send_requested_data(
    MutexProtection const auto_unlock_mutex( &send_mutex );
 
    // Do lag compensation.
-   if ( lag_comp != NULL ) {
+   if ( lag_comp != nullptr ) {
       switch ( lag_comp_type ) {
          case LAG_COMPENSATION_SEND_SIDE: {
             lag_comp->send_lag_compensation();
@@ -2068,20 +1554,20 @@ void Object::send_requested_data(
    }
 
    // If we have a data packing object then pack the data now.
-   if ( packing != NULL ) {
+   if ( packing != nullptr ) {
       packing->pack();
    }
 
    // Create the map of "requested" attribute values we will be updating.
    create_requested_attribute_set();
 
-   Federate *federate = get_federate();
+   TimeManagementServices const *time_service = federate->get_time_management_service();
 
    // The message will only be sent as TSO if our Federate is in the HLA Time
    // Regulating state and we have at least one attribute with a preferred
    // timestamp order. Assumes the FOM specified order is TSO.
    // See IEEE-1516.1-2010, Sections 6.6 and 8.1.1.
-   bool const send_with_timestamp = federate->in_time_regulating_state()
+   bool const send_with_timestamp = time_service->in_time_regulating_state()
                                     && ( this->any_attribute_timestamp_order
                                          || this->any_attribute_FOM_specified_order );
 
@@ -2095,13 +1581,16 @@ void Object::send_requested_data(
       // IEEE-1516.1-2010 sections 4.12, 4.20)
       if ( federate->should_publish_data() ) {
 
-         RTIambassador *rti_amb = get_RTI_ambassador();
+         RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
          if ( send_with_timestamp ) {
             if ( DebugHandler::show( DEBUG_LEVEL_7_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-               message_publish( MSG_NORMAL, "Object::send_requested_data():%d \
-Object '%s', Timestamp Order (TSO) Attribute update, HLA Logical Time:%f seconds.\n",
-                                __LINE__, get_name().c_str(), update_time.get_time_in_seconds() );
+               ostringstream msg;
+               msg << "Object '" << get_name()
+                   << "', Timestamp Order (TSO) Attribute update, HLA Logical Time:"
+                   << setprecision( 18 ) << update_time.get_time_in_seconds()
+                   << " seconds.\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
             // Send as Timestamp Order
             rti_amb->updateAttributeValues( this->instance_handle,
@@ -2110,8 +1599,9 @@ Object '%s', Timestamp Order (TSO) Attribute update, HLA Logical Time:%f seconds
                                             update_time.get() );
          } else {
             if ( DebugHandler::show( DEBUG_LEVEL_7_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-               message_publish( MSG_NORMAL, "Object::send_requested_data():%d Object '%s', Receive Order (RO) Attribute update.\n",
-                                __LINE__, get_name().c_str() );
+               ostringstream msg;
+               msg << "Object '" << get_name() << "', Receive Order (RO) Attribute update.\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
 
             // Send as Receive Order
@@ -2121,152 +1611,45 @@ Object '%s', Timestamp Order (TSO) Attribute update, HLA Logical Time:%f seconds
          }
 #ifdef TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
          ++send_count;
-#endif
+#endif // TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
       }
    } catch ( InvalidLogicalTime const &e ) {
       string id_str;
       StringUtilities::to_string( id_str, instance_handle );
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "Object::send_requested_data():%d invalid logical time \
-exception for '%s' with error message '%s'.\n",
-                       __LINE__, get_name().c_str(), rti_err_msg.c_str() );
       ostringstream errmsg;
-      errmsg << "Object::send_requested_data():" << __LINE__
-             << " Exception: InvalidLogicalTime\n"
-             << "  instance_id=" << id_str << endl
-             << "      granted=" << get_federate()->get_granted_time().get_time_in_seconds() << " ("
-             << get_federate()->get_granted_time().get_base_time() << " " << Int64BaseTime::get_base_unit()
+      errmsg << "Exception: InvalidLogicalTime\n"
+             << "       object:'" << get_name() << "'\n"
+             << "  instance_id:" << id_str << "\n"
+             << "      granted:" << time_service->get_granted_time().get_time_in_seconds() << " ("
+             << time_service->get_granted_time().get_base_time() << " " << Int64BaseTime::get_base_unit()
              << ")\n"
-             << "    lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << " ("
-             << get_federate()->get_lookahead().get_base_time() << " " << Int64BaseTime::get_base_unit()
+             << "    lookahead:" << time_service->get_lookahead().get_time_in_seconds() << " ("
+             << time_service->get_lookahead().get_base_time() << " " << Int64BaseTime::get_base_unit()
              << ")\n"
-             << "  update_time=" << update_time.get_time_in_seconds() << " ("
+             << "  update_time:" << update_time.get_time_in_seconds() << " ("
              << update_time.get_base_time() << " " << Int64BaseTime::get_base_unit()
-             << ")" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+             << ")\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( AttributeNotOwned const &e ) {
-      string id_str;
-      StringUtilities::to_string( id_str, instance_handle );
-      message_publish( MSG_WARNING,
-                       "Object::send_requested_data():%d detected remote ownership for '%s'\n",
-                       __LINE__, get_name().c_str() );
-      ostringstream errmsg;
-      errmsg << "Object::send_requested_data():" << __LINE__
-             << " Exception: AttributeNotOwned\n"
-             << "  instance_id=" << id_str << endl
-             << "      granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-             << "    lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-             << "  update_time=" << update_time.get_time_in_seconds() << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( ObjectInstanceNotKnown const &e ) {
-      string id_str;
-      StringUtilities::to_string( id_str, instance_handle );
-      message_publish( MSG_WARNING,
-                       "Object::send_requested_data():%d object instance not known for '%s'\n",
-                       __LINE__, get_name().c_str() );
-      ostringstream errmsg;
-      errmsg << "Object::send_requested_data():" << __LINE__
-             << " Exception: ObjectInstanceNotKnown\n"
-             << "  instance_id=" << id_str << endl
-             << "      granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-             << "    lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-             << "  update_time=" << update_time.get_time_in_seconds() << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( AttributeNotDefined const &e ) {
-      string id_str;
-      StringUtilities::to_string( id_str, instance_handle );
-      message_publish( MSG_WARNING, "Object::send_requested_data():%d attribute not defined for '%s'\n",
-                       __LINE__, get_name().c_str() );
-      ostringstream errmsg;
-      errmsg << "Object::send_requested_data():" << __LINE__
-             << " Exception: AttributeNotDefined\n"
-             << "  instance_id=" << id_str << endl
-             << "      granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-             << "    lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-             << "  update_time=" << update_time.get_time_in_seconds() << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( FederateNotExecutionMember const &e ) {
-      string id_str;
-      StringUtilities::to_string( id_str, instance_handle );
-      message_publish( MSG_WARNING, "Object::send_requested_data():%d federation not execution member for '%s'\n",
-                       __LINE__, get_name().c_str() );
-      ostringstream errmsg;
-      errmsg << "Object::send_requested_data():" << __LINE__
-             << " Exception:FederateNotExecutionMember\n"
-             << "  instance_id=" << id_str << endl
-             << "      granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-             << "    lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-             << "  update_time=" << update_time.get_time_in_seconds() << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( SaveInProgress const &e ) {
-      string id_str;
-      StringUtilities::to_string( id_str, instance_handle );
-      message_publish( MSG_WARNING, "Object::send_requested_data():%d save in progress for '%s'\n",
-                       __LINE__, get_name().c_str() );
-      ostringstream errmsg;
-      errmsg << "Object::send_requested_data():" << __LINE__
-             << " Exception: SaveInProgress\n"
-             << "  instance_id=" << id_str << endl
-             << "      granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-             << "    lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-             << "  update_time=" << update_time.get_time_in_seconds() << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RestoreInProgress const &e ) {
-      string id_str;
-      StringUtilities::to_string( id_str, instance_handle );
-      message_publish( MSG_WARNING, "Object::send_requested_data():%d restore in progress for '%s'",
-                       __LINE__, get_name().c_str() );
-      ostringstream errmsg;
-      errmsg << "Object::send_requested_data():" << __LINE__
-             << " Exception: RestoreInProgress\n"
-             << "  instance_id=" << id_str << endl
-             << "      granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-             << "    lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-             << "  update_time=" << update_time.get_time_in_seconds() << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
-      string id_str;
-      StringUtilities::to_string( id_str, instance_handle );
-      message_publish( MSG_WARNING, "Object::send_requested_data():%d not connected error for '%s'\n",
-                       __LINE__, get_name().c_str() );
-      ostringstream errmsg;
-      errmsg << "Object::send_requested_data():" << __LINE__
-             << " Exception: NotConnected\n"
-             << "  instance_id=" << id_str << endl
-             << "      granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-             << "    lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-             << "  update_time=" << update_time.get_time_in_seconds() << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       federate->set_connection_lost();
    } catch ( RTIinternalError const &e ) {
-      string id_str;
-      StringUtilities::to_string( id_str, instance_handle );
-      message_publish( MSG_WARNING, "Object::send_requested_data():%d RTI internal error for '%s'\n",
-                       __LINE__, get_name().c_str() );
-      ostringstream errmsg;
-      errmsg << "Object::send_requested_data():" << __LINE__
-             << " Exception: RTIinternalError\n"
-             << "  instance_id=" << id_str << endl
-             << "      granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-             << "    lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-             << "  update_time=" << update_time.get_time_in_seconds() << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-      string id_str;
-      StringUtilities::to_string( id_str, instance_handle );
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "Object.send_requested_data():%d Exception: '%s'\n",
-                       __LINE__, rti_err_msg.c_str() );
-      ostringstream errmsg;
-      errmsg << "Object::send_requested_data():" << __LINE__
-             << " Exception\n"
-             << "  instance_id=" << id_str << endl
-             << "      granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-             << "    lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-             << "  update_time=" << update_time.get_time_in_seconds() << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -2298,7 +1681,7 @@ void Object::send_cyclic_and_requested_data(
    MutexProtection const auto_unlock_mutex( &send_mutex );
 
    // Do lag compensation.
-   if ( lag_comp != NULL ) {
+   if ( lag_comp != nullptr ) {
       switch ( lag_comp_type ) {
          case LAG_COMPENSATION_SEND_SIDE: {
             lag_comp->send_lag_compensation();
@@ -2321,7 +1704,7 @@ void Object::send_cyclic_and_requested_data(
    }
 
    // If we have a data packing object then pack the data now.
-   if ( packing != NULL ) {
+   if ( packing != nullptr ) {
       packing->pack();
    }
 
@@ -2331,13 +1714,13 @@ void Object::send_cyclic_and_requested_data(
    // Make sure we don't send an empty attribute map to the other federates.
    if ( !attribute_values_map->empty() ) {
 
-      Federate *federate = get_federate();
+      TimeManagementServices const *time_service = federate->get_time_management_service();
 
       // The message will only be sent as TSO if our Federate is in the HLA Time
       // Regulating state and we have at least one attribute with a preferred
       // timestamp order. Assumes the FOM specified order is TSO.
       // See IEEE-1516.1-2010, Sections 6.6 and 8.1.1.
-      bool const send_with_timestamp = federate->in_time_regulating_state()
+      bool const send_with_timestamp = time_service->in_time_regulating_state()
                                        && ( this->any_attribute_timestamp_order
                                             || this->any_attribute_FOM_specified_order );
 
@@ -2346,14 +1729,17 @@ void Object::send_cyclic_and_requested_data(
          // IEEE-1516.1-2010 sections 4.12, 4.20)
          if ( federate->should_publish_data() ) {
 
-            RTIambassador *rti_amb = get_RTI_ambassador();
+            RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
             if ( send_with_timestamp ) {
 
                if ( DebugHandler::show( DEBUG_LEVEL_7_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-                  message_publish( MSG_NORMAL, "Object::send_cyclic_and_requested_data():%d \
-Object '%s', Timestamp Order (TSO) Attribute update, HLA Logical Time:%f seconds.\n",
-                                   __LINE__, get_name().c_str(), update_time.get_time_in_seconds() );
+                  ostringstream msg;
+                  msg << "Object '" << get_name()
+                      << "', Timestamp Order (TSO) Attribute update, HLA Logical Time:"
+                      << setprecision( 18 ) << update_time.get_time_in_seconds()
+                      << " seconds.\n";
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
                }
 
                // Send as Timestamp Order
@@ -2363,8 +1749,10 @@ Object '%s', Timestamp Order (TSO) Attribute update, HLA Logical Time:%f seconds
                                                update_time.get() );
             } else {
                if ( DebugHandler::show( DEBUG_LEVEL_7_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-                  message_publish( MSG_NORMAL, "Object::send_cyclic_and_requested_data():%d Object '%s', Receive Order (RO) Attribute update.\n",
-                                   __LINE__, get_name().c_str() );
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                               string( "Object '" )
+                                                  .append( get_name() )
+                                                  .append( "', Receive Order (RO) Attribute update.\n" ) );
                }
 
                // Send as Receive Order (i.e. with no timestamp).
@@ -2374,151 +1762,45 @@ Object '%s', Timestamp Order (TSO) Attribute update, HLA Logical Time:%f seconds
             }
 #ifdef TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
             ++send_count;
-#endif
+#endif // TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
          }
       } catch ( InvalidLogicalTime const &e ) {
          string id_str;
          StringUtilities::to_string( id_str, instance_handle );
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         message_publish( MSG_WARNING, "Object::send_cyclic_and_requested_data():%d invalid logical time \
-exception for '%s' with error message '%s'.\n",
-                          __LINE__, get_name().c_str(), rti_err_msg.c_str() );
-
          ostringstream errmsg;
-         errmsg << "Object::send_cyclic_and_requested_data():" << __LINE__
-                << " Exception: InvalidLogicalTime\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << " ("
-                << get_federate()->get_granted_time().get_base_time() << " " << Int64BaseTime::get_base_unit()
+         errmsg << "Exception: InvalidLogicalTime\n"
+                << "       object:'" << get_name() << "'\n"
+                << "  instance_id:" << id_str << "\n"
+                << "      granted:" << time_service->get_granted_time().get_time_in_seconds() << " ("
+                << time_service->get_granted_time().get_base_time() << " " << Int64BaseTime::get_base_unit()
                 << ")\n"
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << " ("
-                << get_federate()->get_lookahead().get_base_time() << " " << Int64BaseTime::get_base_unit()
+                << "    lookahead:" << time_service->get_lookahead().get_time_in_seconds() << " ("
+                << time_service->get_lookahead().get_base_time() << " " << Int64BaseTime::get_base_unit()
                 << ")\n"
-                << "  update_time=" << update_time.get_time_in_seconds() << " ("
+                << "  update_time:" << update_time.get_time_in_seconds() << " ("
                 << update_time.get_base_time() << " " << Int64BaseTime::get_base_unit()
-                << ")" << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+                << ")\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( AttributeNotOwned const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_cyclic_and_requested_data():%d detected remote ownership for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_cyclic_and_requested_data():" << __LINE__
-                << " Exception: AttributeNotOwned\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-                << "  update_time=" << update_time.get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( ObjectInstanceNotKnown const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_cyclic_and_requested_data():%d object instance not known for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_cyclic_and_requested_data():" << __LINE__
-                << " Exception: ObjectInstanceNotKnown\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-                << "  update_time=" << update_time.get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( AttributeNotDefined const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_cyclic_and_requested_data():%d attribute not defined for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_cyclic_and_requested_data():" << __LINE__
-                << " Exception: AttributeNotDefined\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-                << "  update_time=" << update_time.get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( FederateNotExecutionMember const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_cyclic_and_requested_data():%d federation not execution member for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_cyclic_and_requested_data():" << __LINE__
-                << " Exception: FederateNotExecutionMember\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-                << "  update_time=" << update_time.get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( SaveInProgress const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_cyclic_and_requested_data():%d save in progress for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_cyclic_and_requested_data():" << __LINE__
-                << " Exception: SaveInProgress\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-                << "  update_time=" << update_time.get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RestoreInProgress const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_cyclic_and_requested_data():%d restore in progress for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_cyclic_and_requested_data():" << __LINE__
-                << " Exception: RestoreInProgress\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-                << "  update_time=" << update_time.get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( NotConnected const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_cyclic_and_requested_data():%d not connected for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_cyclic_and_requested_data():" << __LINE__
-                << " Exception: NotConnected\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-                << "  update_time=" << update_time.get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
          federate->set_connection_lost();
       } catch ( RTIinternalError const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_cyclic_and_requested_data():%d RTI internal error for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_cyclic_and_requested_data():" << __LINE__
-                << " Exception: RTIinternalError\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-                << "  update_time=" << update_time.get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         message_publish( MSG_WARNING, "Object.send_cyclic_and_requested_data():%d Exception: '%s'\n",
-                          __LINE__, rti_err_msg.c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_cyclic_and_requested_data():" << __LINE__
-                << " Exception\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-                << "  update_time=" << update_time.get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       }
    }
    // Macro to restore the saved FPU Control Word register value.
@@ -2551,7 +1833,7 @@ void Object::send_zero_lookahead_and_requested_data(
 
    // Lag-compensation is not supported for zero-lookahead, but if specified
    // we call the bypass function.
-   if ( lag_comp != NULL ) {
+   if ( lag_comp != nullptr ) {
       switch ( lag_comp_type ) {
          case LAG_COMPENSATION_NONE: {
             lag_comp->bypass_send_lag_compensation();
@@ -2561,23 +1843,22 @@ void Object::send_zero_lookahead_and_requested_data(
          case LAG_COMPENSATION_RECEIVE_SIDE:
          default: {
             ostringstream errmsg;
-            errmsg << "Object::send_zero_lookahead_and_requested_data():" << __LINE__
-                   << " ERROR: For object '" << this->name << "', detected a"
+            errmsg << "Object '" << this->name << "', detected a"
                    << " Lag-Compensation 'lag_comp' callback has also been"
                    << " specified with a 'lag_comp_type' setting that is not"
                    << " LAG_COMPENSATION_NONE! Please check your input or"
                    << " modified-data files to make sure the Lag-Compensation"
                    << " type 'lag_comp_type' is set to LAG_COMPENSATION_NONE"
                    << " to disable Lag-Compensation when sending zero-lookahead"
-                   << " configured object attributes." << endl;
-            DebugHandler::terminate( errmsg.str() );
+                   << " configured object attributes.\n";
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             break;
          }
       }
    }
 
    // If we have a data packing object then pack the data now.
-   if ( packing != NULL ) {
+   if ( packing != nullptr ) {
       packing->pack();
    }
 
@@ -2589,25 +1870,24 @@ void Object::send_zero_lookahead_and_requested_data(
    if ( attribute_values_map->empty() ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
          ostringstream errmsg;
-         errmsg << "Object::send_zero_lookahead_and_requested_data():" << __LINE__
-                << " WARNING: For object '" << this->name << "', detected that there"
+         errmsg << "Object '" << this->name << "', detected that there"
                 << " are no attributes to send an update for, which can lead to"
                 << " deadlock for another federate waiting to receive zero-lookahead"
                 << " data. Please check your input or modified-data files to make"
                 << " sure at least attribute is configured for zero-lookahead and"
                 << " if you are using the TrickHLA::Conditional API make sure you"
-                << " enable at least one attribute to be sent." << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+                << " enable at least one attribute to be sent.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
    } else {
 
-      Federate *federate = get_federate();
+      TimeManagementServices const *time_service = federate->get_time_management_service();
 
       // The message will only be sent as TSO if our Federate is in the HLA Time
       // Regulating state and we have at least one attribute with a preferred
       // timestamp order. Assumes the FOM specified order is TSO.
       // See IEEE-1516.1-2010, Sections 6.6 and 8.1.1.
-      bool const send_with_timestamp = federate->in_time_regulating_state()
+      bool const send_with_timestamp = time_service->in_time_regulating_state()
                                        && ( this->any_attribute_timestamp_order
                                             || this->any_attribute_FOM_specified_order );
 
@@ -2616,14 +1896,17 @@ void Object::send_zero_lookahead_and_requested_data(
          // IEEE-1516.1-2010 sections 4.12, 4.20)
          if ( federate->should_publish_data() ) {
 
-            RTIambassador *rti_amb = get_RTI_ambassador();
+            RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
             if ( send_with_timestamp ) {
 
                if ( DebugHandler::show( DEBUG_LEVEL_7_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-                  message_publish( MSG_NORMAL, "Object::send_zero_lookahead_and_requested_data():%d \
-Object '%s', Timestamp Order (TSO) Attribute update, HLA Logical Time:%f seconds.\n",
-                                   __LINE__, get_name().c_str(), update_time.get_time_in_seconds() );
+                  ostringstream msg;
+                  msg << "Object '" << get_name()
+                      << "', Timestamp Order (TSO) Attribute update, HLA Logical Time:"
+                      << setprecision( 18 ) << update_time.get_time_in_seconds()
+                      << " seconds.\n";
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
                }
 
                // Send as Timestamp Order
@@ -2633,9 +1916,9 @@ Object '%s', Timestamp Order (TSO) Attribute update, HLA Logical Time:%f seconds
                                                update_time.get() );
             } else {
                if ( DebugHandler::show( DEBUG_LEVEL_7_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-                  message_publish( MSG_NORMAL, "Object::send_zero_lookahead_and_requested_data():%d \
-Object '%s', Receive Order (RO) Attribute update.\n",
-                                   __LINE__, get_name().c_str() );
+                  ostringstream msg;
+                  msg << "Object '" << get_name() << "', Receive Order (RO) Attribute update.\n";
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
                }
 
                // Send as Receive Order (i.e. with no timestamp).
@@ -2645,152 +1928,46 @@ Object '%s', Receive Order (RO) Attribute update.\n",
             }
 #ifdef TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
             ++send_count;
-#endif
+#endif // TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
          }
       } catch ( InvalidLogicalTime const &e ) {
          string id_str;
          StringUtilities::to_string( id_str, instance_handle );
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         message_publish( MSG_WARNING, "Object::send_zero_lookahead_and_requested_data():%d Exception: \
-Invalid logical time exception for '%s' with error message '%s'.\n",
-                          __LINE__, get_name().c_str(), rti_err_msg.c_str() );
-
          ostringstream errmsg;
-         errmsg << "Object::send_zero_lookahead_and_requested_data():" << __LINE__
-                << " Exception: InvalidLogicalTime\n"
-                << "  instance_id=" << id_str << endl
-                << "  send-with-timestamp=" << ( send_with_timestamp ? "True" : "False" ) << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << " ("
-                << get_federate()->get_granted_time().get_base_time() << " " << Int64BaseTime::get_base_unit()
+         errmsg << "Exception: InvalidLogicalTime\n"
+                << "       object:'" << get_name() << "'\n"
+                << "  instance_id:" << id_str << "\n"
+                << "send-with-timestamp:" << ( send_with_timestamp ? "True" : "False" ) << "\n"
+                << "      granted:" << time_service->get_granted_time().get_time_in_seconds() << " ("
+                << time_service->get_granted_time().get_base_time() << " " << Int64BaseTime::get_base_unit()
                 << ")\n"
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << " ("
-                << get_federate()->get_lookahead().get_base_time() << " " << Int64BaseTime::get_base_unit()
+                << "    lookahead:" << time_service->get_lookahead().get_time_in_seconds() << " ("
+                << time_service->get_lookahead().get_base_time() << " " << Int64BaseTime::get_base_unit()
                 << ")\n"
-                << "  update_time=" << update_time.get_time_in_seconds() << " ("
+                << "  update_time:" << update_time.get_time_in_seconds() << " ("
                 << update_time.get_base_time() << " " << Int64BaseTime::get_base_unit()
-                << ")" << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+                << ")\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( AttributeNotOwned const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_zero_lookahead_and_requested_data():%d detected remote ownership for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_zero_lookahead_and_requested_data():" << __LINE__
-                << " Exception: AttributeNotOwned\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-                << "  update_time=" << update_time.get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( ObjectInstanceNotKnown const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_zero_lookahead_and_requested_data():%d object instance not known for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_zero_lookahead_and_requested_data():" << __LINE__
-                << " Exception: ObjectInstanceNotKnown\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-                << "  update_time=" << update_time.get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( AttributeNotDefined const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_zero_lookahead_and_requested_data():%d attribute not defined for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_zero_lookahead_and_requested_data():" << __LINE__
-                << " Exception: AttributeNotDefined\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-                << "  update_time=" << update_time.get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( FederateNotExecutionMember const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_zero_lookahead_and_requested_data():%d federation not execution member for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_zero_lookahead_and_requested_data():" << __LINE__
-                << " Exception: FederateNotExecutionMember\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-                << "  update_time=" << update_time.get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( SaveInProgress const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_zero_lookahead_and_requested_data():%d save in progress for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_zero_lookahead_and_requested_data():" << __LINE__
-                << " Exception: SaveInProgress\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-                << "  update_time=" << update_time.get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RestoreInProgress const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_zero_lookahead_and_requested_data():%d restore in progress for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_zero_lookahead_and_requested_data():" << __LINE__
-                << " Exception: RestoreInProgress\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-                << "  update_time=" << update_time.get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( NotConnected const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_zero_lookahead_and_requested_data():%d not connected for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_zero_lookahead_and_requested_data():" << __LINE__
-                << " Exception: NotConnected\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-                << "  update_time=" << update_time.get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
          federate->set_connection_lost();
       } catch ( RTIinternalError const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_zero_lookahead_and_requested_data():%d RTI internal error for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_zero_lookahead_and_requested_data():" << __LINE__
-                << " Exception: RTIinternalError\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-                << "  update_time=" << update_time.get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         message_publish( MSG_WARNING, "Object.send_zero_lookahead_and_requested_data():%d Exception: '%s'\n",
-                          __LINE__, rti_err_msg.c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_zero_lookahead_and_requested_data():" << __LINE__
-                << " Exception\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl
-                << "  update_time=" << update_time.get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       }
    }
    // Macro to restore the saved FPU Control Word register value.
@@ -2822,7 +1999,7 @@ void Object::send_blocking_io_data()
 
    // Lag-compensation is not supported for blocking I/O (intraframe), but if
    // specified we call the bypass function.
-   if ( lag_comp != NULL ) {
+   if ( lag_comp != nullptr ) {
       switch ( lag_comp_type ) {
          case LAG_COMPENSATION_NONE: {
             lag_comp->bypass_send_lag_compensation();
@@ -2832,23 +2009,22 @@ void Object::send_blocking_io_data()
          case LAG_COMPENSATION_RECEIVE_SIDE:
          default: {
             ostringstream errmsg;
-            errmsg << "Object::send_blocking_io_data():" << __LINE__
-                   << " ERROR: For object '" << name << "', detected a"
+            errmsg << "Object '" << name << "', detected a"
                    << " Lag-Compensation 'lag_comp' callback has also been"
                    << " specified with a 'lag_comp_type' setting that is not"
                    << " LAG_COMPENSATION_NONE! Please check your input or"
                    << " modified-data files to make sure the Lag-Compensation"
                    << " type 'lag_comp_type' is set to LAG_COMPENSATION_NONE"
                    << " to disable Lag-Compensation when sending blocking I/O"
-                   << " configured object attributes." << endl;
-            DebugHandler::terminate( errmsg.str() );
+                   << " configured object attributes.\n";
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             break;
          }
       }
    }
 
    // If we have a data packing object then pack the data now.
-   if ( packing != NULL ) {
+   if ( packing != nullptr ) {
       packing->pack();
    }
 
@@ -2859,31 +2035,31 @@ void Object::send_blocking_io_data()
    if ( attribute_values_map->empty() ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
          ostringstream errmsg;
-         errmsg << "Object::send_blocking_io_data():" << __LINE__
-                << " WARNING: For object '" << this->name << "', detected that there"
+         errmsg << "Object '" << this->name << "', detected that there"
                 << " are no attributes to send an update for, which can lead to"
                 << " deadlock for another federate waiting to receive blocking I/O"
                 << " data. Please check your input or modified-data files to make"
                 << " sure at least attribute is configured for blocking I/O and"
                 << " if you are using the TrickHLA::Conditional API make sure you"
-                << " enable at least one attribute to be sent." << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+                << " enable at least one attribute to be sent.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
    } else {
 
-      Federate *federate = get_federate();
+      TimeManagementServices const *time_service = federate->get_time_management_service();
 
       try {
          // Do not send any data if federate save or restore has begun (see
          // IEEE-1516.1-2010 sections 4.12, 4.20)
          if ( federate->should_publish_data() ) {
 
-            RTIambassador *rti_amb = get_RTI_ambassador();
+            RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
             if ( DebugHandler::show( DEBUG_LEVEL_7_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-               message_publish( MSG_NORMAL, "Object::send_blocking_io_data():%d \
-Object '%s', Receive Order (RO) Attribute update.\n",
-                                __LINE__, get_name().c_str() );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                            string( "Object '" )
+                                               .append( get_name() )
+                                               .append( "', Receive Order (RO) Attribute update.\n" ) );
             }
 
             // Send as Receive Order (i.e. with no timestamp).
@@ -2893,140 +2069,42 @@ Object '%s', Receive Order (RO) Attribute update.\n",
 
 #ifdef TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
             ++send_count;
-#endif
+#endif // TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
          }
       } catch ( InvalidLogicalTime const &e ) {
          string id_str;
          StringUtilities::to_string( id_str, instance_handle );
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         message_publish( MSG_WARNING, "Object::send_blocking_io_data():%d invalid logical time \
-exception for '%s' with error message '%s'.\n",
-                          __LINE__, get_name().c_str(), rti_err_msg.c_str() );
-
          ostringstream errmsg;
-         errmsg << "Object::send_blocking_io_data():" << __LINE__
-                << " Exception: InvalidLogicalTime\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << " ("
-                << get_federate()->get_granted_time().get_base_time() << " " << Int64BaseTime::get_base_unit()
+         errmsg << "Exception: InvalidLogicalTime\n"
+                << "       object:'" << get_name() << "'\n"
+                << "  instance_id:" << id_str << "\n"
+                << "      granted:" << time_service->get_granted_time().get_time_in_seconds() << " ("
+                << time_service->get_granted_time().get_base_time() << " " << Int64BaseTime::get_base_unit()
                 << ")\n"
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << " ("
-                << get_federate()->get_lookahead().get_base_time() << " " << Int64BaseTime::get_base_unit()
-                << ")" << endl;
-         ;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+                << "    lookahead:" << time_service->get_lookahead().get_time_in_seconds() << " ("
+                << time_service->get_lookahead().get_base_time() << " " << Int64BaseTime::get_base_unit()
+                << ")\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( AttributeNotOwned const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_blocking_io_data():%d detected remote ownership for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_blocking_io_data():" << __LINE__
-                << " Exception: AttributeNotOwned\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( ObjectInstanceNotKnown const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_blocking_io_data():%d object instance not known for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_blocking_io_data():" << __LINE__
-                << " Exception: ObjectInstanceNotKnown\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( AttributeNotDefined const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_blocking_io_data():%d attribute not defined for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_blocking_io_data():" << __LINE__
-                << " Exception: AttributeNotDefined\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( FederateNotExecutionMember const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_blocking_io_data():%d federation not execution member for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_blocking_io_data():" << __LINE__
-                << " Exception: FederateNotExecutionMember\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( SaveInProgress const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_blocking_io_data():%d save in progress for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_blocking_io_data():" << __LINE__
-                << " Exception: SaveInProgress\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RestoreInProgress const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_blocking_io_data():%d restore in progress for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_blocking_io_data():" << __LINE__
-                << " Exception: RestoreInProgress\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( NotConnected const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_blocking_io_data():%d not connected for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_blocking_io_data():" << __LINE__
-                << " Exception: NotConnected\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
          federate->set_connection_lost();
       } catch ( RTIinternalError const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         message_publish( MSG_WARNING, "Object::send_blocking_io_data():%d RTI internal error for '%s'\n",
-                          __LINE__, get_name().c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_blocking_io_data():" << __LINE__
-                << " Exception: RTIinternalError\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-         string id_str;
-         StringUtilities::to_string( id_str, instance_handle );
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         message_publish( MSG_WARNING, "Object.send_blocking_io_data():%d Exception: '%s'\n",
-                          __LINE__, rti_err_msg.c_str() );
-         ostringstream errmsg;
-         errmsg << "Object::send_blocking_io_data():" << __LINE__
-                << " Exception\n"
-                << "  instance_id=" << id_str << endl
-                << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-                << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       }
    }
    // Macro to restore the saved FPU Control Word register value.
@@ -3099,11 +2177,17 @@ void Object::receive_cyclic_data()
          // Display a warning message if we timed out.
          if ( sleep_timer.timeout() ) {
             if ( is_changed() ) {
-               message_publish( MSG_WARNING, "Object::receive_cyclic_data():%d Received data at a timeout boundary at simulation-time %f.\n",
-                                __LINE__, exec_get_sim_time() );
+               ostringstream msg;
+               msg << "Object '" << get_name()
+                   << "', Received data at a timeout boundary at simulation-time "
+                   << setprecision( 18 ) << exec_get_sim_time() << ".\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
             } else {
-               message_publish( MSG_WARNING, "Object::receive_cyclic_data():%d Timed out waiting for data at simulation-time %f.\n",
-                                __LINE__, exec_get_sim_time() );
+               ostringstream msg;
+               msg << "Object '" << get_name()
+                   << "', Timed out waiting for data at simulation-time "
+                   << setprecision( 18 ) << exec_get_sim_time() << ".\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
             }
          }
       }
@@ -3117,18 +2201,13 @@ void Object::receive_cyclic_data()
 #endif
 
       do {
-#if THLA_OBJ_DEBUG_RECEIVE
-         message_publish( MSG_NORMAL, "Object::receive_cyclic_data():%d for '%s' at HLA-logical-time=%G\n",
-                          __LINE__, get_name().c_str(), get_federate()->get_granted_time().get_time_in_seconds() );
-#endif
-
          // Unpack the data for the object if we have a packing object.
-         if ( packing != NULL ) {
+         if ( packing != nullptr ) {
             packing->unpack();
          }
 
          // Do lag compensation.
-         if ( lag_comp != NULL ) {
+         if ( lag_comp != nullptr ) {
             switch ( lag_comp_type ) {
                case LAG_COMPENSATION_RECEIVE_SIDE: {
                   lag_comp->receive_lag_compensation();
@@ -3157,18 +2236,6 @@ void Object::receive_cyclic_data()
          // object instance, which will show up as still being changed.
       } while ( is_changed() );
    }
-#if THLA_OBJ_DEBUG_VALID_OBJECT_RECEIVE
-   else if ( is_instance_handle_valid() && ( exec_get_sim_time() > 0.0 ) ) {
-      message_publish( MSG_NORMAL, "Object::receive_cyclic_data():%d NO new data for valid object '%s' at HLA-logical-time=%G\n",
-                       __LINE__, get_name().c_str(), get_federate()->get_granted_time().get_time_in_seconds() );
-   }
-#endif
-#if THLA_OBJ_DEBUG_RECEIVE
-   else {
-      message_publish( MSG_NORMAL, "Object::receive_cyclic_data():%d NO new data for '%s' at HLA-logical-time=%G\n",
-                       __LINE__, get_name().c_str(), get_federate()->get_granted_time().get_time_in_seconds() );
-   }
-#endif
 }
 
 /*!
@@ -3192,19 +2259,14 @@ void Object::receive_zero_lookahead_data()
    // Process only one data item now that it has been received (i.e. changed).
    if ( is_changed() ) {
 
-#if THLA_OBJ_DEBUG_RECEIVE
-      message_publish( MSG_NORMAL, "Object::receive_zero_lookahead_data():%d for '%s' at HLA-logical-time=%G\n",
-                       __LINE__, get_name().c_str(), get_federate()->get_granted_time().get_time_in_seconds() );
-#endif
-
       // Unpack the data for the object if we have a packing object.
-      if ( packing != NULL ) {
+      if ( packing != nullptr ) {
          packing->unpack();
       }
 
       // Lag-compensation is not supported for zero-lookahead, but if
       // specified we call the bypass function.
-      if ( lag_comp != NULL ) {
+      if ( lag_comp != nullptr ) {
          switch ( lag_comp_type ) {
             case LAG_COMPENSATION_NONE: {
                lag_comp->bypass_receive_lag_compensation();
@@ -3214,16 +2276,15 @@ void Object::receive_zero_lookahead_data()
             case LAG_COMPENSATION_RECEIVE_SIDE:
             default: {
                ostringstream errmsg;
-               errmsg << "Object::receive_zero_lookahead_data():" << __LINE__
-                      << " ERROR: For object '" << name << "', detected a"
+               errmsg << "Object '" << name << "', detected a"
                       << " Lag-Compensation 'lag_comp' callback has also been"
                       << " specified with a 'lag_comp_type' setting that is not"
                       << " LAG_COMPENSATION_NONE! Please check your input or"
                       << " modified-data files to make sure the Lag-Compensation"
                       << " type 'lag_comp_type' is set to LAG_COMPENSATION_NONE"
                       << " to disable Lag-Compensation when sending zero-lookahead"
-                      << " configured object attributes." << endl;
-               DebugHandler::terminate( errmsg.str() );
+                      << " configured object attributes.\n";
+               DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                break;
             }
          }
@@ -3232,18 +2293,6 @@ void Object::receive_zero_lookahead_data()
       // Mark this data as unchanged now that we have processed it from the buffer.
       mark_unchanged();
    }
-#if THLA_OBJ_DEBUG_VALID_OBJECT_RECEIVE
-   else if ( is_instance_handle_valid() && ( exec_get_sim_time() > 0.0 ) ) {
-      message_publish( MSG_NORMAL, "Object::receive_zero_lookahead_data():%d NO new data for valid object '%s' at HLA-logical-time=%G\n",
-                       __LINE__, get_name().c_str(), get_federate()->get_granted_time().get_time_in_seconds() );
-   }
-#endif
-#if THLA_OBJ_DEBUG_RECEIVE
-   else {
-      message_publish( MSG_NORMAL, "Object::receive_zero_lookahead_data():%d NO new data for '%s' at HLA-logical-time=%G\n",
-                       __LINE__, get_name().c_str(), get_federate()->get_granted_time().get_time_in_seconds() );
-   }
-#endif
 }
 
 /*!
@@ -3267,19 +2316,14 @@ void Object::receive_blocking_io_data()
    // Process the data now that it has been received (i.e. changed).
    if ( is_changed() ) {
 
-#if THLA_OBJ_DEBUG_RECEIVE
-      message_publish( MSG_NORMAL, "Object::receive_blocking_io_data():%d for '%s' at HLA-logical-time=%G\n",
-                       __LINE__, get_name().c_str(), get_federate()->get_granted_time().get_time_in_seconds() );
-#endif
-
       // Unpack the data for the object if we have a packing object.
-      if ( packing != NULL ) {
+      if ( packing != nullptr ) {
          packing->unpack();
       }
 
       // Lag-compensation is not supported for blocking I/O, but if
       // specified we call the bypass function.
-      if ( lag_comp != NULL ) {
+      if ( lag_comp != nullptr ) {
          switch ( lag_comp_type ) {
             case LAG_COMPENSATION_NONE: {
                lag_comp->bypass_receive_lag_compensation();
@@ -3289,16 +2333,15 @@ void Object::receive_blocking_io_data()
             case LAG_COMPENSATION_RECEIVE_SIDE:
             default: {
                ostringstream errmsg;
-               errmsg << "Object::receive_blocking_io_data():" << __LINE__
-                      << " ERROR: For object '" << name << "', detected a"
+               errmsg << "Object '" << name << "', detected a"
                       << " Lag-Compensation 'lag_comp' callback has also been"
                       << " specified with a 'lag_comp_type' setting that is not"
                       << " LAG_COMPENSATION_NONE! Please check your input or"
                       << " modified-data files to make sure the Lag-Compensation"
                       << " type 'lag_comp_type' is set to LAG_COMPENSATION_NONE"
                       << " to disable Lag-Compensation when receiving blocking I/O"
-                      << " configured object attributes." << endl;
-               DebugHandler::terminate( errmsg.str() );
+                      << " configured object attributes.\n";
+               DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                break;
             }
          }
@@ -3307,18 +2350,6 @@ void Object::receive_blocking_io_data()
       // Mark this data as unchanged now that we have processed it from the buffer.
       mark_unchanged();
    }
-#if THLA_OBJ_DEBUG_VALID_OBJECT_RECEIVE
-   else if ( is_instance_handle_valid() && ( exec_get_sim_time() > 0.0 ) ) {
-      message_publish( MSG_NORMAL, "Object::receive_blocking_io_data():%d NO new data for valid object '%s' at HLA-logical-time=%G\n",
-                       __LINE__, get_name().c_str(), get_federate()->get_granted_time().get_time_in_seconds() );
-   }
-#endif
-#if THLA_OBJ_DEBUG_RECEIVE
-   else {
-      message_publish( MSG_NORMAL, "Object::receive_blocking_io_data():%d NO new data for '%s' at HLA-logical-time=%G\n",
-                       __LINE__, get_name().c_str(), get_federate()->get_granted_time().get_time_in_seconds() );
-   }
-#endif
 }
 
 /*!
@@ -3335,8 +2366,7 @@ void Object::send_init_data()
    // Macro to save the FPU Control Word register value.
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
-   Federate      *federate = get_federate();
-   RTIambassador *rti_amb  = get_RTI_ambassador();
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
    // When auto_unlock_mutex goes out of scope it automatically unlocks the
    // mutex even if there is an exception.
@@ -3344,12 +2374,12 @@ void Object::send_init_data()
 
    // Lag-compensation is not supported for init-data, but if
    // specified we call the bypass function.
-   if ( lag_comp != NULL ) {
+   if ( lag_comp != nullptr ) {
       lag_comp->bypass_send_lag_compensation();
    }
 
    // If we have a data packing object then pack the data now.
-   if ( packing != NULL ) {
+   if ( packing != nullptr ) {
       packing->pack();
    }
 
@@ -3357,14 +2387,20 @@ void Object::send_init_data()
    // but do not include any requested attributes.
    create_attribute_set( CONFIG_INITIALIZE, false );
 
+   TimeManagementServices const *time_service = federate->get_time_management_service();
+
    try {
       // Do not send any data if federate save / restore has begun (see
       // IEEE-1516.1-2010 sections 4.12, 4.20)
       if ( federate->should_publish_data() ) {
 
          if ( DebugHandler::show( DEBUG_LEVEL_7_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-            message_publish( MSG_NORMAL, "Object::send_init_data():%d For object '%s', updating attribute values as Receive Order.\n",
-                             __LINE__, get_name().c_str() );
+            string id_str;
+            StringUtilities::to_string( id_str, instance_handle );
+            ostringstream msg;
+            msg << "Updating object '" << get_name() << "' (instance:"
+                << id_str << ") attribute values as Receive Order.\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
 
          // Send the Attributes to the federation. This call returns an
@@ -3375,138 +2411,40 @@ void Object::send_init_data()
                                          TrickHLA::EMPTY_USER_SUPPLIED_TAG );
 #ifdef TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
          ++send_count;
-#endif
+#endif // TRICKHLA_CHECK_SEND_AND_RECEIVE_COUNTS
       }
    } catch ( InvalidLogicalTime const &e ) {
       string id_str;
       StringUtilities::to_string( id_str, instance_handle );
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "Object::send_init_data():%d invalid logical time exception for '%s' with error message '%s'.\n",
-                       __LINE__, get_name().c_str(), rti_err_msg.c_str() );
-
       ostringstream errmsg;
-      errmsg << "Object::send_init_data():" << __LINE__
-             << " Exception: InvalidLogicalTime\n"
-             << "  instance_id=" << id_str << endl
-             << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << " ("
-             << get_federate()->get_granted_time().get_base_time() << " " << Int64BaseTime::get_base_unit()
+      errmsg << "Exception: InvalidLogicalTime\n"
+             << "       object:'" << get_name() << "'\n"
+             << "  instance_id:" << id_str << "\n"
+             << "      granted:" << time_service->get_granted_time().get_time_in_seconds() << " ("
+             << time_service->get_granted_time().get_base_time() << " " << Int64BaseTime::get_base_unit()
              << ")\n"
-             << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << " ("
-             << get_federate()->get_lookahead().get_base_time() << " " << Int64BaseTime::get_base_unit()
-             << ")" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+             << "    lookahead:" << time_service->get_lookahead().get_time_in_seconds() << " ("
+             << time_service->get_lookahead().get_base_time() << " " << Int64BaseTime::get_base_unit()
+             << ")\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( AttributeNotOwned const &e ) {
-      string id_str;
-      StringUtilities::to_string( id_str, instance_handle );
-      message_publish( MSG_WARNING, "Object::send_init_data():%d detected remote ownership for '%s'\n",
-                       __LINE__, get_name().c_str() );
-      ostringstream errmsg;
-      errmsg << "Object::send_init_data():" << __LINE__
-             << " Exception: AttributeNotOwned\n"
-             << "  instance_id=" << id_str << endl
-             << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-             << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( ObjectInstanceNotKnown const &e ) {
-      string id_str;
-      StringUtilities::to_string( id_str, instance_handle );
-      message_publish( MSG_WARNING, "Object::send_init_data():%d object instance not known for '%s'\n",
-                       __LINE__, get_name().c_str() );
-      ostringstream errmsg;
-      errmsg << "Object::send_init_data():" << __LINE__
-             << " Exception: ObjectInstanceNotKnown\n"
-             << "  instance_id=" << id_str << endl
-             << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-             << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( AttributeNotDefined const &e ) {
-      string id_str;
-      StringUtilities::to_string( id_str, instance_handle );
-      message_publish( MSG_WARNING, "Object::send_init_data():%d attribute not defined for '%s'\n",
-                       __LINE__, get_name().c_str() );
-      ostringstream errmsg;
-      errmsg << "Object::send_init_data():" << __LINE__
-             << " Exception: AttributeNotDefined\n"
-             << "  instance_id=" << id_str << endl
-             << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-             << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
-   } catch ( FederateNotExecutionMember const &e ) {
-      string id_str;
-      StringUtilities::to_string( id_str, instance_handle );
-      message_publish( MSG_WARNING, "Object::send_init_data():%d federation not execution member for '%s'\n",
-                       __LINE__, get_name().c_str() );
-      ostringstream errmsg;
-      errmsg << "Object::send_init_data():" << __LINE__
-             << " Exception: FederateNotExecutionMember\n"
-             << "  instance_id=" << id_str << endl
-             << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-             << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( SaveInProgress const &e ) {
-      string id_str;
-      StringUtilities::to_string( id_str, instance_handle );
-      message_publish( MSG_WARNING, "Object::send_init_data():%d save in progress for '%s'\n",
-                       __LINE__, get_name().c_str() );
-      ostringstream errmsg;
-      errmsg << "Object::send_init_data():" << __LINE__
-             << " Exception: SaveInProgress\n"
-             << "  instance_id=" << id_str << endl
-             << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-             << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RestoreInProgress const &e ) {
-      string id_str;
-      StringUtilities::to_string( id_str, instance_handle );
-      message_publish( MSG_WARNING, "Object::send_init_data():%d restore in progress for '%s'\n",
-                       __LINE__, get_name().c_str() );
-      ostringstream errmsg;
-      errmsg << "Object::send_init_data():" << __LINE__
-             << " Exception: RestoreInProgress\n"
-             << "  instance_id=" << id_str << endl
-             << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-             << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
-      string id_str;
-      StringUtilities::to_string( id_str, instance_handle );
-      message_publish( MSG_WARNING, "Object::send_init_data():%d not connected error for '%s'\n",
-                       __LINE__, get_name().c_str() );
-      ostringstream errmsg;
-      errmsg << "Object::send_init_data():" << __LINE__
-             << " Exception: NotConnected\n"
-             << "  instance_id=" << id_str << endl
-             << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-             << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       federate->set_connection_lost();
    } catch ( RTIinternalError const &e ) {
-      string id_str;
-      StringUtilities::to_string( id_str, instance_handle );
-      message_publish( MSG_WARNING, "Object::send_init_data():%d RTI internal error for '%s'\n",
-                       __LINE__, get_name().c_str() );
-      ostringstream errmsg;
-      errmsg << "Object::send_init_data():" << __LINE__
-             << " Exception: RTIinternalError\n"
-             << "  instance_id=" << id_str << endl
-             << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-             << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-      string id_str;
-      StringUtilities::to_string( id_str, instance_handle );
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "Object.send_init_data():%d Exception: '%s'\n",
-                       __LINE__, rti_err_msg.c_str() );
-      ostringstream errmsg;
-      errmsg << "Object::send_init_data():" << __LINE__
-             << " Exception:" << endl
-             << "  instance_id=" << id_str << endl
-             << "  granted=" << get_federate()->get_granted_time().get_time_in_seconds() << endl
-             << "  lookahead=" << get_federate()->get_lookahead().get_time_in_seconds() << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -3534,31 +2472,20 @@ void Object::receive_init_data()
 
    if ( is_changed() ) {
 
-#if THLA_OBJ_DEBUG_RECEIVE
-      message_publish( MSG_NORMAL, "Object::receive_init_data():%d for '%s'\n",
-                       __LINE__, get_name().c_str() );
-#endif
-
       // Unpack the data for the object if we have a packing object.
-      if ( packing != NULL ) {
+      if ( packing != nullptr ) {
          packing->unpack();
       }
 
       // Lag-compensation is not supported for init-data, but if
       // specified we call the bypass function.
-      if ( lag_comp != NULL ) {
+      if ( lag_comp != nullptr ) {
          lag_comp->bypass_receive_lag_compensation();
       }
 
       // Mark the data as unchanged now that we have unpacked the buffer.
       mark_unchanged();
    }
-#if THLA_OBJ_DEBUG_RECEIVE
-   else {
-      message_publish( MSG_NORMAL, "Object::receive_init_data():%d NO initialization data for '%s'\n",
-                       __LINE__, get_name().c_str() );
-   }
-#endif
 }
 
 /*!
@@ -3583,8 +2510,10 @@ void Object::create_requested_attribute_set()
          attributes[i].set_update_requested( false );
 
          if ( DebugHandler::show( DEBUG_LEVEL_7_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-            message_publish( MSG_NORMAL, "Object::create_requested_attribute_set():%d Adding '%s' to attribute map.\n",
-                             __LINE__, attributes[i].get_FOM_name().c_str() );
+            ostringstream msg;
+            msg << "Object '" << get_name() << "', adding '"
+                << attributes[i].get_FOM_name() << "' to attribute map.\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
 
          ( *attribute_values_map )[attributes[i].get_attribute_handle()] = attributes[i].encode();
@@ -3624,7 +2553,7 @@ void Object::create_attribute_set(
             // it should be sent, then add this attribute into the attribute
             // map. NOTE: Override the Conditional if the attribute has been
             // requested by another Federate to make sure it is sent.
-            if ( ( conditional == NULL )
+            if ( ( conditional == nullptr )
                  || conditional->should_send( &attributes[i] )
                  || ( include_requested && attributes[i].is_update_requested() ) ) {
 
@@ -3633,8 +2562,10 @@ void Object::create_attribute_set(
                attributes[i].set_update_requested( false );
 
                if ( DebugHandler::show( DEBUG_LEVEL_7_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-                  message_publish( MSG_NORMAL, "Object::create_attribute_set():%d For cyclic object '%s', adding '%s' to attribute map.\n",
-                                   __LINE__, get_name().c_str(), attributes[i].get_FOM_name().c_str() );
+                  ostringstream msg;
+                  msg << "For cyclic Object '" << get_name() << "', adding '"
+                      << attributes[i].get_FOM_name() << "' to attribute map.\n";
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
                }
                ( *attribute_values_map )[attributes[i].get_attribute_handle()] = attributes[i].encode();
             }
@@ -3655,7 +2586,7 @@ void Object::create_attribute_set(
             // it should be sent, then add this attribute into the attribute
             // map. NOTE: Override the Conditional if the attribute has been
             // requested by another Federate to make sure it is sent.
-            if ( ( conditional == NULL )
+            if ( ( conditional == nullptr )
                  || conditional->should_send( &attributes[i] )
                  || ( include_requested && attributes[i].is_update_requested() ) ) {
 
@@ -3664,8 +2595,10 @@ void Object::create_attribute_set(
                attributes[i].set_update_requested( false );
 
                if ( DebugHandler::show( DEBUG_LEVEL_7_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-                  message_publish( MSG_NORMAL, "Object::create_attribute_set():%d For object '%s', adding '%s' to attribute map.\n",
-                                   __LINE__, get_name().c_str(), attributes[i].get_FOM_name().c_str() );
+                  ostringstream msg;
+                  msg << "Object '" << get_name() << "', adding '"
+                      << attributes[i].get_FOM_name() << "' to attribute map.\n";
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
                }
                ( *attribute_values_map )[attributes[i].get_attribute_handle()] = attributes[i].encode();
             }
@@ -3686,8 +2619,10 @@ void Object::create_attribute_set(
             attributes[i].set_update_requested( false );
 
             if ( DebugHandler::show( DEBUG_LEVEL_7_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-               message_publish( MSG_NORMAL, "Object::create_attribute_set():%d For object '%s', adding '%s' to attribute map.\n",
-                                __LINE__, get_name().c_str(), attributes[i].get_FOM_name().c_str() );
+               ostringstream msg;
+               msg << "Object '" << get_name() << "', adding '"
+                   << attributes[i].get_FOM_name() << "' to attribute map.\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
             ( *attribute_values_map )[attributes[i].get_attribute_handle()] = attributes[i].encode();
          }
@@ -3722,35 +2657,35 @@ bool Object::decode(
    // getValue().
 
    if ( DebugHandler::show( DEBUG_LEVEL_7_TRACE, DEBUG_SOURCE_ATTRIBUTE ) ) {
-      message_publish( MSG_NORMAL, "Object::decode():%d '%s' FOM-name:'%s'.\n",
-                       __LINE__, get_name().c_str(), get_FOM_name().c_str() );
+      ostringstream msg;
+      msg << "Object '" << get_name() << "', FOM-name '" << get_FOM_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    bool any_attr_received = false;
 
-   AttributeHandleValueMap::iterator iter;
-
-   for ( iter = theAttributes.begin(); iter != theAttributes.end(); ++iter ) {
+   for ( auto const &attribute_item : theAttributes ) {
 
       // Get the TrickHLA Attribute for the given AttributeHandle from the
       // attribute-handle-value map.
-      // NOTE: The value of iter->first is of type AttributeHandle.
-      Attribute *attr = get_attribute( iter->first );
+      // NOTE: The value of attribute_item.first is of type AttributeHandle.
+      Attribute *attr = get_attribute( attribute_item.first );
 
       // Determine if this object has this attribute.
-      if ( attr != NULL ) {
-         if ( attr->decode( iter->second ) ) {
+      if ( attr != nullptr ) {
+         if ( attr->decode( attribute_item.second ) ) {
             any_attr_received = true;
          }
       } else {
          if ( DebugHandler::show( DEBUG_LEVEL_7_TRACE, DEBUG_SOURCE_OBJECT ) ) {
             string id_str;
-            StringUtilities::to_string( id_str, iter->first );
-            message_publish( MSG_WARNING, "Object::decode():%d WARNING: For \
-Object '%s' with FOM name '%s', data was received for Attribute-ID:%s, which \
-has not been configured for this object instance in the input.py file. Ignoring \
-this attribute.\n",
-                             __LINE__, get_name().c_str(), get_FOM_name().c_str(), id_str.c_str() );
+            StringUtilities::to_string( id_str, attribute_item.first );
+            ostringstream msg;
+            msg << "Object '" << get_name() << "', with FOM name '"
+                << get_FOM_name() << "', data was received for Attribute-Handle:"
+                << id_str << ", which has not been configured for this object"
+                << " instance in the input.py file. Ignoring this attribute!\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
          }
       }
    }
@@ -3778,8 +2713,9 @@ void Object::release_ownership()
 
    // Make sure we have an Instance ID for the object, if we don't then return.
    if ( !is_instance_handle_valid() ) {
-      message_publish( MSG_WARNING, "Object::release_ownership():%d Object-Instance-Handle not set for '%s'.\n",
-                       __LINE__, get_name().c_str() );
+      ostringstream msg;
+      msg << "Object '" << get_name() << "', the Object-Instance-Handle is not set!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
       return;
    }
 
@@ -3787,23 +2723,18 @@ void Object::release_ownership()
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
    // Get the RTI-Ambassador.
-   RTIambassador *rti_amb = get_RTI_ambassador();
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
-   if ( rti_amb == NULL ) {
+   if ( rti_amb == nullptr ) {
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-      message_publish( MSG_WARNING, "Object::release_ownership():%d Unexpected NULL RTIambassador.\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
       return;
    }
 
-#if THLA_OBJ_OWNERSHIP_DEBUG
-   message_publish( MSG_NORMAL, "Object::release_ownership():%d Attributes of Object '%s'.\n",
-                    __LINE__, get_name().c_str() );
-#endif
-
-   AttributeHandleSet attrs;
+   AttributeHandleSet divest_attrs;
 
    // Now do one last check of the divist_requested flag with thread safety and
    // use braces to create scope for the mutex-protection to auto unlock the mutex.
@@ -3812,20 +2743,17 @@ void Object::release_ownership()
       // mutex even if there is an exception.
       MutexProtection const auto_unlock_mutex( &ownership_mutex );
 
-      if ( ownership != NULL ) {
+      if ( ownership != nullptr ) {
          if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-            message_publish( MSG_NORMAL, "Object::release_ownership():%d Telling ownership handler to clear checkpoint.\n",
-                             __LINE__ );
+            ostringstream msg;
+            msg << "Object '" << get_name()
+                << "', telling ownership handler to clear checkpoint.\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
          ownership->free_converted_data_for_checkpoint();
       }
 
       if ( !this->divest_requested ) {
-#if THLA_OBJ_OWNERSHIP_DEBUG
-         message_publish( MSG_NORMAL, "Object::release_ownership():%d NOTE: Another thread beat us to release Attributes of Object '%s'.\n",
-                          __LINE__, get_name().c_str() );
-#endif
-
          // Another thread beat us to release the Attributes and is processing the
          // divest request so just return.
          return;
@@ -3835,7 +2763,7 @@ void Object::release_ownership()
       for ( int i = 0; i < attr_count; ++i ) {
          // Only release ownership of the attributes we locally own.
          if ( attributes[i].is_divest_requested() && attributes[i].is_locally_owned() ) {
-            attrs.insert( attributes[i].get_attribute_handle() );
+            divest_attrs.insert( attributes[i].get_attribute_handle() );
          }
 
          // Clear the flag now that the attribute has been handled.
@@ -3847,110 +2775,63 @@ void Object::release_ownership()
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-      message_publish( MSG_NORMAL, "Object::release_ownership():%d Attributes of Object '%s'.\n",
-                       __LINE__, get_name().c_str() );
+      ostringstream msg;
+      msg << "For attributes of Object '" << get_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    try {
       // IEEE 1516.1-2010 section 7.6
       rti_amb->confirmDivestiture( this->instance_handle,
-                                   attrs,
+                                   divest_attrs,
                                    TrickHLA::EMPTY_USER_SUPPLIED_TAG );
-
-      AttributeHandleSet::iterator divest_iter;
 
       MutexProtection const auto_unlock_mutex( &ownership_mutex );
 
       // For the attributes we just divested, mark them as being remotely owned.
-      for ( divest_iter = attrs.begin(); divest_iter != attrs.end(); ++divest_iter ) {
+      for ( auto const &divest_attr_handle : divest_attrs ) {
 
-         Attribute *trick_hla_attr = get_attribute( *divest_iter );
+         Attribute *trick_hla_attr = get_attribute( divest_attr_handle );
 
-         if ( trick_hla_attr != NULL ) {
+         if ( trick_hla_attr != nullptr ) {
 
             // The attribute is now divested which means it is now remotely owned.
             trick_hla_attr->mark_remotely_owned();
 
             if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-               message_publish( MSG_NORMAL, "Object::release_ownership():%d\
-\n   DIVESTED Ownership of attribute '%s'->'%s' of object '%s'.\n",
-                                __LINE__,
-                                get_FOM_name().c_str(),
-                                trick_hla_attr->get_FOM_name().c_str(),
-                                get_name().c_str() );
+               ostringstream msg;
+               msg << "Object '" << get_name()
+                   << "', DIVESTED Ownership of attribute '" << get_FOM_name()
+                   << "'->'" << trick_hla_attr->get_FOM_name() << "'\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
          }
       }
    } catch ( ObjectInstanceNotKnown const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "Object::release_ownership():%d call to \
-RTIAmbassador::confirmDivestiture() generated ObjectInstanceNotKnown: '%s'\n",
-                       __LINE__, rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( AttributeNotDefined const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "Object::release_ownership():%d call to \
-RTIAmbassador::confirmDivestiture() generated AttributeNotDefined: '%s'\n",
-                       __LINE__, rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( AttributeNotOwned const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "Object::release_ownership():%d call to \
-RTIAmbassador::confirmDivestiture() generated AttributeNotOwned: '%s'\n",
-                       __LINE__, rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( AttributeDivestitureWasNotRequested const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "Object::release_ownership():%d call to \
-RTIAmbassador::confirmDivestiture() generated AttributeDivestitureWasNotRequested: '%s'\n",
-                       __LINE__, rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NoAcquisitionPending const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "Object::release_ownership():%d call to \
-RTIAmbassador::confirmDivestiture() generated NoAcquisitionPending: '%s'\n",
-                       __LINE__, rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( FederateNotExecutionMember const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "Object::release_ownership():%d call to \
-RTIAmbassador::confirmDivestiture() generated FederateNotExecutionMember: '%s'\n",
-                       __LINE__, rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( SaveInProgress const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "Object::release_ownership():%d call to \
-RTIAmbassador::confirmDivestiture() generated SaveInProgress: '%s'\n",
-                       __LINE__, rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RestoreInProgress const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "Object::release_ownership():%d call to \
-RTIAmbassador::confirmDivestiture() generated RestoreInProgress: '%s'\n",
-                       __LINE__, rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "Object::release_ownership():%d call to \
-RTIAmbassador::confirmDivestiture() generated NotConnected: '%s'\n",
-                       __LINE__, rti_err_msg.c_str() );
-      Federate *federate = get_federate();
-      if ( federate != NULL ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      if ( federate != nullptr ) {
          federate->set_connection_lost();
       }
    } catch ( RTIinternalError const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "Object::release_ownership():%d call to \
-RTIAmbassador::confirmDivestiture() generated RTIinternalError: '%s'\n",
-                       __LINE__, rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      message_publish( MSG_WARNING, "Object::release_ownership():%d call to \
-RTIAmbassador::confirmDivestiture() generated Exception: '%s'\n",
-                       __LINE__, rti_err_msg.c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
    // Macro to restore the saved FPU Control Word register value.
@@ -3964,30 +2845,29 @@ RTIAmbassador::confirmDivestiture() generated Exception: '%s'\n",
 void Object::pull_ownership()
 {
    // Just return if we don't have any pull requests or an ownership object.
-   if ( ( ownership == NULL ) || ownership->pull_requests.empty() ) {
+   if ( ( ownership == nullptr ) || ownership->pull_requests.empty() ) {
       return;
    }
 
    // Make sure we have an Instance ID for the object, otherwise just return.
    if ( !is_instance_handle_valid() ) {
-      message_publish( MSG_WARNING, "Object::pull_ownership():%d Object-Instance-Handle not set for '%s'.\n",
-                       __LINE__, get_name().c_str() );
+      ostringstream msg;
+      msg << "Object '" << get_name() << "', the Object-Instance-Handle is not set.\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       return;
    }
 
    // We need an RTI ambassador to be able to continue.
-   RTIambassador *rti_amb = get_RTI_ambassador();
-   if ( rti_amb == NULL ) {
-      message_publish( MSG_NORMAL, "Object::pull_ownership():%d Unexpected Null RTIambassador!\n",
-                       __LINE__ );
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
+   if ( rti_amb == nullptr ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
       return;
    }
 
    // Use the simulation elapsed time for the current time.
-   double const current_time = get_federate()->get_execution_control()->get_sim_time();
+   double const current_time = federate->get_execution_control()->get_sim_time();
 
-   THLAAttributeMap                     *attr_map;
-   THLAAttributeMap::const_iterator      attr_map_iter;
    AttributeOwnershipMap::const_iterator pull_ownership_iter;
 
    // The Set of attribute handle to pull ownership of.
@@ -4010,13 +2890,11 @@ void Object::pull_ownership()
          if ( current_time >= pull_time ) {
 
             // Make the iterator value easier to understand what it is.
-            attr_map = pull_ownership_iter->second;
+            THLAAttributeMap *attr_map = pull_ownership_iter->second;
 
-            // Process the map of attributes we desire to pull ownership for.
-            for ( attr_map_iter = attr_map->begin();
-                  attr_map_iter != attr_map->end(); ++attr_map_iter ) {
+            for ( auto const &attribut_item : *attr_map ) {
 
-               Attribute const *attr = attr_map_iter->second;
+               Attribute const *attr = attribut_item.second;
 
                // Determine if attribute ownership can be pulled.
                if ( attr->is_remotely_owned() ) {
@@ -4026,25 +2904,30 @@ void Object::pull_ownership()
                      attr_hdl_set.insert( attr->get_attribute_handle() );
 
                      if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-                        message_publish( MSG_NORMAL, "Object::pull_ownership():%d\n   Attribute '%s'->'%s' of object '%s'.\n",
-                                         __LINE__, get_FOM_name().c_str(),
-                                         attr->get_FOM_name().c_str(), get_name().c_str() );
+                        ostringstream msg;
+                        msg << "Object '" << get_name() << "', Attribute '" << get_FOM_name()
+                            << "'->'" << attr->get_FOM_name() << "'\n";
+                        DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
                      }
                   } else {
                      if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-                        message_publish( MSG_NORMAL, "Object::pull_ownership():%d Can \
-not pull ownership of Attribute '%s'->'%s' of object '%s' for time %G because it is not \
-configured to be published.\n",
-                                         __LINE__, get_FOM_name().c_str(),
-                                         attr->get_FOM_name().c_str(), get_name().c_str(), pull_time );
+                        ostringstream msg;
+                        msg << "Object '" << get_name()
+                            << "', can not pull ownership of Attribute '" << get_FOM_name()
+                            << "'->'" << attr->get_FOM_name() << "' for time "
+                            << setprecision( 18 ) << pull_time
+                            << " because it is not configured to be published.\n";
+                        DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
                      }
                   }
                } else {
                   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-                     message_publish( MSG_NORMAL, "Object::pull_ownership():%d Can not pull \
-ownership of Attribute '%s'->'%s' of object '%s' for time %G because it is already owned.\n",
-                                      __LINE__, get_FOM_name().c_str(),
-                                      attr->get_FOM_name().c_str(), get_name().c_str(), pull_time );
+                     ostringstream msg;
+                     msg << "Object '" << get_name()
+                         << "', can not pull ownership of Attribute '" << get_FOM_name()
+                         << "'->'" << attr->get_FOM_name() << "' for time "
+                         << setprecision( 18 ) << pull_time << " because it is already owned.\n";
+                     DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
                   }
                }
             }
@@ -4056,8 +2939,8 @@ ownership of Attribute '%s'->'%s' of object '%s' for time %G because it is alrea
             // Point to the start of the iterator since we just erased an entry.
             pull_ownership_iter = ownership->pull_requests.begin();
 
-            // We are done with the Attribute Map for the given pull-time so clear
-            // it and delete it.
+            // We are done with the Attribute Map for the given pull-time so
+            // clear it and delete it.
             attr_map->clear();
             delete attr_map;
          } else {
@@ -4070,16 +2953,17 @@ ownership of Attribute '%s'->'%s' of object '%s' for time %G because it is alrea
    // Make the request only if we have attributes to pull ownership of.
    if ( attr_hdl_set.empty() ) {
       if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         message_publish( MSG_NORMAL, "Object::pull_ownership():%d No active requests, \
-%d scheduled request(s) pending for object '%s'.\n",
-                          __LINE__, (int)ownership->pull_requests.size(),
-                          get_name().c_str() );
+         ostringstream msg;
+         msg << "Object '" << get_name()
+             << "', No active Pull requests, " << ownership->pull_requests.size()
+             << " scheduled request(s) pending.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    } else {
       if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         message_publish( MSG_NORMAL, "Object::pull_ownership():%d Pulling ownership \
-for Attributes of object '%s'.\n",
-                          __LINE__, get_name().c_str() );
+         ostringstream msg;
+         msg << "Object '" << get_name() << "', Pulling ownership for Attributes.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       // Macro to save the FPU Control Word register value.
@@ -4093,12 +2977,7 @@ for Attributes of object '%s'.\n",
             VariableLengthData( get_name().c_str(), get_name().size() ) );
 
       } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         message_publish( MSG_WARNING, "Object::pull_ownership():%d Unable to pull attributes of \
-object '%s' because of error: '%s'\n",
-                          __LINE__, get_name().c_str(),
-                          rti_err_msg.c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       }
       // Macro to restore the saved FPU Control Word register value.
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -4115,8 +2994,9 @@ void Object::pull_ownership_at_init(
 {
    // Make sure we have an Instance ID for the object.
    if ( !is_instance_handle_valid() ) {
-      message_publish( MSG_WARNING, "Object::pull_ownership_at_init():%d Object-Instance-Handle not set for '%s'.\n",
-                       __LINE__, get_name().c_str() );
+      ostringstream msg;
+      msg << "Object '" << get_name() << "', the Object-Instance-Handle is not set!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
       return;
    }
 
@@ -4134,10 +3014,9 @@ void Object::pull_ownership_at_init(
 
    if ( attr_name_vector.empty() ) {
       ostringstream errmsg;
-      errmsg << "Object::pull_ownership_at_init():" << __LINE__
-             << " ERROR: No attributes found to pull ownership for object '"
-             << get_name() << "'!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "No attributes found to pull ownership Object '"
+             << get_name() << "'!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 
@@ -4155,13 +3034,12 @@ void Object::pull_ownership_at_init(
       for ( int i = 0; i < (int)attr_name_vector.size(); ++i ) {
          Attribute const *attr = get_attribute( attr_name_vector[i] );
 
-         if ( attr == NULL ) {
+         if ( attr == nullptr ) {
             ostringstream errmsg;
-            errmsg << "Object::pull_ownership_at_init():" << __LINE__
-                   << " ERROR: For object '" << get_name()
+            errmsg << "Object '" << get_name()
                    << "', no TrickHLA-Attribute found for attribute FOM name '"
-                   << attr_name_vector[i] << "'!" << endl;
-            DebugHandler::terminate( errmsg.str() );
+                   << attr_name_vector[i] << "'!\n";
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             return;
          }
 
@@ -4173,22 +3051,28 @@ void Object::pull_ownership_at_init(
                attr_hdl_set.insert( attr->get_attribute_handle() );
 
                if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-                  message_publish( MSG_NORMAL, "Object::pull_ownership_at_init():%d\n   Attribute '%s'->'%s' of object '%s'.\n",
-                                   __LINE__, get_FOM_name().c_str(),
-                                   attr->get_FOM_name().c_str(), get_name().c_str() );
+                  ostringstream msg;
+                  msg << "Object '" << get_name() << "', Attribute '"
+                      << get_FOM_name() << "'->'" << attr->get_FOM_name() << "\n";
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
                }
             } else {
                if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-                  message_publish( MSG_NORMAL, "Object::pull_ownership_at_init():%d Can not \
-pull ownership of Attribute '%s'->'%s' of object '%s' because it is not configured to be published.\n",
-                                   __LINE__, get_FOM_name().c_str(), attr->get_FOM_name().c_str(), get_name().c_str() );
+                  ostringstream msg;
+                  msg << "Object '" << get_name()
+                      << "', can not pull ownership of Attribute '" << get_FOM_name()
+                      << "'->'" << attr->get_FOM_name()
+                      << "' because it is not configured to be published.\n";
+                  DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
                }
             }
          } else {
             if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-               message_publish( MSG_NORMAL, "Object::pull_ownership_at_init():%d Can not \
-pull ownership of Attribute '%s'->'%s' of object '%s' because it is already owned.\n",
-                                __LINE__, get_FOM_name().c_str(), attr->get_FOM_name().c_str(), get_name().c_str() );
+               ostringstream msg;
+               msg << "Object '" << get_name()
+                   << "', can not pull ownership of Attribute '" << get_FOM_name()
+                   << "'->'" << attr->get_FOM_name() << "' because it is already owned.\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
             }
          }
       }
@@ -4197,27 +3081,29 @@ pull ownership of Attribute '%s'->'%s' of object '%s' because it is already owne
    // Determine if we have any attributes to pull ownership of.
    if ( attr_hdl_set.empty() ) {
       if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         message_publish( MSG_NORMAL, "Object::pull_ownership_at_init():%d No locally owned attributes to pull ownership for object '%s'.\n",
-                          __LINE__, get_name().c_str() );
+         ostringstream msg;
+         msg << "Object '" << get_name() << "', No locally owned attributes to pull ownership.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
       }
    } else {
       if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         message_publish( MSG_NORMAL, "Object::pull_ownership_at_init():%d Pulling ownership for Attributes of object '%s'.\n",
-                          __LINE__, get_name().c_str() );
+         ostringstream msg;
+         msg << "Object '" << get_name() << "', Pulling ownership for Attributes.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       // Macro to save the FPU Control Word register value.
       TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
-      RTIambassador *rti_amb = get_RTI_ambassador();
+      RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
       // We need an RTI ambassador to be able to continue.
-      if ( rti_amb == NULL ) {
+      if ( rti_amb == nullptr ) {
          TRICKHLA_RESTORE_FPU_CONTROL_WORD;
          TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-         message_publish( MSG_NORMAL, "Object::pull_ownership_at_init():%d Unexpected Null RTIambassador!\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
          return;
       }
 
@@ -4229,18 +3115,13 @@ pull ownership of Attribute '%s'->'%s' of object '%s' because it is already owne
             VariableLengthData( get_name().c_str(), get_name().size() ) );
 
       } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         message_publish( MSG_WARNING, "Object::pull_ownership_at_init():%d Unable to pull attributes of \
-object '%s' because of error: '%s'\n",
-                          __LINE__, get_name().c_str(), rti_err_msg.c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       }
       // Macro to restore the saved FPU Control Word register value.
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-      Federate    *federate = get_federate();
-      SleepTimeout print_timer( federate->wait_status_time );
+      SleepTimeout print_timer;
       SleepTimeout sleep_timer;
       bool         acquired;
 
@@ -4273,20 +3154,21 @@ object '%s' because of error: '%s'\n",
                sleep_timer.reset();
                if ( !federate->is_execution_member() ) {
                   ostringstream errmsg;
-                  errmsg << "Object::pull_ownership_at_init():" << __LINE__
-                         << " ERROR: Unexpectedly the Federate is no longer an execution"
+                  errmsg << "Unexpectedly the Federate is no longer an execution"
                          << " member. This means we are either not connected to the"
                          << " RTI or we are no longer joined to the federation"
                          << " execution because someone forced our resignation at"
-                         << " the Central RTI Component (CRC) level!" << endl;
-                  DebugHandler::terminate( errmsg.str() );
+                         << " the Central RTI Component (CRC) level!\n";
+                  DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                }
             }
 
             if ( print_timer.timeout( wallclock_time ) ) {
                print_timer.reset();
-               message_publish( MSG_NORMAL, "Object::pull_ownership_at_init()%d \"%s\": Waiting for Ownership Acquisition Notification callback...\n",
-                                __LINE__, federate->get_federation_name().c_str() );
+               ostringstream msg;
+               msg << "Object '" << get_name()
+                   << "', Waiting for Ownership Acquisition Notification callback...\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
          }
       }
@@ -4307,13 +3189,13 @@ void Object::handle_pulled_ownership_at_init()
 {
    // Make sure we have an Instance ID for the object.
    if ( !is_instance_handle_valid() ) {
-      message_publish( MSG_WARNING, "Object::handle_pulled_ownership_at_init():%d Object-Instance-Handle not set for '%s'.\n",
-                       __LINE__, get_name().c_str() );
+      ostringstream msg;
+      msg << "Object '" << get_name() << "', the Object-Instance-Handle is not set.\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
       return;
    }
 
-   Federate    *federate = get_federate();
-   SleepTimeout print_timer( federate->wait_status_time );
+   SleepTimeout print_timer;
    SleepTimeout sleep_timer;
    bool         requested;
 
@@ -4346,20 +3228,20 @@ void Object::handle_pulled_ownership_at_init()
             sleep_timer.reset();
             if ( !federate->is_execution_member() ) {
                ostringstream errmsg;
-               errmsg << "Object::handle_pulled_ownership_at_init():" << __LINE__
-                      << " ERROR: Unexpectedly the Federate is no longer an execution"
+               errmsg << "Unexpectedly the Federate is no longer an execution"
                       << " member. This means we are either not connected to the"
                       << " RTI or we are no longer joined to the federation"
                       << " execution because someone forced our resignation at"
-                      << " the Central RTI Component (CRC) level!" << endl;
-               DebugHandler::terminate( errmsg.str() );
+                      << " the Central RTI Component (CRC) level!\n";
+               DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             }
          }
 
          if ( print_timer.timeout( wallclock_time ) ) {
             print_timer.reset();
-            message_publish( MSG_NORMAL, "Object::handle_pulled_ownership_at_init()%d \"%s\": Waiting for Pull Requested notification...\n",
-                             __LINE__, federate->get_federation_name().c_str() );
+            ostringstream msg;
+            msg << "Object '" << get_name() << "', Waiting for Pull Requested notification...\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
       }
    }
@@ -4378,8 +3260,9 @@ void Object::grant_pull_request()
 
    // Make sure we have an Instance ID for the object, otherwise just return.
    if ( !is_instance_handle_valid() ) {
-      message_publish( MSG_WARNING, "Object::grant_pull_request():%d Object-Instance-Handle not set for '%s'\n",
-                       __LINE__, get_name().c_str() );
+      ostringstream msg;
+      msg << "Object '" << get_name() << "', the Object-Instance-Handle is not set!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
       return;
    }
 
@@ -4387,14 +3270,14 @@ void Object::grant_pull_request()
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
    // Get the RTI-Ambassador.
-   RTIambassador *rti_amb = get_RTI_ambassador();
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
-   if ( rti_amb == NULL ) {
+   if ( rti_amb == nullptr ) {
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-      message_publish( MSG_WARNING, "Object::grant_pull_request():%d Unexpected NULL RTIambassador!\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -4419,8 +3302,9 @@ void Object::grant_pull_request()
 
    if ( attrs_to_divest.empty() ) {
       if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         message_publish( MSG_NORMAL, "Object::grant_pull_request():%d No requested attributes to divest ownership of for object '%s'.\n",
-                          __LINE__, get_name().c_str() );
+         ostringstream msg;
+         msg << "Object '" << get_name() << "', No requested attributes to divest ownership.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    } else {
 
@@ -4443,41 +3327,38 @@ void Object::grant_pull_request()
          // Divest ownership only if we have attributes we need to do this for.
          if ( divested_attrs->empty() ) {
             if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-               message_publish( MSG_NORMAL, "Object::grant_pull_request():%d \
-No attributes Divested since no federate wanted them for object '%s'.\n",
-                                __LINE__, get_name().c_str() );
+               ostringstream msg;
+               msg << "Object '" << get_name()
+                   << "', No attributes Divested since no Federate wanted them.\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
          } else {
             MutexProtection const auto_unlock_mutex( &ownership_mutex );
 
-            // Process the list of attributes that were divisted by the RTI
+            // Process the list of attributes that were divested by the RTI
             // and set the state of the ownership.
-            AttributeHandleSet::iterator divested_iter;
-            for ( divested_iter = divested_attrs->begin();
-                  divested_iter != divested_attrs->end(); ++divested_iter ) {
+            for ( auto const &divest_attr_handle : *divested_attrs ) {
 
                // Get the attribute associated with the Attribute Handle.
-               Attribute *trick_hla_attr = get_attribute( *divested_iter );
+               Attribute *trick_hla_attr = get_attribute( divest_attr_handle );
 
                // Mark the attribute as remotely owned since it was divested.
-               if ( trick_hla_attr != NULL ) {
+               if ( trick_hla_attr != nullptr ) {
 
                   trick_hla_attr->mark_remotely_owned();
 
                   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-                     message_publish( MSG_NORMAL, "Object::grant_pull_request():%d\
-\n   DIVESTED Ownership for attribute '%s'->'%s' of object '%s'.\n",
-                                      __LINE__,
-                                      get_FOM_name().c_str(), trick_hla_attr->get_FOM_name().c_str(),
-                                      get_name().c_str() );
+                     ostringstream msg;
+                     msg << "Object '" << get_name()
+                         << "', DIVESTED Ownership for Attribute '" << get_FOM_name()
+                         << "'->'" << trick_hla_attr->get_FOM_name() << "'\n";
+                     DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
                   }
                }
             }
          }
       } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-         message_publish( MSG_WARNING, "Object::grant_pull_request():%d Unable to grant \
-pull request for TrickHLA Object '%s'\n",
-                          __LINE__, get_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       }
 
       // Make sure we delete the attribute divest list.
@@ -4501,17 +3382,17 @@ pull request for TrickHLA Object '%s'\n",
  * @brief The function that runs in the push P-thread that handles the push
  * request grant.
  * @details This function is local to this file and is NOT part of the class.
- * @return Void pointer and is always NULL.
+ * @return Void pointer and is always nullptr.
  * @param arg Arguments list.
  * @job_class{scheduled}
  */
-void *grant_push_pthread_function(
+void *grant_push_pthread_function( // NOLINT(misc-use-internal-linkage)
    void *arg )
 {
    Object *pushThreadTHLAObj = static_cast< Object * >( arg );
    pushThreadTHLAObj->grant_push_request();
-   pthread_exit( NULL );
-   return ( NULL );
+   pthread_exit( nullptr );
+   return ( nullptr );
 }
 
 /*!
@@ -4521,12 +3402,13 @@ void Object::grant_push_request_pthread()
 {
    pthread_t push; // NOLINT
 
-   int const ret = pthread_create( &push, NULL, grant_push_pthread_function, this );
+   int const ret = pthread_create( &push, nullptr, grant_push_pthread_function, this );
 
    if ( ret ) {
-      message_publish( MSG_NORMAL, "Object::grant_push_request_pthread():%d Failed to create a thread!\n",
-                       __LINE__ );
-      exit( 0 );
+      ostringstream msg;
+      msg << "Object '" << get_name() << "', Failed to create thread!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_ERROR );
+      std::exit( 0 );
    }
 }
 
@@ -4537,8 +3419,9 @@ void Object::grant_push_request()
 {
    // Make sure we have an Instance ID for the object, otherwise just return.
    if ( !is_instance_handle_valid() ) {
-      message_publish( MSG_WARNING, "Object::grant_push_request():%d Object-Instance-Handle not set for '%s'.\n",
-                       __LINE__, get_name().c_str() );
+      ostringstream msg;
+      msg << "Object '" << get_name() << "', the Object-Instance-Handle is not set!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
       return;
    }
 
@@ -4546,20 +3429,21 @@ void Object::grant_push_request()
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
    // Get the RTI-Ambassador.
-   RTIambassador *rti_amb = get_RTI_ambassador();
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
-   if ( rti_amb == NULL ) {
+   if ( rti_amb == nullptr ) {
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-      message_publish( MSG_WARNING, "Object::grant_push_request():%d Unexpected NULL RTIambassador.\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
       return;
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-      message_publish( MSG_NORMAL, "Object::grant_push_request():%d Granting push request for '%s'.\n",
-                       __LINE__, get_name().c_str() );
+      ostringstream msg;
+      msg << "Object '" << get_name() << "', Granting push request.\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    AttributeHandleSet attrs;
@@ -4597,21 +3481,17 @@ void Object::grant_push_request()
             attrs,
             VariableLengthData( get_name().c_str(), get_name().size() ) );
       } catch ( FederateOwnsAttributes const &e ) {
-         //            set_locally_owned();
-
-         message_publish( MSG_NORMAL, "Object::grant_push_request():%d Already owns \
-the attribute for object '%s'.\n",
-                          __LINE__, get_name().c_str() );
+         // set_locally_owned();
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-         message_publish( MSG_WARNING, "Object::grant_push_request():%d Unable to grant \
-push request for object '%s'.\n",
-                          __LINE__, get_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       }
    } else {
       if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         message_publish( MSG_NORMAL, "Object::grant_push_request():%d No attributes \
-available to acquire ownership for object '%s'.\n",
-                          __LINE__, get_name().c_str() );
+         ostringstream msg;
+         msg << "Object '" << get_name()
+             << "', No attributes available to acquire ownership.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    }
 
@@ -4624,36 +3504,24 @@ available to acquire ownership for object '%s'.\n",
  * @brief The function that runs in the ownership divestiture P-thread that
  * handles ownership transfer.
  * @details This function is local to this file and is NOT part of the class.
- * @return Void pointer and is always NULL.
+ * @return Void pointer and is always nullptr.
  * @param arg Arguments list.
  * @job_class{scheduled}
  */
-void *ownership_divestiture_pthread_function(
+void *ownership_divestiture_pthread_function( // NOLINT(misc-use-internal-linkage)
    void *arg )
 {
-   if ( arg != NULL ) {
-      DivestThreadArgs *divest_thread_args = reinterpret_cast< DivestThreadArgs * >( arg );
-
-#if THLA_OBJ_OWNERSHIP_DEBUG
-      message_publish( MSG_NORMAL, "====== Object::ownership_divestiture_pthread_function():%d \
-calling negotiated_attribute_ownership_divestiture()\n",
-                       __LINE__ );
-#endif
+   if ( arg != nullptr ) {
+      DivestThreadArgs const *divest_thread_args = reinterpret_cast< DivestThreadArgs * >( arg );
 
       // Divest ownership of the specified set of attribute handles.
       divest_thread_args->trick_hla_obj->negotiated_attribute_ownership_divestiture(
          divest_thread_args->handle_set );
 
-#if THLA_OBJ_OWNERSHIP_DEBUG
-      message_publish( MSG_NORMAL, "====== Object::ownership_divestiture_pthread_function():%d \
-returned from calling negotiated_attribute_ownership_divestiture()\n",
-                       __LINE__ );
-#endif
-
       delete divest_thread_args;
    }
-   pthread_exit( NULL );
-   return ( NULL );
+   pthread_exit( nullptr );
+   return ( nullptr );
 }
 
 /*!
@@ -4662,21 +3530,21 @@ returned from calling negotiated_attribute_ownership_divestiture()\n",
 void Object::negotiated_attribute_ownership_divestiture(
    AttributeHandleSet *attr_hdl_set )
 {
-   if ( attr_hdl_set == NULL ) {
+   if ( attr_hdl_set == nullptr ) {
       return;
    }
 
    // Macro to save the FPU Control Word register value.
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
-   RTIambassador *rti_amb = get_RTI_ambassador();
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
-   if ( rti_amb == NULL ) {
+   if ( rti_amb == nullptr ) {
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-      message_publish( MSG_WARNING, "Object::negotiated_attribute_ownership_divestiture():%d Unexpected NULL RTIambassador.\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -4687,29 +3555,11 @@ void Object::negotiated_attribute_ownership_divestiture(
          *attr_hdl_set,
          VariableLengthData( get_name().c_str(), get_name().size() ) );
    } catch ( ObjectInstanceNotKnown const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::negotiated_attribute_ownership_divestiture():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " ObjectInstanceNotKnown: " << rti_err_msg << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( AttributeNotDefined const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::negotiated_attribute_ownership_divestiture():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " AttributeNotDefined: " << rti_err_msg << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( AttributeNotOwned const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::negotiated_attribute_ownership_divestiture():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " AttributeNotOwned: " << rti_err_msg << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
 
       // TODO: Need to handle this exception, however every effort has been
       // made to make sure this does not happen.
@@ -4718,67 +3568,24 @@ void Object::negotiated_attribute_ownership_divestiture(
       // TODO: Determine if we need to set all attributes as remotely owned
       // if we get this exception? DDexter 6/26/2006
    } catch ( AttributeAlreadyBeingDivested const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::negotiated_attribute_ownership_divestiture():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " AttributeAlreadyBeingDivested: " << rti_err_msg << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( FederateNotExecutionMember const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::negotiated_attribute_ownership_divestiture():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " FederateNotExecutionMember: " << rti_err_msg << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( SaveInProgress const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::negotiated_attribute_ownership_divestiture():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " SaveInProgress: " << rti_err_msg << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RestoreInProgress const &e ) {
       // Be patient. Evidently it's in progress already (perhaps due to
       // a previous invocation of this function).
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::negotiated_attribute_ownership_divestiture():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " RestoreInProgress: " << rti_err_msg << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( NotConnected const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::negotiated_attribute_ownership_divestiture():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " NotConnected: " << rti_err_msg << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
-      Federate *federate = get_federate();
-      if ( federate != NULL ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      if ( federate != nullptr ) {
          federate->set_connection_lost();
       }
    } catch ( RTIinternalError const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::negotiated_attribute_ownership_divestiture():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " RTIinternalError: " << rti_err_msg << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-      string rti_err_msg;
-      StringUtilities::to_string( rti_err_msg, e.what() );
-      ostringstream errmsg;
-      errmsg << "Object::negotiated_attribute_ownership_divestiture():" << __LINE__
-             << " Object '" << get_name() << "'"
-             << " RTIinternalError: " << rti_err_msg << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
@@ -4795,37 +3602,36 @@ void Object::negotiated_attribute_ownership_divestiture(
 void Object::push_ownership()
 {
    // Just return if we don't have any push requests or an ownership object.
-   if ( ( ownership == NULL ) || ownership->push_requests.empty() ) {
+   if ( ( ownership == nullptr ) || ownership->push_requests.empty() ) {
       return;
    }
 
    // Make sure we have an Instance ID for the object.
    if ( !is_instance_handle_valid() ) {
-      message_publish( MSG_WARNING, "Object::push_ownership():%d Object-Instance-Handle not set for '%s'.\n",
-                       __LINE__, get_name().c_str() );
+      ostringstream msg;
+      msg << "Object '" << get_name() << "', the Object-Instance-Handle is not set!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
       return;
    }
 
    // Macro to save the FPU Control Word register value.
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
-   RTIambassador const *rti_amb = get_RTI_ambassador();
+   RTIambassador const *rti_amb = federate->get_RTI_ambassador();
 
    // We need an RTI ambassador to be able to continue.
-   if ( rti_amb == NULL ) {
+   if ( rti_amb == nullptr ) {
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-      message_publish( MSG_NORMAL, "Object::push_ownership():%d Unexpected Null RTIambassador!\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
       return;
    }
 
    // Use the simulation elapsed time for the current time.
-   double const current_time = get_federate()->get_execution_control()->get_sim_time();
+   double const current_time = federate->get_execution_control()->get_sim_time();
 
-   THLAAttributeMap                     *attr_map;
-   THLAAttributeMap::const_iterator      attr_map_iter;
    AttributeOwnershipMap::const_iterator push_ownership_iter;
 
    // The Set of attribute handle to push ownership of.
@@ -4850,13 +3656,12 @@ void Object::push_ownership()
          if ( current_time >= push_time ) {
 
             // Make the iterator value easier to understand what it is.
-            attr_map = push_ownership_iter->second;
+            THLAAttributeMap *attr_map = push_ownership_iter->second;
 
             // Process the map of attributes we desire to push ownership for.
-            for ( attr_map_iter = attr_map->begin();
-                  attr_map_iter != attr_map->end(); ++attr_map_iter ) {
+            for ( auto const &attr_map_item : *attr_map ) {
 
-               Attribute const *attr = attr_map_iter->second;
+               Attribute const *attr = attr_map_item.second;
 
                // Determine if attribute ownership can be pushed.
                if ( attr->is_locally_owned() ) {
@@ -4865,16 +3670,19 @@ void Object::push_ownership()
                   attr_hdl_set->insert( attr->get_attribute_handle() );
 
                   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-                     message_publish( MSG_NORMAL, "Object::push_ownership():%d\n   Attribute '%s'->'%s' of object '%s'.\n",
-                                      __LINE__, get_FOM_name().c_str(),
-                                      attr->get_FOM_name().c_str(), get_name().c_str() );
+                     ostringstream msg;
+                     msg << "Object '" << get_name() << "', Attribute '"
+                         << get_FOM_name() << "'->'" << attr->get_FOM_name() << "'\n";
+                     DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
                   }
                } else {
                   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-                     message_publish( MSG_NORMAL, "Object::push_ownership():%d Can not \
-push Attribute '%s'->'%s' of object '%s' for time %G because it is already remotely owned.\n",
-                                      __LINE__, get_FOM_name().c_str(),
-                                      attr->get_FOM_name().c_str(), get_name().c_str(), push_time );
+                     ostringstream msg;
+                     msg << "Object '" << get_name() << "', Can not push Attribute '"
+                         << get_FOM_name() << "'->'" << attr->get_FOM_name()
+                         << "' for time " << setprecision( 18 ) << push_time
+                         << " because it is already owned.\n";
+                     DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
                   }
                }
             }
@@ -4904,16 +3712,16 @@ push Attribute '%s'->'%s' of object '%s' for time %G because it is already remot
       delete attr_hdl_set;
 
       if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         message_publish( MSG_NORMAL, "Object::push_ownership():%d No active requests, \
-%d scheduled request(s) pending for object '%s'.\n",
-                          __LINE__,
-                          (int)ownership->push_requests.size(), get_name().c_str() );
+         ostringstream msg;
+         msg << "Object '" << get_name() << "', No active Push requests, "
+             << ownership->push_requests.size() << " scheduled request(s) pending.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    } else {
       if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         message_publish( MSG_NORMAL, "Object::push_ownership():%d Pushing ownership \
-for Attributes of object '%s'.\n",
-                          __LINE__, get_name().c_str() );
+         ostringstream msg;
+         msg << "Object '" << get_name() << "', Pushing ownership for Attributes.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       // Create and populate the structure the thread will use for processing
@@ -4928,31 +3736,27 @@ for Attributes of object '%s'.\n",
 
       pthread_t divest;
       int const ret = pthread_create( &divest,
-                                      NULL,
+                                      nullptr,
                                       ownership_divestiture_pthread_function,
                                       divest_thread_args );
       if ( ret ) {
-         ostringstream errmsg;
-         errmsg << "Object::push_ownership():" << __LINE__
-                << " ERROR: Failed to create ownership divestiture pthread!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                                  "Failed to create ownership divestiture pthread!\n" );
       }
    }
 }
 
 /*!
- * @brief Push ownership of the named object instance at initialization.
- * @param obj_instance_name Object instance name to push ownership
- * of for all attributes.
- * @param attribute_list Comma separated list of attribute FOM names.
+ * @job_class{scheduled}
  */
 void Object::push_ownership_at_init(
    string const &attribute_list )
 {
    // Make sure we have an Instance ID for the object.
    if ( !is_instance_handle_valid() ) {
-      message_publish( MSG_WARNING, "Object::push_ownership_at_init():%d Object-Instance-Handle not set for '%s'.\n",
-                       __LINE__, get_name().c_str() );
+      ostringstream msg;
+      msg << "Object '" << get_name() << "', the Object-Instance-Handle is not set!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
       return;
    }
 
@@ -4970,10 +3774,9 @@ void Object::push_ownership_at_init(
 
    if ( attr_name_vector.empty() ) {
       ostringstream errmsg;
-      errmsg << "Object::push_ownership_at_init():" << __LINE__
-             << " ERROR: No attributes found to push ownership for object '"
-             << get_name() << "'!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "No attributes found to push ownership Object '"
+             << get_name() << "'!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
    }
 
@@ -4992,15 +3795,14 @@ void Object::push_ownership_at_init(
       for ( int i = 0; i < (int)attr_name_vector.size(); ++i ) {
          Attribute const *attr = get_attribute( attr_name_vector[i] );
 
-         if ( attr == NULL ) {
+         if ( attr == nullptr ) {
             delete attr_hdl_set;
 
             ostringstream errmsg;
-            errmsg << "Object::push_ownership_at_init():" << __LINE__
-                   << " ERROR: For object '" << get_name()
+            errmsg << "Object '" << get_name()
                    << "', no TrickHLA-Attribute found for attribute FOM name '"
-                   << attr_name_vector[i] << "'!" << endl;
-            DebugHandler::terminate( errmsg.str() );
+                   << attr_name_vector[i] << "'!\n";
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             return;
          }
 
@@ -5011,15 +3813,18 @@ void Object::push_ownership_at_init(
             attr_hdl_set->insert( attr->get_attribute_handle() );
 
             if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-               message_publish( MSG_NORMAL, "Object::push_ownership_at_init():%d\n   Attribute '%s'->'%s' of object '%s'.\n",
-                                __LINE__, get_FOM_name().c_str(),
-                                attr->get_FOM_name().c_str(), get_name().c_str() );
+               ostringstream msg;
+               msg << "Object '" << get_name() << "', Attribute '"
+                   << get_FOM_name() << "'->'" << attr->get_FOM_name() << "'\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
          } else {
             if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-               message_publish( MSG_NORMAL, "Object::push_ownership_at_init():%d Can not \
-push Attribute '%s'->'%s' of object '%s' because it is already remotely owned.\n",
-                                __LINE__, get_FOM_name().c_str(), attr->get_FOM_name().c_str(), get_name().c_str() );
+               ostringstream msg;
+               msg << "Object '" << get_name() << "', Can not push Attribute '"
+                   << get_FOM_name() << "'->'" << attr->get_FOM_name()
+                   << "' because it is already remotely owned.\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
             }
          }
       }
@@ -5032,13 +3837,17 @@ push Attribute '%s'->'%s' of object '%s' because it is already remotely owned.\n
       delete attr_hdl_set;
 
       if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         message_publish( MSG_NORMAL, "Object::push_ownership_at_init():%d No locally owned attributes to push ownership for object '%s'.\n",
-                          __LINE__, get_name().c_str() );
+         ostringstream msg;
+         msg << "Object '" << get_name()
+             << "', can not pull ownership of Attribute '" << get_FOM_name()
+             << "', No locally owned attributes to push ownership.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
       }
    } else {
       if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         message_publish( MSG_NORMAL, "Object::push_ownership_at_init():%d Pushing ownership for Attributes of object '%s'.\n",
-                          __LINE__, get_name().c_str() );
+         ostringstream msg;
+         msg << "Object '" << get_name() << "', Pushing ownership for Attributes.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       // Create and populate the structure the thread will use for processing
@@ -5054,19 +3863,15 @@ push Attribute '%s'->'%s' of object '%s' because it is already remotely owned.\n
       pthread_t divest;
 
       int const ret = pthread_create( &divest,
-                                      NULL,
+                                      nullptr,
                                       ownership_divestiture_pthread_function,
                                       divest_thread_args );
       if ( ret ) {
-         ostringstream errmsg;
-         errmsg << "Object::push_ownership_at_init():" << __LINE__
-                << " ERROR: Failed to create ownership divestiture pthread!" << endl;
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                                  "Failed to create ownership divestiture pthread!\n" );
       }
 
-      Federate *federate = get_federate();
-
-      SleepTimeout print_timer( federate->wait_status_time );
+      SleepTimeout print_timer;
       SleepTimeout sleep_timer;
 
       bool divest_req_flag;
@@ -5100,20 +3905,21 @@ push Attribute '%s'->'%s' of object '%s' because it is already remotely owned.\n
                sleep_timer.reset();
                if ( !federate->is_execution_member() ) {
                   ostringstream errmsg;
-                  errmsg << "Object::push_ownership_at_init():" << __LINE__
-                         << " ERROR: Unexpectedly the Federate is no longer an execution"
+                  errmsg << "Unexpectedly the Federate is no longer an execution"
                          << " member. This means we are either not connected to the"
                          << " RTI or we are no longer joined to the federation"
                          << " execution because someone forced our resignation at"
-                         << " the Central RTI Component (CRC) level!" << endl;
-                  DebugHandler::terminate( errmsg.str() );
+                         << " the Central RTI Component (CRC) level!\n";
+                  DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                }
             }
 
             if ( print_timer.timeout( wallclock_time ) ) {
                print_timer.reset();
-               message_publish( MSG_NORMAL, "Object::push_ownership_at_init()%d \"%s\": Waiting for Divestiture Confirmation callback...\n",
-                                __LINE__, federate->get_federation_name().c_str() );
+               ostringstream msg;
+               msg << "Object '" << get_name()
+                   << "', Waiting for Divestiture Confirmation callback...\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
          }
       }
@@ -5131,19 +3937,19 @@ void Object::handle_pushed_ownership_at_init()
 {
    // Make sure we have an Instance ID for the object.
    if ( !is_instance_handle_valid() ) {
-      message_publish( MSG_WARNING, "Object::handle_pushed_ownership_at_init():%d Object-Instance-Handle not set for '%s'.\n",
-                       __LINE__, get_name().c_str() );
+      ostringstream msg;
+      msg << "Object '" << get_name() << "', the Object-Instance-Handle is not set!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
       return;
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-      message_publish( MSG_NORMAL, "Object::handle_pushed_ownership_at_init():%d Object: '%s'.\n",
-                       __LINE__, get_name().c_str() );
+      ostringstream msg;
+      msg << "Object: '" << get_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
-   Federate *federate = get_federate();
-
-   SleepTimeout print_timer( federate->wait_status_time );
+   SleepTimeout print_timer;
    SleepTimeout sleep_timer;
    bool         acquired;
 
@@ -5174,20 +3980,21 @@ void Object::handle_pushed_ownership_at_init()
             sleep_timer.reset();
             if ( !federate->is_execution_member() ) {
                ostringstream errmsg;
-               errmsg << "Object::handle_pushed_ownership_at_init():" << __LINE__
-                      << " ERROR: Unexpectedly the Federate is no longer an execution"
+               errmsg << "Unexpectedly the Federate is no longer an execution"
                       << " member. This means we are either not connected to the"
                       << " RTI or we are no longer joined to the federation"
                       << " execution because someone forced our resignation at"
-                      << " the Central RTI Component (CRC) level!" << endl;
-               DebugHandler::terminate( errmsg.str() );
+                      << " the Central RTI Component (CRC) level!\n";
+               DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             }
          }
 
          if ( print_timer.timeout( wallclock_time ) ) {
             print_timer.reset();
-            message_publish( MSG_NORMAL, "Object::handle_pushed_ownership_at_init()%d \"%s\": Waiting for Ownership Acquisition Notification callback...\n",
-                             __LINE__, federate->get_federation_name().c_str() );
+            ostringstream msg;
+            msg << "Object '" << get_name()
+                << "', waiting for Ownership Acquisition Notification callback...\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
       }
    }
@@ -5200,43 +4007,100 @@ void Object::handle_pushed_ownership_at_init()
 
 void Object::convert_data_before_checkpoint()
 {
-   // TODO: Convert other data structures to checkpoint form such as
-   // the ReflectedAttributesQueue.
+   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
+      ostringstream msg;
+      msg << "Object '" << get_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
+   }
 
-   if ( ownership != NULL ) {
-      if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         message_publish( MSG_NORMAL, "Object::convert_data_before_checkpoint():%d Object: %s.\n",
-                          __LINE__, get_name().c_str() );
-      }
+   // Any object with a valid instance handle must be marked as required
+   // to ensure the restore process will wait for this object instance
+   // to exist.
+   if ( is_instance_handle_valid() ) {
+      set_required( true );
+   }
+
+   // TODO: Convert other data structures to checkpoint form.
+
+   if ( lag_comp != nullptr ) {
+      lag_comp->convert_data_before_checkpoint();
+   }
+   // Free the Packing data as long as this isn't the same and this object.
+   // This covers a special case where the ExCO is both Object and Packing.
+   if ( packing != nullptr && this->packing != dynamic_cast< Packing * >( this ) ) {
+      packing->convert_data_before_checkpoint();
+   }
+   if ( ownership != nullptr ) {
       ownership->convert_data_before_checkpoint();
+   }
+   if ( deleted != nullptr ) {
+      deleted->convert_data_before_checkpoint();
+   }
+   if ( conditional != nullptr ) {
+      conditional->convert_data_before_checkpoint();
    }
 }
 
 void Object::restore_data_after_checkpoint()
 {
-   // TODO: Restore other data structures from checkpoint form such as
-   // the ReflectedAttributesQueue.
+   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
+      ostringstream msg;
+      msg << "Object '" << get_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
+   }
 
-   if ( ownership != NULL ) {
-      if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         message_publish( MSG_NORMAL, "Object::restore_data_after_checkpoint():%d Object: %s.\n",
-                          __LINE__, get_name().c_str() );
-      }
+   // TODO: Restore other data structures from checkpoint form.
+
+   if ( lag_comp != nullptr ) {
+      lag_comp->initialize_callback( this );
+      lag_comp->restore_data_after_checkpoint();
+   }
+   // Free the Packing data as long as this isn't the same and this object.
+   // This covers a special case where the ExCO is both Object and Packing.
+   if ( packing != nullptr && this->packing != dynamic_cast< Packing * >( this ) ) {
+      packing->initialize_callback( this );
+      packing->restore_data_after_checkpoint();
+   }
+   if ( ownership != nullptr ) {
+      ownership->initialize_callback( this );
       ownership->restore_data_after_checkpoint();
+   }
+   if ( deleted != nullptr ) {
+      deleted->initialize_callback( this );
+      deleted->restore_data_after_checkpoint();
+   }
+   if ( conditional != nullptr ) {
+      conditional->initialize_callback( this );
+      conditional->restore_data_after_checkpoint();
    }
 }
 
 void Object::free_converted_data_for_checkpoint()
 {
-   // TODO: Free other data structures in checkpoint form such as
-   // the ReflectedAttributesQueue.
+   if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
+      ostringstream msg;
+      msg << "Object '" << get_name() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
+   }
 
-   if ( ownership != NULL ) {
-      if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         message_publish( MSG_NORMAL, "Object::free_converted_data_for_checkpoint():%d Object: %s.\n",
-                          __LINE__, get_name().c_str() );
-      }
+   // TODO: Free other data structures in checkpoint form.
+
+   if ( lag_comp != nullptr ) {
+      lag_comp->free_converted_data_for_checkpoint();
+   }
+   // Free the Packing data as long as this isn't the same and this object.
+   // This covers a special case where the ExCO is both Object and Packing.
+   if ( packing != nullptr && this->packing != dynamic_cast< Packing * >( this ) ) {
+      packing->free_converted_data_for_checkpoint();
+   }
+   if ( ownership != nullptr ) {
       ownership->free_converted_data_for_checkpoint();
+   }
+   if ( deleted != nullptr ) {
+      deleted->free_converted_data_for_checkpoint();
+   }
+   if ( conditional != nullptr ) {
+      conditional->free_converted_data_for_checkpoint();
    }
 }
 
@@ -5264,11 +4128,11 @@ void Object::build_attribute_map()
 }
 
 Attribute *Object::get_attribute(
-   AttributeHandle const &attr_handle )
+   RTI1516_NAMESPACE::AttributeHandle const &attr_handle )
 {
    // We use a map with the key being the AttributeHandle for fast lookups.
    AttributeMap::const_iterator const iter = thla_attribute_map.find( attr_handle );
-   return ( ( iter != thla_attribute_map.end() ) ? iter->second : NULL );
+   return ( ( iter != thla_attribute_map.end() ) ? iter->second : nullptr );
 }
 
 Attribute *Object::get_attribute(
@@ -5281,7 +4145,7 @@ Attribute *Object::get_attribute(
          }
       }
    }
-   return NULL;
+   return nullptr;
 }
 
 void Object::stop_publishing_attributes()
@@ -5493,23 +4357,24 @@ void Object::pull_ownership_upon_rejoin()
 {
    // Make sure we have an Instance ID for the object, otherwise just return.
    if ( !is_instance_handle_valid() ) {
-      message_publish( MSG_WARNING, "Object::pull_ownership_upon_rejoin():%d Object-Instance-Handle not set for '%s'.\n",
-                       __LINE__, get_name().c_str() );
+      ostringstream msg;
+      msg << "Object '" << get_name() << "', the Object-Instance-Handle is not set!\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
       return;
    }
 
    // Macro to save the FPU Control Word register value.
    TRICKHLA_SAVE_FPU_CONTROL_WORD;
 
-   RTIambassador *rti_amb = get_RTI_ambassador();
+   RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
    // We need an RTI ambassador to be able to continue.
-   if ( rti_amb == NULL ) {
+   if ( rti_amb == nullptr ) {
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
-      message_publish( MSG_NORMAL, "Object::pull_ownership_upon_rejoin():%d Unexpected Null RTIambassador!\n",
-                       __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -5541,38 +4406,25 @@ void Object::pull_ownership_upon_rejoin()
             attributes[i].unmark_locally_owned();
 
             if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-               message_publish( MSG_NORMAL, "Object::pull_ownership_upon_rejoin():%d \
-Ownership check of Attribute '%s'->'%s' from object '%s' => RTI informed us that we DO NOT own it.\n",
-                                __LINE__, get_FOM_name().c_str(), attributes[i].get_FOM_name().c_str(),
-                                get_name().c_str() );
+               ostringstream msg;
+               msg << "Object '" << get_name() << "', Ownership check of Attribute '"
+                   << get_FOM_name() << "'->'" << attributes[i].get_FOM_name()
+                   << "', RTI informed us that we do not own it.\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
             }
          }
       } catch ( ObjectInstanceNotKnown const &e ) {
-         message_publish( MSG_WARNING, "Object::pull_ownership_upon_rejoin():%d \
-rti_amb->isAttributeOwnedByFederate() call for published attribute '%s' generated an EXCEPTION: ObjectInstanceNotKnown\n",
-                          __LINE__, attributes[i].get_FOM_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( AttributeNotDefined const &e ) {
-         message_publish( MSG_WARNING, "Object::pull_ownership_upon_rejoin():%d \
-rti_amb->isAttributeOwnedByFederate() call for published attribute '%s' generated an EXCEPTION: AttributeNotDefined\n",
-                          __LINE__, attributes[i].get_FOM_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( FederateNotExecutionMember const &e ) {
-         message_publish( MSG_WARNING, "Object::pull_ownership_upon_rejoin():%d \
-rti_amb->isAttributeOwnedByFederate() call for published attribute '%s' generated an EXCEPTION: FederateNotExecutionMember\n",
-                          __LINE__, attributes[i].get_FOM_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( SaveInProgress const &e ) {
-         message_publish( MSG_WARNING, "Object::pull_ownership_upon_rejoin():%d \
-rti_amb->isAttributeOwnedByFederate() call for published attribute '%s' generated an EXCEPTION: SaveInProgress\n",
-                          __LINE__, attributes[i].get_FOM_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RestoreInProgress const &e ) {
-         message_publish( MSG_WARNING, "Object::pull_ownership_upon_rejoin():%d \
-rti_amb->isAttributeOwnedByFederate() call for published attribute '%s' generated an EXCEPTION: RestoreInProgress\n",
-                          __LINE__, attributes[i].get_FOM_name().c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( RTIinternalError const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         message_publish( MSG_WARNING, "Object::pull_ownership_upon_rejoin():%d \
-rti_amb->isAttributeOwnedByFederate() call for published attribute '%s' generated an RTIinternalError: %s\n",
-                          __LINE__, attributes[i].get_FOM_name().c_str(), rti_err_msg.c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       }
 
       // Macro to restore the saved FPU Control Word register value.
@@ -5583,15 +4435,15 @@ rti_amb->isAttributeOwnedByFederate() call for published attribute '%s' generate
    // Make the request only if we do have any attributes for which we need to pull ownership.
    if ( attr_hdl_set.empty() ) {
       if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         message_publish( MSG_NORMAL, "Object::pull_ownership_upon_rejoin():%d No ownership \
-requests were added for object '%s'.\n",
-                          __LINE__, get_name().c_str() );
+         ostringstream msg;
+         msg << "Object '" << get_name() << "', No ownership requests were added.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    } else {
       if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OBJECT ) ) {
-         message_publish( MSG_NORMAL, "Object::pull_ownership_upon_rejoin():%d Pulling ownership \
-for Attributes of object '%s'.\n",
-                          __LINE__, get_name().c_str() );
+         ostringstream msg;
+         msg << "Object '" << get_name() << "', Pulling ownership for Attributes.\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       try {
@@ -5602,17 +4454,11 @@ for Attributes of object '%s'.\n",
             VariableLengthData( get_name().c_str(), get_name().size() ) );
 
       } catch ( RTI1516_NAMESPACE::Exception const &e ) {
-         string rti_err_msg;
-         StringUtilities::to_string( rti_err_msg, e.what() );
-         message_publish( MSG_WARNING, "Object::pull_ownership_upon_rejoin():%d \
-Unable to pull ownership for the attributes of object '%s' because of error: '%s'\n",
-                          __LINE__, get_name().c_str(), rti_err_msg.c_str() );
+         DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       }
 
-      Federate *federate = get_federate();
-
       int          i;
-      SleepTimeout print_timer( federate->wait_status_time );
+      SleepTimeout print_timer;
       SleepTimeout sleep_timer;
 
       // Perform a blocking loop until ownership of all locally owned published
@@ -5632,53 +4478,17 @@ Unable to pull ownership for the attributes of object '%s' because of error: '%s
                   ++ownership_counter;
                }
             } catch ( ObjectInstanceNotKnown const &e ) {
-               string rti_err_msg;
-               StringUtilities::to_string( rti_err_msg, e.what() );
-               ostringstream errmsg;
-               errmsg << "Object::pull_ownership_upon_rejoin():" << __LINE__
-                      << " Object '" << get_name() << "'"
-                      << " ObjectInstanceNotKnown: " << rti_err_msg << endl;
-               message_publish( MSG_WARNING, errmsg.str().c_str() );
+               DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
             } catch ( AttributeNotDefined const &e ) {
-               string rti_err_msg;
-               StringUtilities::to_string( rti_err_msg, e.what() );
-               ostringstream errmsg;
-               errmsg << "Object::pull_ownership_upon_rejoin():" << __LINE__
-                      << " Object '" << get_name() << "'"
-                      << " AttributeNotDefined: " << rti_err_msg << endl;
-               message_publish( MSG_WARNING, errmsg.str().c_str() );
+               DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
             } catch ( FederateNotExecutionMember const &e ) {
-               string rti_err_msg;
-               StringUtilities::to_string( rti_err_msg, e.what() );
-               ostringstream errmsg;
-               errmsg << "Object::pull_ownership_upon_rejoin():" << __LINE__
-                      << " Object '" << get_name() << "'"
-                      << " FederateNotExecutionMember: " << rti_err_msg << endl;
-               message_publish( MSG_WARNING, errmsg.str().c_str() );
+               DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
             } catch ( SaveInProgress const &e ) {
-               string rti_err_msg;
-               StringUtilities::to_string( rti_err_msg, e.what() );
-               ostringstream errmsg;
-               errmsg << "Object::pull_ownership_upon_rejoin():" << __LINE__
-                      << " Object '" << get_name() << "'"
-                      << " SaveInProgress: " << rti_err_msg << endl;
-               message_publish( MSG_WARNING, errmsg.str().c_str() );
+               DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
             } catch ( RestoreInProgress const &e ) {
-               string rti_err_msg;
-               StringUtilities::to_string( rti_err_msg, e.what() );
-               ostringstream errmsg;
-               errmsg << "Object::pull_ownership_upon_rejoin():" << __LINE__
-                      << " Object '" << get_name() << "'"
-                      << " RestoreInProgress: " << rti_err_msg << endl;
-               message_publish( MSG_WARNING, errmsg.str().c_str() );
+               DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
             } catch ( RTIinternalError const &e ) {
-               string rti_err_msg;
-               StringUtilities::to_string( rti_err_msg, e.what() );
-               ostringstream errmsg;
-               errmsg << "Object::pull_ownership_upon_rejoin():" << __LINE__
-                      << " Object '" << get_name() << "'"
-                      << " RTIinternalError: " << rti_err_msg << endl;
-               message_publish( MSG_WARNING, errmsg.str().c_str() );
+               DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
             }
          } // end of 'for' loop
 
@@ -5696,21 +4506,20 @@ Unable to pull ownership for the attributes of object '%s' because of error: '%s
                sleep_timer.reset();
                if ( !federate->is_execution_member() ) {
                   ostringstream errmsg;
-                  errmsg << "Object::pull_ownership_upon_rejoin():" << __LINE__
-                         << " ERROR: Unexpectedly the Federate is no longer an execution member."
+                  errmsg << "Unexpectedly the Federate is no longer an execution member."
                          << " This means we are either not connected to the"
                          << " RTI or we are no longer joined to the federation"
                          << " execution because someone forced our resignation at"
-                         << " the Central RTI Component (CRC) level!" << endl;
-                  DebugHandler::terminate( errmsg.str() );
+                         << " the Central RTI Component (CRC) level!\n";
+                  DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
                }
             }
 
             if ( print_timer.timeout( wallclock_time ) ) {
                print_timer.reset();
-               message_publish( MSG_NORMAL, "Object::pull_ownership_upon_rejoin():%d Pulling ownership \
-for Attributes of object '%s', waiting...\n",
-                                __LINE__, get_name().c_str() );
+               ostringstream msg;
+               msg << "Object '" << get_name() << "', Pulling ownership for Attributes.\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
          }
       } // end of 'while' loop
@@ -5721,22 +4530,18 @@ for Attributes of object '%s', waiting...\n",
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 }
 
-bool Object::is_shutdown_called() const
-{
-   return ( ( this->manager != NULL ) ? manager->is_shutdown_called() : false );
-}
-
 void Object::initialize_thread_ID_array()
 {
    // If the list of thread IDs was not specified in the input file then clear
    // out the thread ID array if it exists and return.
    if ( thread_ids.empty() ) {
-      if ( this->thread_ids_array != NULL ) {
-         if ( trick_MM->delete_var( static_cast< void * >( this->thread_ids_array ) ) ) {
-            message_publish( MSG_WARNING, "Object::initialize_thread_ID_array():%d WARNING failed to delete Trick Memory for 'this->thread_ids_array'\n",
-                             __LINE__ );
+      if ( this->thread_ids_array != nullptr ) {
+         if ( !MemoryServices::delete_var( this->thread_ids_array ) ) {
+            ostringstream msg;
+            msg << "Object '" << get_name() << "', Failed to delete Trick Memory for 'this->thread_ids_array'.\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
          }
-         this->thread_ids_array       = NULL;
+         this->thread_ids_array       = nullptr;
          this->thread_ids_array_count = 0;
       }
       return;
@@ -5752,15 +4557,13 @@ void Object::initialize_thread_ID_array()
    }
 
    // Allocate memory for the data cycle times per each thread.
-   this->thread_ids_array = static_cast< bool * >(
-      TMM_declare_var_1d( "bool", this->thread_ids_array_count ) );
-   if ( this->thread_ids_array == NULL ) {
+   this->thread_ids_array = MemoryServices::declare_var( this->thread_ids_array,
+                                                         this->thread_ids_array_count );
+   if ( this->thread_ids_array == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Object::initialize_thread_ID_array():" << __LINE__
-             << " ERROR: Could not allocate memory for 'thread_ids_array'"
-             << " for requested size " << this->thread_ids_array_count
-             << "!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Could not allocate memory for 'thread_ids_array'"
+             << " for requested size " << this->thread_ids_array_count << "!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
    for ( unsigned int id = 0; id < this->thread_ids_array_count; ++id ) {
       this->thread_ids_array[id] = false;
@@ -5791,15 +4594,13 @@ void Object::initialize_thread_ID_array()
             this->thread_ids_array[id] = true;
          } else {
             ostringstream errmsg;
-            errmsg << "Object::initialize_thread_ID_array():" << __LINE__
-                   << " ERROR: For object '" << get_name()
+            errmsg << "Object '" << get_name()
                    << "', the Trick child thread-ID '" << thread_id_vec[k]
                    << "' specified in the input file is not valid because this"
                    << " Trick child thread does not exist in the S_define file!"
                    << " Valid Trick thread-ID range is 0 to "
-                   << ( this->thread_ids_array_count - 1 )
-                   << "!" << endl;
-            DebugHandler::terminate( errmsg.str() );
+                   << ( this->thread_ids_array_count - 1 ) << "!\n";
+            DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          }
       }
    }

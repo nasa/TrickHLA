@@ -35,16 +35,10 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_SYNC_POINT_MANAGER_BASE_HH
 #define TRICKHLA_SYNC_POINT_MANAGER_BASE_HH
 
-// System includes.
-#include <string>
-
 // trickHLA includes.
 #include "TrickHLA/CheckpointConversionBase.hh"
-#include "TrickHLA/Federate.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/SyncPointList.hh"
-#include "TrickHLA/Types.hh"
-#include "TrickHLA/time/Int64Time.hh"
 #include "TrickHLA/utils/MutexLock.hh"
 
 // C++11 deprecated dynamic exception specifications for a function so we need
@@ -65,20 +59,19 @@ NASA, Johnson Space Center\n
 #   pragma GCC diagnostic pop
 #endif
 
-#define SYNC_POINT_LIST_TMM_ARRAY 1
-
 namespace TrickHLA
 {
 
-#if SYNC_POINT_LIST_TMM_ARRAY
-// typedef SyncPointList **SyncPointList2DArray;
-#else
 typedef std::vector< SyncPointList * > SyncPointListVector;
-#endif
 
 static std::string const UNKNOWN_SYNC_POINT_LIST = "Unknown";
 
-class SyncPointManagerBase : public TrickHLA::CheckpointConversionBase
+// Forward Declared Classes:  Since these classes are only used as references
+// through pointers, these classes are included as forward declarations. This
+// helps to limit issues with recursive includes.
+class Federate;
+
+class SyncPointManagerBase : public CheckpointConversionBase
 {
    // Let the Trick input processor access protected and private data.
    // InputProcessor is really just a marker class (does not really
@@ -100,16 +93,12 @@ class SyncPointManagerBase : public TrickHLA::CheckpointConversionBase
    explicit SyncPointManagerBase( Federate *fed );
 
    /*! @brief Pure virtual destructor for the TrickHLA SyncPointManagerBase class. */
-   virtual ~SyncPointManagerBase() = 0;
+   virtual ~SyncPointManagerBase() override = 0;
 
   public:
    void setup( Federate *fed );
 
    void clear();
-
-   int get_list_index_for_sync_point( std::wstring const &label ); // Search all lists for the unique sync-point label.
-
-   int get_list_index_for_list_name( std::string const &list_name );
 
    SyncPtStateEnum get_sync_point_state( std::wstring const &label );
 
@@ -171,6 +160,11 @@ class SyncPointManagerBase : public TrickHLA::CheckpointConversionBase
 
    bool achieve_sync_point_and_wait_for_synchronization( std::wstring const &label );
 
+   bool achieve_and_wait_for_all_sync_points_synchronized( std::string const &list_name );
+
+   void set_achieve_sync_point_list_behavior( SyncPtListAchieveBehaviorEnum const behavior,
+                                              std::string const                  &list_name );
+
    std::string to_string();
 
    std::string to_string( std::wstring const &label );
@@ -190,27 +184,46 @@ class SyncPointManagerBase : public TrickHLA::CheckpointConversionBase
 
    virtual void sync_point_federation_synchronized( std::wstring const &label );
 
+   //-------------------------------------------------------------------------
+   // CheckpointConversionBase Interface.
+   //-------------------------------------------------------------------------
    //
-   // Checkpoint
+   // Save and Restore functions.
    //
-   /*! @brief Encode the variables to a form Trick can checkpoint. */
-   virtual void convert_data_before_checkpoint();
+   /*! @brief Convert data to a form Trick can checkpoint. */
+   virtual void convert_data_before_checkpoint() override;
 
-   /*! @brief Decode the state of this class from the Trick checkpoint. */
-   virtual void restore_data_after_checkpoint();
+   /*! @brief Restore data structures after loading a Trick checkpoint. */
+   virtual void restore_data_after_checkpoint() override;
 
-   /*! @brief Free/release the memory used for the checkpoint data structures. */
-   virtual void free_converted_data_for_checkpoint();
+   /*! @brief Clear/release the memory used for the conversion data for the checkpoint. */
+   virtual void free_converted_data_for_checkpoint() override;
+
+   //
+   // Checkpoint functions.
+   //
+   /*! @brief Tasks to perform after a checkpoint load.  Usually as part of an HLA Restore.
+    *  Delegates to federate service checkpoint functions. */
+   void checkpoint_restart() override; // cppcheck-suppress [uselessOverride]
 
   protected:
+   bool register_sync_point( SyncPoint *sp );
+
+   bool register_sync_point( SyncPoint *sp, RTI1516_NAMESPACE::FederateHandleSet const &handle_set );
+
+   bool wait_for_announced( SyncPoint *sp );
+
+   bool achieve_sync_point( SyncPoint *sp );
+
+   bool wait_for_synchronized( SyncPoint const *sp );
+
+   SyncPoint *get_sync_point( std::wstring const &label );
+
+   SyncPointList *get_sync_point_list( std::string const &list_name );
+
    MutexLock mutex; ///< @trick_io{**} Mutex to lock thread over critical code sections.
 
-#if SYNC_POINT_LIST_TMM_ARRAY
-   SyncPointList **sync_pnt_lists;       ///< @trick_units{--} Array of named sync-point lists.
-   int             sync_pnt_lists_count; ///< @trick_units{--} Size of the sync-point lists.
-#else
    SyncPointListVector sync_pnt_lists; ///< @trick_units{--} Array of named sync-point lists.
-#endif
 
    Federate *federate; ///< @trick_units{--} Associated TrickHLA Federate.
 

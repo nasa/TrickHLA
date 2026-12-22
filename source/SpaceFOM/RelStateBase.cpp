@@ -28,13 +28,11 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
-#include <ostream>
+#include <ostream> // IWYU pragma: keep
 #include <sstream>
 #include <string>
 
 // Trick includes.
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 #include "trick/vector_macros.h"
 
@@ -42,6 +40,7 @@ NASA, Johnson Space Center\n
 #include "SpaceFOM/PhysicalEntityData.hh"
 #include "SpaceFOM/QuaternionData.hh"
 #include "SpaceFOM/RefFrameBase.hh"
+#include "SpaceFOM/RefFrameData.hh"
 #include "SpaceFOM/RefFrameTree.hh"
 #include "SpaceFOM/RelStateBase.hh"
 #include "SpaceFOM/SpaceTimeCoordinateData.hh"
@@ -54,8 +53,6 @@ using namespace std;
 using namespace TrickHLA;
 using namespace SpaceFOM;
 
-#define REL_STATE_EXTRA_DEBUG 0
-
 /*!
  * @job_class{initialization}
  */
@@ -66,7 +63,6 @@ RelStateBase::RelStateBase(
      express_frame( &wrt_frame ),
      frame_tree( &tree )
 {
-
    this->accel[0] = 0.0;
    this->accel[1] = 0.0;
    this->accel[2] = 0.0;
@@ -87,8 +83,8 @@ RelStateBase::RelStateBase(
  */
 RelStateBase::~RelStateBase()
 {
-   this->express_frame = NULL;
-   this->frame_tree    = NULL;
+   this->express_frame = nullptr;
+   this->frame_tree    = nullptr;
 
    return;
 }
@@ -108,10 +104,11 @@ bool RelStateBase::set_frame(
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_0_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
-      ostringstream errmsg;
-      errmsg << "RelStateBase::set_frame() Warning: Reference frame "
-             << wrt_frame << " not found!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Reference frame " )
+                                      .append( wrt_frame )
+                                      .append( " not found!\n" ),
+                                   MSG_WARNING );
    }
 
    return ( false );
@@ -132,10 +129,11 @@ bool RelStateBase::set_frame(
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_0_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
-      ostringstream errmsg;
-      errmsg << "RelStateBase::set_frame() Warning: Reference frame "
-             << wrt_frame << " not found!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   string( "Reference frame " )
+                                      .append( wrt_frame )
+                                      .append( " not found!\n" ),
+                                   MSG_WARNING );
    }
 
    return ( false );
@@ -174,23 +172,23 @@ bool RelStateBase::compute_state(
    double wdot_s_t_bdy[3]; /* Angular acceleration of the subject frame with respect to
                               the target frame expressed in the entity body frame. */
 
-   // Check for NULL frame.
-   if ( entity == NULL ) {
+   // Check for nullptr frame.
+   if ( entity == nullptr ) {
       if ( DebugHandler::show( DEBUG_LEVEL_0_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
-         ostringstream errmsg;
-         errmsg << "RelStateBase::compute_state() Warning: PhysicalEntityData NULL!" << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "PhysicalEntityData nullptr!\n", MSG_WARNING );
       }
       return ( false );
    }
 
    // Find the entity parent frame in the tree.
    RefFrameBase const *entity_subject_frame = frame_tree->find_frame( entity->parent_frame );
-   if ( entity_subject_frame == NULL ) {
+   if ( entity_subject_frame == nullptr ) {
       if ( DebugHandler::show( DEBUG_LEVEL_0_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
-         ostringstream errmsg;
-         errmsg << "RelStateBase::compute_state() Warning: Could not find subject frame: %s!" << endl;
-         message_publish( MSG_WARNING, entity->parent_frame.c_str(), errmsg.str().c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "Could not find subject frame: " )
+                                         .append( entity->parent_frame )
+                                         .append( "!\n" ),
+                                      MSG_WARNING );
       }
       return ( false );
    }
@@ -204,10 +202,9 @@ bool RelStateBase::compute_state(
       // Print out the path transformation if debug is set.
       if ( debug ) {
          ostringstream msg;
-         msg << "SpaceFOM::RelStateBase::compute_state():" << __LINE__ << endl;
-         msg << "Path transformation for " << entity->name << endl;
+         msg << "\nPath transformation for " << entity->name << "\n";
          path_transform.print_data( msg );
-         message_publish( MSG_NORMAL, msg.str().c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       return ( true );
@@ -223,9 +220,13 @@ bool RelStateBase::compute_state(
    // subject reference frame with respect to the desired express (target) frame.
    if ( !frame_tree->build_transform( entity_subject_frame, express_frame, &path_transform ) ) {
       if ( DebugHandler::show( DEBUG_LEVEL_0_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
-         ostringstream errmsg;
-         errmsg << "RelStateBase::compute_state() Warning: Could not build frame transformation: %s/%s!" << endl;
-         message_publish( MSG_WARNING, entity->parent_frame.c_str(), express_frame->name.c_str(), errmsg.str().c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      string( "Could not build frame transformation: " )
+                                         .append( entity->parent_frame )
+                                         .append( "/" )
+                                         .append( express_frame->name )
+                                         .append( "!\n" ),
+                                      MSG_WARNING );
       }
       return ( false );
    }
@@ -314,10 +315,9 @@ bool RelStateBase::compute_state(
    // Print out the path transformation if debug is set.
    if ( debug ) {
       ostringstream msg;
-      msg << "SpaceFOM::RelStateBase::compute_state():" << __LINE__ << endl;
-      msg << "\tPath transform:" << endl;
+      msg << "\n\tPath transform:\n";
       path_transform.print_data( msg );
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    return ( true );
@@ -362,18 +362,16 @@ bool RelStateBase::compute_state(
    PhysicalEntityData const *entity,
    RefFrameBase const       *wrt_frame )
 {
-   // Check for NULL frame.
-   if ( wrt_frame == NULL ) {
+   // Check for nullptr frame.
+   if ( wrt_frame == nullptr ) {
       if ( DebugHandler::show( DEBUG_LEVEL_0_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
-         ostringstream errmsg;
-         errmsg << "RelStateBase::compute_state() Warning: Reference frame NULL!" << endl;
-         message_publish( MSG_WARNING, errmsg.str().c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Reference frame nullptr!\n", MSG_WARNING );
       }
       return ( false );
    }
 
    // Set the frame in which to express the state.
-   if ( set_frame( *wrt_frame ) ) { // cppcheck-suppress [knownConditionTrueFalse]
+   if ( set_frame( *wrt_frame ) ) {
       // Call the base function to compute the state.
       return ( compute_state( entity ) );
    }
@@ -384,7 +382,8 @@ bool RelStateBase::compute_state(
 /*!
  * @job_class{scheduled}
  */
-void RelStateBase::print_path_transform( std::ostream &stream ) const
+void RelStateBase::print_path_transform(
+   std::ostream &stream ) const
 {
    // Call the path transformation print function.
    path_transform.print_data( stream );

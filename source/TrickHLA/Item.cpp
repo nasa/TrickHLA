@@ -26,9 +26,6 @@ NASA, Johnson Space Center\n
 
 */
 
-// System includes.
-#include <cstddef>
-
 // TrickHLA includes.
 #include "TrickHLA/Item.hh"
 
@@ -38,7 +35,7 @@ using namespace TrickHLA;
  * @job_class{initialization}
  */
 Item::Item() // RETURN: -- None.
-   : next( NULL )
+   : next( nullptr )
 {
    return;
 }

@@ -22,7 +22,6 @@ NASA, Johnson Space Center\n
 @tldh
 @trick_link_dependency{../../../source/TrickHLA/time/TrickThreadCoordinator.cpp}
 @trick_link_dependency{../../../source/TrickHLA/Federate.cpp}
-@trick_link_dependency{../../../source/TrickHLA/Manager.cpp}
 @trick_link_dependency{../../../source/TrickHLA/utils/MutexLock.cpp}
 
 @revs_title
@@ -38,7 +37,6 @@ thread data cycle time being longer than the main thread data cycle time.}
 
 // System includes
 #include <cstdint>
-#include <string>
 
 // TrickHLA includes.
 #include "TrickHLA/Types.hh"
@@ -70,6 +68,7 @@ class TrickThreadCoordinator
    //-----------------------------------------------------------------
    /*! @brief Default constructor for the TrickHLA TrickThreadCoordinator class. */
    explicit TrickThreadCoordinator( Federate *fed );
+
    /*! @brief Destructor for the TrickHLA TrickThreadCoordinator class. */
    virtual ~TrickThreadCoordinator();
 
@@ -205,12 +204,14 @@ class TrickThreadCoordinator
 
   private:
    // Do not allow the copy constructor or assignment operator.
+   /*! @brief Do not allow the default constructor. */
    TrickThreadCoordinator();
-   /*! @brief Copy constructor for TimeManagement class.
+
+   /*! @brief Copy constructor for TrickThreadCoordinator class.
     *  @details This constructor is private to prevent inadvertent copies. */
    TrickThreadCoordinator( TrickThreadCoordinator const &rhs );
 
-   /*! @brief Assignment operator for TimeManagement class.
+   /*! @brief Assignment operator for TrickThreadCoordinator class.
     *  @details This assignment operator is private to prevent inadvertent copies. */
    TrickThreadCoordinator &operator=( TrickThreadCoordinator const &rhs );
 };

@@ -34,16 +34,7 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_OWNERSHIP_ITEM_HH
 #define TRICKHLA_OWNERSHIP_ITEM_HH
 
-// System includes.
-#include <string>
-
-// Trick includes.
-#include "trick/MemoryManager.hh"
-#include "trick/message_proto.h"
-#include "trick/message_type.h"
-
 // TrickHLA includes.
-#include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/Item.hh"
 
 // C++11 deprecated dynamic exception specifications for a function so we need
@@ -84,7 +75,7 @@ class OwnershipItem : public Item
       return;
    }
    /*! @brief Destructor for the TrickHLA OwnershipItem class. */
-   virtual ~OwnershipItem()
+   virtual ~OwnershipItem() override
    {
       clear();
    }

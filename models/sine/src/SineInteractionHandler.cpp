@@ -36,13 +36,12 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstring>
-#include <ostream>
 #include <sstream>
 #include <string>
+// IWYU pragma: no_include <_string.h>
 
 // Trick includes.
 #include "trick/MemoryManager.hh"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // TrickHLA includes.
@@ -51,6 +50,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/InteractionHandler.hh"
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/time/Int64BaseTime.hh"
+#include "TrickHLA/time/Int64Interval.hh"
 #include "TrickHLA/time/Int64Time.hh"
 #include "TrickHLA/utils/StringUtilities.hh"
 
@@ -73,8 +73,8 @@ using namespace RTI1516_NAMESPACE;
  */
 SineInteractionHandler::SineInteractionHandler()
    : TrickHLA::InteractionHandler(),
-     name( NULL ),
-     message( NULL ),
+     name( nullptr ),
+     message( nullptr ),
      time( 0.0 ),
      year( 2007 ),
      send_cnt( 0 ),
@@ -98,29 +98,27 @@ void SineInteractionHandler::send_sine_interaction(
    time = send_time;
 
    ostringstream msg;
-   msg << "SineInteractionHandler::send_sine_interaction():" << __LINE__
-       << " Interaction from:\"" << ( ( name != NULL ) ? name : "Unknown" )
+   msg << "Interaction from:\"" << ( ( name != nullptr ) ? name : "Unknown" )
        << "\" Send-count:" << ( send_cnt + 1 ) << "\n";
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_INTERACTION ) ) {
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
-   if ( message != NULL ) {
+   if ( message != nullptr ) {
       if ( trick_MM->delete_var( static_cast< void * >( message ) ) ) {
-         message_publish( MSG_WARNING, "TrickHLAModel::SineInteractionHandler::send_sine_interaction():%d WARNING failed to delete Trick Memory for 'message'\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to delete Trick Memory for 'message'\n", MSG_WARNING );
       }
    }
    message = trick_MM->mm_strdup( msg.str().c_str() );
 
    // Create a User Supplied Tag based off the name in this example.
    VariableLengthData user_supplied_tag;
-   if ( name != NULL ) {
+   if ( name != nullptr ) {
       string const name_str = name;
       user_supplied_tag     = VariableLengthData( name_str.c_str(), name_str.size() );
    } else {
-      user_supplied_tag = VariableLengthData( NULL, 0 );
+      user_supplied_tag = VariableLengthData( nullptr, 0 );
    }
 
    // Get the HLA granted time and lookahead time.
@@ -149,16 +147,15 @@ void SineInteractionHandler::send_sine_interaction(
          StringUtilities::to_string( user_supplied_tag_string, user_supplied_tag );
 
          ostringstream msg2;
-         msg2 << "++++SENDING++++ SineInteractionHandler::send_sine_interaction("
+         msg2 << "++++SENDING++++ "
 #if SINE_SEND_INTERACTION_TSO
-              << "Timestamp Order):"
+              << "Timestamp Order:\n"
 #else
-              << "Receive Order):"
+              << "Receive Order:\n"
 #endif
-              << __LINE__ << "\n"
-              << "  name:'" << ( ( name != NULL ) ? name : "NULL" ) << "'" << "\n"
-              << "  message:'" << ( ( message != NULL ) ? message : "NULL" ) << "'" << "\n"
-              << "  message length:" << ( ( message != NULL ) ? strlen( message ) : 0 ) << "\n" // flawfinder: ignore
+              << "  name:'" << ( ( name != nullptr ) ? name : "nullptr" ) << "'" << "\n"
+              << "  message:'" << ( ( message != nullptr ) ? message : "nullptr" ) << "'" << "\n"
+              << "  message length:" << ( ( message != nullptr ) ? std::strlen( message ) : 0 ) << "\n" // flawfinder: ignore
               << "  user-supplied-tag:'" << user_supplied_tag_string << "'" << "\n"
               << "  user-supplied-tag-size:" << user_supplied_tag.size() << "\n"
               << "  hla_granted_time:" << send_time << " ("
@@ -172,7 +169,7 @@ void SineInteractionHandler::send_sine_interaction(
               << "  time:" << time << "\n"
               << "  year:" << year << "\n"
               << "  send_cnt:" << ( send_cnt + 1 ) << "\n";
-         message_publish( MSG_NORMAL, msg2.str().c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
       }
 
       // Update the send count, which is just used for the message in this example.
@@ -183,10 +180,9 @@ void SineInteractionHandler::send_sine_interaction(
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_INTERACTION ) ) {
          // The interaction was Not sent.
          ostringstream msg2;
-         msg2 << "+-+-NOT SENT-+-+ SineInteractionHandler::send_sine_interaction():"
-              << __LINE__ << "\n"
-              << "  name:'" << ( ( name != NULL ) ? name : "NULL" ) << "'\n";
-         message_publish( MSG_NORMAL, msg2.str().c_str() );
+         msg2 << "+-+-NOT SENT-+-+\n  name:'"
+              << ( ( name != nullptr ) ? name : "nullptr" ) << "'\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg2.str() );
       }
    }
 }
@@ -204,17 +200,16 @@ void SineInteractionHandler::receive_interaction(
    // on and off from a setting in the input file.
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_INTERACTION ) ) {
       ostringstream msg;
-      msg << "++++RECEIVING++++ SineInteractionHandler::receive_interaction():"
-          << __LINE__ << "\n"
-          << "  name:'" << ( ( name != NULL ) ? name : "NULL" ) << "'" << "\n"
-          << "  message:'" << ( ( message != NULL ) ? message : "NULL" ) << "'" << "\n"
-          << "  message length:" << ( ( message != NULL ) ? strlen( message ) : 0 ) << "\n" // flawfinder: ignore
+      msg << "++++RECEIVING++++\n"
+          << "  name:'" << ( ( name != nullptr ) ? name : "nullptr" ) << "'" << "\n"
+          << "  message:'" << ( ( message != nullptr ) ? message : "nullptr" ) << "'" << "\n"
+          << "  message length:" << ( ( message != nullptr ) ? std::strlen( message ) : 0 ) << "\n" // flawfinder: ignore
           << "  user-supplied-tag:'" << user_tag_string << "'" << "\n"
           << "  user-supplied-tag-size:" << the_user_supplied_tag.size() << "\n"
           << "  scenario_time:" << get_scenario_time() << "\n"
           << "  time:" << time << "\n"
           << "  year:" << year << "\n"
           << "  receive_cnt:" << receive_cnt << "\n";
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }

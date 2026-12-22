@@ -6,25 +6,23 @@
 # DEPENDENCIES:
 # 1) You must set the TRICKHLA_HOME, RTI_HOME, and RTI_VENDOR environment
 #    variables because this makefile depends on them.
-# 2) The bc, cut, grep, and which system command packages must be installed.
+# 2) The cut, grep, and which system command packages must be installed.
 #=============================================================================
 # Info and error message text colors.
 RED_TXT   =[31m
 GREEN_TXT =[32m
+AMBER_TXT =[33m
 RESET_TXT =[00m
 
-# Make sure the bc, cut, grep, and which system commands can be found.
+# Make sure the cut, grep, and which system commands can be found.
 ifeq (,$(findstring which, $(shell which which)))
-   $(error ${RED_TXT}S_hla.mk:ERROR: Could not find the which system command. Please ensure your PATH is correct or install the which command package.${RESET_TXT})
-endif
-ifeq (,$(findstring bc, $(shell which bc)))
-   $(error ${RED_TXT}S_hla.mk:ERROR: Could not find the bc system command. Please ensure your PATH is correct or install the bc arithmetic language processor command package.${RESET_TXT})
+   $(error ${RED_TXT}S_hla.mk:ERROR: Could not find the 'which' system command. Please ensure your PATH is correct or install the 'which' command package.${RESET_TXT})
 endif
 ifeq (,$(findstring cut, $(shell which cut)))
-   $(error ${RED_TXT}S_hla.mk:ERROR: Could not find the cut system command. Please ensure your PATH is correct or install the cut command package.${RESET_TXT})
+   $(error ${RED_TXT}S_hla.mk:ERROR: Could not find the 'cut' system command. Please ensure your PATH is correct or install the 'cut' command package.${RESET_TXT})
 endif
 ifeq (,$(findstring grep, $(shell which grep)))
-   $(error ${RED_TXT}S_hla.mk:ERROR: Could not find the grep system command. Please ensure your PATH is correct or install the grep command package.${RESET_TXT})
+   $(error ${RED_TXT}S_hla.mk:ERROR: Could not find the 'grep' system command. Please ensure your PATH is correct or install the 'grep' command package.${RESET_TXT})
 endif
 
 # Verify the TRICKHLA_HOME environment variables is set and the path is valid.
@@ -58,12 +56,14 @@ IS_PITCH_RTI = 0
 ifeq ($(RTI_VENDOR),Pitch_HLA_4)
    IS_PITCH_RTI    = 1
    HLA_STANDARD    = IEEE_1516_2025
+   HLA_FOM_VERSION = HLA4
    RTI_INCLUDE     = ${RTI_HOME}/api/cpp/HLA_1516-2025
    TRICK_CFLAGS   += -I${RTI_INCLUDE}
    TRICK_CXXFLAGS += -I${RTI_INCLUDE}
 else ifeq ($(RTI_VENDOR),Pitch_HLA_Evolved)
    IS_PITCH_RTI    = 1
    HLA_STANDARD    = IEEE_1516_2010
+   HLA_FOM_VERSION = HLA3
    RTI_INCLUDE     = ${RTI_HOME}/api/cpp/HLA_1516-2010
    ifeq ("$(wildcard ${RTI_INCLUDE})","")
       RTI_INCLUDE  = ${RTI_HOME}/include
@@ -72,6 +72,7 @@ else ifeq ($(RTI_VENDOR),Pitch_HLA_Evolved)
    TRICK_CXXFLAGS += -I${RTI_INCLUDE}
 else ifeq ($(RTI_VENDOR),MAK_HLA_Evolved)
    HLA_STANDARD    = IEEE_1516_2010
+   HLA_FOM_VERSION = HLA3
    RTI_INCLUDE     = ${RTI_HOME}/include/HLA1516E
    TRICK_CFLAGS   += -DRTI_VENDOR=MAK_HLA_Evolved -I${RTI_INCLUDE}
    TRICK_CXXFLAGS += -DRTI_VENDOR=MAK_HLA_Evolved -I${RTI_INCLUDE}
@@ -84,8 +85,21 @@ endif
 ifeq ($(IS_PITCH_RTI),1)
    ifdef PRTI6_ROOT
       ifneq ($(PRTI6_ROOT),$(RTI_HOME))
+         # The Pitch libraries depend on the PRTI6_ROOT environment variable,
+         # so pass it to Trick so the simulation executable can run because we
+         # are overriding the value.
          export PRTI6_ROOT = ${RTI_HOME}
-         $(info ${GREEN_TXT}S_hla.mk:INFO: Overriding PRTI6_ROOT = ${PRTI6_ROOT}${RESET_TXT})
+         export TRICK_GTE_EXT += PRTI6_ROOT
+         $(info ${AMBER_TXT}S_hla.mk:WARNING: Overriding PRTI6_ROOT = ${PRTI6_ROOT}${RESET_TXT})
+      endif
+   else
+      # Is RTI_HOME pointing to version 6 of the Pitch RTI.
+      ifneq ("$(wildcard ${RTI_HOME}/bin/prti6.sh)","")
+         # The Pitch libraries depend on the PRTI6_ROOT environment variable,
+         # so set it and pass it to Trick so the simulation executable can run.
+         export PRTI6_ROOT = ${RTI_HOME}
+         export TRICK_GTE_EXT += PRTI6_ROOT
+         $(info ${AMBER_TXT}S_hla.mk:WARNING: PRTI6_ROOT environment variable is not set. Setting PRTI6_ROOT = ${PRTI6_ROOT}${RESET_TXT})
       endif
    endif
    ifdef PRTI1516E_HOME
@@ -133,13 +147,7 @@ ifneq (,$(findstring trick-gte, $(shell which trick-gte)))
       endif
    endif
 else
-   CPPC_CMD = $(shell gte TRICK_CXX)
-   ifeq (,$(CPPC_CMD))
-      CPPC_CMD = $(shell gte TRICK_CPPC)
-      ifeq (,$(CPPC_CMD))
-         $(error ${RED_TXT}S_hla.mk:ERROR: Could not determine compiler from TRICK_CXX or TRICK_CPPC using Trick gte command!${RESET_TXT})
-      endif
-   endif
+   $(error ${RED_TXT}S_hla.mk:ERROR: Could not find the trick-gte command!${RESET_TXT})
 endif
 
 # Determine the Trick patch version number.
@@ -194,16 +202,13 @@ ifeq ($(TRICK_HOST_TYPE),Darwin)
 
       # Determine if the compiler is clang or gcc.
       ifneq (,$(findstring clang, $(shell $(CPPC_CMD) --version | grep clang)))
-
          # Determine the clang version.
          COMPILER_VERSION = $(shell $(CPPC_CMD) --version | grep clang | cut -d' ' -f 4 | cut -d . -f 1)
-         ifneq ("$(wildcard ${RTI_HOME}/lib/clang12)","")
-            # clang12 library exists and is the clang compiler at least version 12.
-            COMPILER_GTE_12 = $(shell echo $(COMPILER_VERSION)\>=12 | bc )
-         else
-            COMPILER_GTE_12 = 0
-         endif
-         ifeq ($(COMPILER_GTE_12),1)
+
+         ifeq ($(shell [ $(COMPILER_VERSION) -ge 12 ] && echo true),true)
+            ifeq ("$(wildcard ${RTI_HOME}/lib/clang12)","")
+               $(error ${RED_TXT}S_hla.mk:ERROR: Could not find Pitch RTI libraries for clang 12 on the Mac.${RESET_TXT})
+            endif
             ifdef DYLD_LIBRARY_PATH
                export DYLD_LIBRARY_PATH += :${RTI_HOME}/lib
             else
@@ -211,16 +216,15 @@ ifeq ($(TRICK_HOST_TYPE),Darwin)
             endif
             TRICK_USER_LINK_LIBS += -L${RTI_HOME}/lib -v -Wl,-rpath,${RTI_HOME}/lib -lrti1516_2025clang12 -lfedtime1516_2025clang12 -L${RTI_JAVA_LIB_PATH} -v -Wl,-rpath,${RTI_JAVA_LIB_PATH} -ljvm
          else
-            $(error ${RED_TXT}S_hla.mk:ERROR: Pitch RTI libraries require at least clang 12 on the Mac.${RESET_TXT})
+            $(error ${RED_TXT}S_hla.mk:ERROR: Pitch RTI requires at least clang 12 on the Mac.${RESET_TXT})
          endif
       else
          # Using gcc compiler instead of clang.
-         $(error ${RED_TXT}S_hla.mk:ERROR: Pitch RTI only supports clang on the Mac.${RESET_TXT})
+         $(error ${RED_TXT}S_hla.mk:ERROR: Pitch RTI for HLA 4 only supports clang on the Mac.${RESET_TXT})
       endif
-      # Add the CLASSPATH and DYLD_LIBRARY_PATH environment variables to the 
-      # simulation executable.
-      export CLASSPATH     += ${RTI_HOME}/lib/prti1516_hla4.jar
-      export TRICK_GTE_EXT += CLASSPATH DYLD_LIBRARY_PATH
+
+      # Add the DYLD_LIBRARY_PATH environment variables to the simulation executable.
+      export TRICK_GTE_EXT += DYLD_LIBRARY_PATH
 
    else ifeq ($(RTI_VENDOR),Pitch_HLA_Evolved)
       # Allow the user to override RTI_JAVA_HOME or RTI_JAVA_LIB_PATH,
@@ -246,16 +250,13 @@ ifeq ($(TRICK_HOST_TYPE),Darwin)
 
       # Determine if the compiler is clang or gcc.
       ifneq (,$(findstring clang, $(shell $(CPPC_CMD) --version | grep clang)))
-
          # Determine the clang version.
          COMPILER_VERSION = $(shell $(CPPC_CMD) --version | grep clang | cut -d' ' -f 4 | cut -d . -f 1)
-         ifneq ("$(wildcard ${RTI_HOME}/lib/clang12)","")
-            # clang12 library exists and is the clang compiler at least version 12.
-            COMPILER_GTE_12 = $(shell echo $(COMPILER_VERSION)\>=12 | bc )
-         else
-            COMPILER_GTE_12 = 0
-         endif
-         ifeq ($(COMPILER_GTE_12),1)
+
+         ifeq ($(shell [ $(COMPILER_VERSION) -ge 12 ] && echo true),true)
+            ifeq ("$(wildcard ${RTI_HOME}/lib/clang12)","")
+               $(error ${RED_TXT}S_hla.mk:ERROR: Could not find Pitch RTI libraries for clang 12 on the Mac.${RESET_TXT})
+            endif
             ifdef DYLD_LIBRARY_PATH
                export DYLD_LIBRARY_PATH += :${RTI_HOME}/lib/clang12
             else
@@ -263,6 +264,9 @@ ifeq ($(TRICK_HOST_TYPE),Darwin)
             endif
             TRICK_USER_LINK_LIBS += -L${RTI_HOME}/lib -L${RTI_HOME}/lib/clang12 -v -Wl,-rpath,${RTI_HOME}/lib/clang12 -lrti1516e -lfedtime1516e -L${RTI_JAVA_LIB_PATH} -v -Wl,-rpath,${RTI_JAVA_LIB_PATH} -ljvm
          else
+            ifeq ("$(wildcard ${RTI_HOME}/lib/clang5)","")
+               $(error ${RED_TXT}S_hla.mk:ERROR: Could not find Pitch RTI libraries for clang 5 on the Mac.${RESET_TXT})
+            endif
             ifdef DYLD_LIBRARY_PATH
                export DYLD_LIBRARY_PATH += :${RTI_HOME}/lib/clang5
             else
@@ -272,17 +276,11 @@ ifeq ($(TRICK_HOST_TYPE),Darwin)
          endif
       else
          # Using gcc compiler instead of clang.
-         ifdef DYLD_LIBRARY_PATH
-            export DYLD_LIBRARY_PATH += :${RTI_HOME}/lib/gcc42
-         else
-            export DYLD_LIBRARY_PATH = ${RTI_HOME}/lib/gcc42
-         endif
-         TRICK_USER_LINK_LIBS += -L${RTI_HOME}/lib/gcc42 -lrti1516e -lfedtime1516e
+         $(error ${RED_TXT}S_hla.mk:ERROR: Pitch RTI only supports clang on the Mac.${RESET_TXT})
       endif
-      # Add the CLASSPATH and DYLD_LIBRARY_PATH environment variables to the 
-      # simulation executable.
-      export CLASSPATH     += ${RTI_HOME}/lib/prti1516e.jar
-      export TRICK_GTE_EXT += CLASSPATH DYLD_LIBRARY_PATH
+
+      # Add the DYLD_LIBRARY_PATH environment variables to the simulation executable.
+      export TRICK_GTE_EXT += DYLD_LIBRARY_PATH
    else
       $(error ${RED_TXT}S_hla.mk:ERROR: Unsupported RTI_VENDOR '${RTI_VENDOR}', must specify Pitch_HLA_4 or Pitch_HLA_Evolved.${RESET_TXT})
    endif
@@ -328,7 +326,7 @@ else
          RTI_JAVA_LIB_PATH ?= ${RTI_JAVA_HOME}/jre/lib/aarch64/server
       else
          # Default to JRE that came with the Pitch RTI if needed.
-         RTI_JAVA_LIB_PATH ?= ${RTI_JAVA_HOME}/lib/amd64/server
+         RTI_JAVA_LIB_PATH ?= ${RTI_JAVA_HOME}/lib/server
       endif
       # Verify the RTI Java Home and Lib paths.
       ifeq ("$(wildcard ${RTI_JAVA_HOME})","")
@@ -337,38 +335,28 @@ else
       ifeq ("$(wildcard ${RTI_JAVA_LIB_PATH})","")
          $(error ${RED_TXT}S_hla.mk:ERROR: The path specified by RTI_JAVA_LIB_PATH is invalid for ${RTI_JAVA_LIB_PATH}${RESET_TXT})
       endif
-      TRICK_USER_LINK_LIBS += -L${RTI_JAVA_LIB_PATH}/.. -L${RTI_JAVA_LIB_PATH} -ljava -ljvm -lverify -Wl,-rpath,${RTI_JAVA_LIB_PATH}/.. -Wl,-rpath,${RTI_JAVA_LIB_PATH}
-
-      # Add the CLASSPATH environment variable to the simulation executable.
-      export CLASSPATH     += ${RTI_HOME}/lib/prti1516_hla4.jar
-      export TRICK_GTE_EXT += CLASSPATH
+      TRICK_USER_LINK_LIBS += -L${RTI_JAVA_LIB_PATH}/.. -L${RTI_JAVA_LIB_PATH} -Wl,-rpath,${RTI_JAVA_LIB_PATH}/.. -Wl,-rpath,${RTI_JAVA_LIB_PATH} -ljava -ljvm -lverify
 
       # Determine which gcc library version to use.
-      ifeq ($(shell echo $(COMPILER_VERSION)\>=7 | bc),1)
+      ifeq ($(shell [ $(COMPILER_VERSION) -ge 7 ] && echo true),true)
          RTI_LIB_PATH = ${RTI_HOME}/lib
       else
-         $(error ${RED_TXT}S_hla.mk:ERROR: Pitch RTI libraries require at least gcc 7 for Linux.${RESET_TXT})
+         $(error ${RED_TXT}S_hla.mk:ERROR: Pitch RTI libraries for HLA 4 require at least gcc 7 for Linux.${RESET_TXT})
       endif
-      TRICK_USER_LINK_LIBS += -L${RTI_LIB_PATH} -lrti1516_2025gcc7 -lfedtime1516_2025gcc7 -Wl,-rpath,${RTI_LIB_PATH}
+      TRICK_USER_LINK_LIBS += -L${RTI_LIB_PATH} -Wl,-rpath,${RTI_LIB_PATH} -lrti1516_2025gcc7 -lfedtime1516_2025gcc7
 
       ifdef LD_LIBRARY_PATH
-         ifneq (,$(findstring ${RTI_LIB_PATH}, $(LD_LIBRARY_PATH)))
-            RTI_LIB_ALREADY_SET_IN_LD_LIB_PATH = 1
-         else
+         ifeq (,$(findstring ${RTI_LIB_PATH}, $(LD_LIBRARY_PATH)))
             export LD_LIBRARY_PATH += :${RTI_JAVA_LIB_PATH}/..:${RTI_JAVA_LIB_PATH}:${RTI_LIB_PATH}
          endif
       else
          export LD_LIBRARY_PATH = ${RTI_JAVA_LIB_PATH}/..:${RTI_JAVA_LIB_PATH}:${RTI_LIB_PATH}
       endif
 
-      # On Ubuntu, the user needs to add the LD_LIBRARY_PATH shown below to
-      # their environment so the HLA simulation can run, and only show the
-      # message if LD_LIBRARY_PATH is not already set correctly.
-      ifndef RTI_LIB_ALREADY_SET_IN_LD_LIB_PATH
-         ifdef LD_LIBRARY_PATH
-            ifneq ("$(wildcard /etc/lsb-release)","")
-              $(info ${GREEN_TXT}S_hla.mk:INFO: Add this to your .bashrc file: export LD_LIBRARY_PATH=$(LD_LIBRARY_PATH)${RESET_TXT})
-            endif
+      # On Ubuntu, disable the new dtags to ensure RPATH is used and not RUNPATH.
+      ifneq ("$(wildcard /etc/lsb-release)","")
+         ifneq (,$(findstring Ubuntu, $(shell grep DISTRIB_ID /etc/lsb-release | cut -d= -f2)))
+            TRICK_USER_LINK_LIBS += -Wl,--disable-new-dtags
          endif
       endif
 
@@ -393,8 +381,9 @@ else
          RTI_JAVA_LIB_PATH ?= ${RTI_JAVA_HOME}/jre/lib/aarch64/server
       else
          # Default to JRE that came with the Pitch RTI if needed.
-         RTI_JAVA_LIB_PATH ?= ${RTI_JAVA_HOME}/lib/amd64/server
+         RTI_JAVA_LIB_PATH ?= ${RTI_JAVA_HOME}/lib/server
       endif
+
       # Verify the RTI Java Home and Lib paths.
       ifeq ("$(wildcard ${RTI_JAVA_HOME})","")
          $(error ${RED_TXT}S_hla.mk:ERROR: The path specified by RTI_JAVA_HOME is invalid for ${RTI_JAVA_HOME}${RESET_TXT})
@@ -402,42 +391,32 @@ else
       ifeq ("$(wildcard ${RTI_JAVA_LIB_PATH})","")
          $(error ${RED_TXT}S_hla.mk:ERROR: The path specified by RTI_JAVA_LIB_PATH is invalid for ${RTI_JAVA_LIB_PATH}${RESET_TXT})
       endif
-      TRICK_USER_LINK_LIBS += -L${RTI_JAVA_LIB_PATH}/.. -L${RTI_JAVA_LIB_PATH} -ljava -ljvm -lverify -Wl,-rpath,${RTI_JAVA_LIB_PATH}/.. -Wl,-rpath,${RTI_JAVA_LIB_PATH}
-
-      # Add the CLASSPATH environment variable to the simulation executable.
-      export CLASSPATH     += ${RTI_HOME}/lib/prti1516e.jar
-      export TRICK_GTE_EXT += CLASSPATH
+      TRICK_USER_LINK_LIBS += -L${RTI_JAVA_LIB_PATH}/.. -L${RTI_JAVA_LIB_PATH} -Wl,-rpath,${RTI_JAVA_LIB_PATH}/.. -Wl,-rpath,${RTI_JAVA_LIB_PATH} -ljava -ljvm -lverify
 
       # Determine which gcc library version to use.
-      ifeq ($(shell echo $(COMPILER_VERSION)\>=7 | bc),1)
+      ifeq ($(shell [ $(COMPILER_VERSION) -ge 7 ] && echo true),true)
          RTI_LIB_PATH = ${RTI_HOME}/lib/gcc73_64
-      else ifeq ($(shell echo $(COMPILER_VERSION)\>=5 | bc),1)
+      else ifeq ($(shell [ $(COMPILER_VERSION) -ge 5 ] && echo true),true)
          RTI_LIB_PATH = ${RTI_HOME}/lib/gcc52_64
-      else ifeq ($(shell echo $(COMPILER_VERSION)\>=4 | bc),1)
+      else ifeq ($(shell [ $(COMPILER_VERSION) -ge 4 ] && echo true),true)
          RTI_LIB_PATH = ${RTI_HOME}/lib/gcc41_64
       else
          RTI_LIB_PATH = ${RTI_HOME}/lib/gcc34_64
       endif
-      TRICK_USER_LINK_LIBS += -L${RTI_LIB_PATH} -lrti1516e64 -lfedtime1516e64 -Wl,-rpath,${RTI_LIB_PATH}
+      TRICK_USER_LINK_LIBS += -L${RTI_LIB_PATH} -Wl,-rpath,${RTI_LIB_PATH} -lrti1516e64 -lfedtime1516e64
 
       ifdef LD_LIBRARY_PATH
-         ifneq (,$(findstring ${RTI_LIB_PATH}, $(LD_LIBRARY_PATH)))
-            RTI_LIB_ALREADY_SET_IN_LD_LIB_PATH = 1
-         else
+         ifeq (,$(findstring ${RTI_LIB_PATH}, $(LD_LIBRARY_PATH)))
             export LD_LIBRARY_PATH += :${RTI_JAVA_LIB_PATH}/..:${RTI_JAVA_LIB_PATH}:${RTI_LIB_PATH}
          endif
       else
          export LD_LIBRARY_PATH = ${RTI_JAVA_LIB_PATH}/..:${RTI_JAVA_LIB_PATH}:${RTI_LIB_PATH}
       endif
 
-      # On Ubuntu, the user needs to add the LD_LIBRARY_PATH shown below to
-      # their environment so the HLA simulation can run, and only show the
-      # message if LD_LIBRARY_PATH is not already set correctly.
-      ifndef RTI_LIB_ALREADY_SET_IN_LD_LIB_PATH
-         ifdef LD_LIBRARY_PATH
-            ifneq ("$(wildcard /etc/lsb-release)","")
-              $(info ${GREEN_TXT}S_hla.mk:INFO: Add this to your .bashrc file: export LD_LIBRARY_PATH=$(LD_LIBRARY_PATH)${RESET_TXT})
-            endif
+      # On Ubuntu, disable the new dtags to ensure RPATH is used and not RUNPATH.
+      ifneq ("$(wildcard /etc/lsb-release)","")
+         ifneq (,$(findstring Ubuntu, $(shell grep DISTRIB_ID /etc/lsb-release | cut -d= -f2)))
+            TRICK_USER_LINK_LIBS += -Wl,--disable-new-dtags
          endif
       endif
 

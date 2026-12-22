@@ -31,13 +31,17 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <ostream>
 #include <sstream>
+#include <string>
 
 // SpaceFOM includes.
-#include "SpaceFOM/DynamicalEntityBase.hh"
 #include "SpaceFOM/DynamicalEntityLagCompBase.hh"
 #include "SpaceFOM/DynamicalEntityLagCompInteg.hh"
+
+namespace SpaceFOM
+{
+class DynamicalEntityBase;
+}
 
 // TrickHLA includes.
 #include "TrickHLA/DebugHandler.hh"
@@ -50,7 +54,8 @@ using namespace SpaceFOM;
 /*!
  * @job_class{initialization}
  */
-DynamicalEntityLagCompInteg::DynamicalEntityLagCompInteg( DynamicalEntityBase &entity_ref ) // RETURN: -- None.
+DynamicalEntityLagCompInteg::DynamicalEntityLagCompInteg( // RETURN: -- None.
+   DynamicalEntityBase &entity_ref )
    : DynamicalEntityLagCompBase( entity_ref ),
      TrickHLA::LagCompensationInteg()
 {
@@ -72,12 +77,9 @@ void DynamicalEntityLagCompInteg::initialize()
 {
    if ( this->integ_dt < this->integ_tol ) {
       ostringstream errmsg;
-
-      errmsg << "SpaceFOM::DynamicalEntityLagCompInteg::initialize():" << __LINE__ << endl
-             << " ERROR: Tolerance must be less that the dt!: dt = "
-             << this->integ_dt << "; tolerance = " << this->integ_tol << endl;
-      // Print message and terminate.
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Tolerance must be less that the dt!: dt = "
+             << this->integ_dt << "; tolerance = " << this->integ_tol << "\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Call the base class initialize routine.

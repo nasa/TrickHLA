@@ -1,5 +1,5 @@
 /*!
-@ingroup encoding
+@ingroup FixedRecord
 @file models/FixedRecord/include/FixedRecData.hh
 @brief This is a container class for general encoder test data.
 

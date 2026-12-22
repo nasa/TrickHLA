@@ -31,23 +31,26 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <ostream>
 #include <sstream>
+#include <string>
 
 // Trick includes.
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // SpaceFOM includes.
+#include "SpaceFOM/QuaternionData.hh"
 #include "SpaceFOM/RefFrameBase.hh"
+#include "SpaceFOM/RefFrameLagCompBase.hh"
 #include "SpaceFOM/RefFrameLagCompInteg.hh"
+#include "SpaceFOM/SpaceTimeCoordinateData.hh"
 
 // Trick includes.
 #include "TrickHLA/Attribute.hh"
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/LagCompensationInteg.hh"
 #include "TrickHLA/Types.hh"
+#include "TrickHLA/time/Int64Interval.hh"
 
 using namespace std;
 using namespace TrickHLA;
@@ -56,8 +59,8 @@ using namespace SpaceFOM;
 /*!
  * @job_class{initialization}
  */
-RefFrameLagCompInteg::RefFrameLagCompInteg(
-   RefFrameBase &ref_frame_ref ) // RETURN: -- None.
+RefFrameLagCompInteg::RefFrameLagCompInteg( // RETURN: -- None.
+   RefFrameBase &ref_frame_ref )
    : RefFrameLagCompBase( ref_frame_ref ),
      TrickHLA::LagCompensationInteg()
 {
@@ -79,12 +82,9 @@ void RefFrameLagCompInteg::initialize()
 {
    if ( this->integ_dt < this->integ_tol ) {
       ostringstream errmsg;
-
-      errmsg << "SpaceFOM::RefFrameLagCompInteg::initialize():" << __LINE__ << endl
-             << " ERROR: Tolerance must be less that the dt!: dt = "
-             << this->integ_dt << "; tolerance = " << this->integ_tol << endl;
-      // Print message and terminate.
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Tolerance must be less that the dt!: dt = "
+             << this->integ_dt << "; tolerance = " << this->integ_tol << "\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Call the base class initialize routine.
@@ -99,14 +99,12 @@ void RefFrameLagCompInteg::initialize()
 void RefFrameLagCompInteg::send_lag_compensation()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "RefFrameLagCompInteg::send_lag_compensation():" << __LINE__
+
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
-             << " ERROR: The initialize() function has not been called!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
 #else
-             << " WARNING: The initialize() function has not been called!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "The initialize() function has not been called!\n", MSG_WARNING );
 #endif
    }
 
@@ -119,11 +117,11 @@ void RefFrameLagCompInteg::send_lag_compensation()
    // on and off from a setting in the input file.
    if ( DebugHandler::show( DEBUG_LEVEL_6_TRACE, DEBUG_SOURCE_LAG_COMPENSATION ) ) {
       ostringstream errmsg;
-      errmsg << "****** RefFrameLagCompInteg::send_lag_compensation():" << __LINE__ << endl
-             << " scenario-time:" << get_scenario_time() << endl
-             << "     lookahead:" << this->compensate_dt << endl
-             << " adjusted-time:" << end_t << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      errmsg << "\n"
+             << " scenario-time:" << get_scenario_time() << "\n"
+             << "     lookahead:" << this->compensate_dt << "\n"
+             << " adjusted-time:" << end_t << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    }
 
    // Copy the current RefFrame state over to the lag compensated state.
@@ -134,9 +132,9 @@ void RefFrameLagCompInteg::send_lag_compensation()
    // Print out debug information if desired.
    if ( debug ) {
       ostringstream msg;
-      msg << "Send data before compensation:" << endl;
+      msg << "Send data before compensation:\n";
       print_lag_comp_data( msg );
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Compensate the data
@@ -145,9 +143,9 @@ void RefFrameLagCompInteg::send_lag_compensation()
    // Print out debug information if desired.
    if ( debug ) {
       ostringstream msg;
-      msg << "Send data after compensation:" << endl;
+      msg << "Send data after compensation:\n";
       print_lag_comp_data( msg );
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Copy the compensated state to the packing data.
@@ -162,14 +160,12 @@ void RefFrameLagCompInteg::send_lag_compensation()
 void RefFrameLagCompInteg::receive_lag_compensation()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "RefFrameLagCompInteg::receive_lag_compensation():" << __LINE__
+
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
-             << " ERROR: The initialize() function has not been called!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
 #else
-             << " WARNING: The initialize() function has not been called!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "The initialize() function has not been called!\n", MSG_WARNING );
 #endif
    }
 
@@ -183,11 +179,11 @@ void RefFrameLagCompInteg::receive_lag_compensation()
    // on and off from a setting in the input file.
    if ( DebugHandler::show( DEBUG_LEVEL_6_TRACE, DEBUG_SOURCE_LAG_COMPENSATION ) ) {
       ostringstream errmsg;
-      errmsg << "******* RefFrameLagCompInteg::receive_lag_compensation():" << __LINE__ << endl
-             << "  scenario-time:" << end_t << endl
-             << "      data-time:" << data_t << endl
-             << " comp-time-step:" << this->compensate_dt << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      errmsg << "\n"
+             << "  scenario-time:" << end_t << "\n"
+             << "      data-time:" << data_t << "\n"
+             << " comp-time-step:" << this->compensate_dt << "\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    }
 
    // Because of ownership transfers and attributes being sent at different
@@ -201,9 +197,9 @@ void RefFrameLagCompInteg::receive_lag_compensation()
       // Print out debug information if desired.
       if ( debug ) {
          ostringstream msg;
-         msg << "Receive data before compensation:" << endl;
+         msg << "Receive data before compensation:\n";
          print_lag_comp_data( msg );
-         message_publish( MSG_NORMAL, msg.str().c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
       // Compensate the data
@@ -212,9 +208,9 @@ void RefFrameLagCompInteg::receive_lag_compensation()
       // Print out debug information if desired.
       if ( debug ) {
          ostringstream msg;
-         msg << "Receive data after compensation:" << endl;
+         msg << "Receive data after compensation:\n";
          print_lag_comp_data( msg );
-         message_publish( MSG_NORMAL, msg.str().c_str() );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    }
 

@@ -21,10 +21,10 @@ NASA, Johnson Space Center\n
 
 @tldh
 @trick_link_dependency{../../source/TrickHLA/SyncPointList.cpp}
-@trick_link_dependency{../../source/TrickHLA/Federate.cpp}
 @trick_link_dependency{../../source/TrickHLA/SyncPoint.cpp}
 @trick_link_dependency{../../source/TrickHLA/SyncPointTimed.cpp}
-@trick_link_dependency{../../source/TrickHLA/utils/MutexLock.cpp}
+@trick_link_dependency{../../source/TrickHLA/Types.cpp}
+@trick_link_dependency{../../source/TrickHLA/time/Int64Time.cpp}
 
 @revs_title
 @revs_begin
@@ -37,17 +37,15 @@ NASA, Johnson Space Center\n
 #define TRICKHLA_SYNC_POINT_LIST_HH
 
 // System includes.
-#include <string>
+#include <cstddef>
 
 // TrickHLA
 #include "TrickHLA/CheckpointConversionBase.hh"
-#include "TrickHLA/Federate.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/SyncPoint.hh"
 #include "TrickHLA/SyncPointTimed.hh"
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/time/Int64Time.hh"
-#include "TrickHLA/utils/MutexLock.hh"
 
 // C++11 deprecated dynamic exception specifications for a function so we need
 // to silence the warnings coming from the IEEE 1516 declared functions.
@@ -66,18 +64,12 @@ NASA, Johnson Space Center\n
 #   pragma GCC diagnostic pop
 #endif
 
-#define SYNC_POINT_TMM_ARRAY 1
-
 namespace TrickHLA
 {
 
-#if SYNC_POINT_TMM_ARRAY
-typedef SyncPointTimed *SyncPointTimesPtr; // Needed so that Trick will ICG SyncPointTimed.
-#else
 typedef std::vector< SyncPoint * > SyncPointVector;
-#endif
 
-class SyncPointList : public TrickHLA::CheckpointConversionBase
+class SyncPointList : public CheckpointConversionBase
 {
    // Let the Trick input processor access protected and private data.
    // InputProcessor is really just a marker class (does not really
@@ -89,6 +81,10 @@ class SyncPointList : public TrickHLA::CheckpointConversionBase
    // Syntax: friend void init_attr<namespace>__<class name>();
    friend void init_attrTrickHLA__SyncPointList();
 
+   // Allow the TrickHLA core classes to have direct access to protected
+   // and private data.
+   friend class SyncPointManagerBase;
+
   public:
    //
    // Public constructors and destructor.
@@ -97,47 +93,29 @@ class SyncPointList : public TrickHLA::CheckpointConversionBase
    SyncPointList();
 
    /*! @brief Constructor for the TrickHLA SyncPointList class. */
-   SyncPointList( std::string const &name,
-                  MutexLock         &mtx,
-                  Federate          *fed );
+   explicit SyncPointList( std::string const &name );
 
-   /*! @brief Pure virtual destructor for the TrickHLA SyncPointList class. */
-   virtual ~SyncPointList();
+   /*! @brief Virtual destructor for the TrickHLA SyncPointList class. */
+   virtual ~SyncPointList() override;
 
   public:
-   void setup( Federate *fed );
-
    void set_list_name( std::string const &name );
 
    std::string &get_list_name();
-
-   void set_mutex( MutexLock &mtx );
-
-   void set_federate( Federate *fed );
-
-   SyncPtStateEnum get_state( std::wstring const &label );
 
    void clear();
 
    bool empty()
    {
-#if SYNC_POINT_TMM_ARRAY
-      return ( list_count <= 0 );
-#else
       return list.empty();
-#endif
    }
 
-   int size()
+   size_t size()
    {
-#if SYNC_POINT_TMM_ARRAY
-      return ( ( list_count > 0 ) ? list_count : 0 );
-#else
       return list.size();
-#endif
    }
 
-   SyncPoint *get( std::wstring const &label ); // Search all lists for the unique sync-point label.
+   SyncPoint *get( std::wstring const &label );
 
    bool add( std::wstring const &label );
 
@@ -149,35 +127,11 @@ class SyncPointList : public TrickHLA::CheckpointConversionBase
 
    bool mark_registered( std::wstring const &label );
 
-   bool register_sync_point( std::wstring const &label );
-
-   bool register_sync_point( std::wstring const &label, RTI1516_NAMESPACE::FederateHandleSet const &handle_set );
-
-   bool register_all();
-
-   bool register_all( RTI1516_NAMESPACE::FederateHandleSet const &handle_set );
-
-   bool register_sync_point( SyncPoint *sp );
-
-   bool register_sync_point( SyncPoint *sp, RTI1516_NAMESPACE::FederateHandleSet const &handle_set );
-
    bool is_announced( std::wstring const &label );
 
    bool mark_announced( std::wstring const &label, RTI1516_NAMESPACE::VariableLengthData const &user_supplied_tag );
 
-   bool wait_for_announced( std::wstring const &label );
-
-   bool wait_for_all_announced();
-
-   bool wait_for_announced( SyncPoint *sp );
-
    bool is_achieved( std::wstring const &label );
-
-   bool achieve( std::wstring const &label );
-
-   bool achieve_all();
-
-   bool achieve_sync_point( SyncPoint *sp );
 
    bool is_synchronized( std::wstring const &label );
 
@@ -185,43 +139,33 @@ class SyncPointList : public TrickHLA::CheckpointConversionBase
 
    bool mark_synchronized( std::wstring const &label );
 
-   bool wait_for_synchronized( std::wstring const &label );
-
-   bool wait_for_all_synchronized();
-
-   bool wait_for_synchronized( SyncPoint const *sp );
+   void set_achieve_sync_point_list_behavior( SyncPtListAchieveBehaviorEnum const behavior )
+   {
+      this->achieve_list_behavior = behavior;
+   }
 
    std::string to_string();
 
    std::string to_string( std::wstring const &label );
 
    //
-   // Checkpoint
+   // CheckpointConversionBase Interface.
    //
    /*! @brief Encode the variables to a form Trick can checkpoint. */
-   virtual void convert_data_before_checkpoint();
+   virtual void convert_data_before_checkpoint() override;
 
    /*! @brief Decode the state of this class from the Trick checkpoint. */
-   virtual void restore_data_after_checkpoint();
+   virtual void restore_data_after_checkpoint() override;
 
    /*! @brief Free/release the memory used for the checkpoint data structures. */
-   virtual void free_converted_data_for_checkpoint();
+   virtual void free_converted_data_for_checkpoint() override;
 
   protected:
-#if SYNC_POINT_TMM_ARRAY
-   SyncPoint **list;       ///< @trick_units{--} Vector of sync-points objects.
-   int         list_count; ///< @trick_units{--} Number of sync-points objects in the list.
-#else
-   SyncPointVector list; ///< @trick_io{**} Vector of sync-points objects.
-#endif
+   SyncPointVector list; ///< @trick_units{--} Vector of sync-points objects
 
-   std::string list_name; ///< @trick_io{**} Name of this sync-point list.
+   std::string list_name; ///< @trick_units{--} Name of this sync-point list.
 
-   MutexLock *mutex; ///< @trick_io{**} Mutex to lock thread over critical code sections.
-
-   Federate *federate; ///< @trick_units{--} Associated TrickHLA Federate.
-
-   char *list_name_chkpt; ///< @trick_units{--} Trick checkpointable list name.
+   SyncPtListAchieveBehaviorEnum achieve_list_behavior; ///< @trick_units{--} Achieve sync-point list behavior (Default: ACHIEVE_ALL_AT_ONCE).
 
   private:
    // Do not allow the copy constructor or assignment operator.

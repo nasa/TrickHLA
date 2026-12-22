@@ -30,25 +30,24 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
-#include <cstring>
-#include <ostream>
 #include <sstream>
+#include <string>
 
 // Trick includes.
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // SpaceFOM includes.
 #include "SpaceFOM/PhysicalInterfaceBase.hh"
 #include "SpaceFOM/PhysicalInterfaceConditionalBase.hh"
+#include "SpaceFOM/PhysicalInterfaceData.hh"
+#include "SpaceFOM/QuaternionData.hh"
 
 // TrickHLA includes.
 #include "TrickHLA/Attribute.hh"
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
 #include "TrickHLA/Conditional.hh"
 #include "TrickHLA/DebugHandler.hh"
-#include "TrickHLA/Object.hh"
+#include "TrickHLA/Object.hh" // IWYU pragma: keep
 
 using namespace std;
 using namespace TrickHLA;
@@ -63,10 +62,10 @@ PhysicalInterfaceConditionalBase::PhysicalInterfaceConditionalBase(
      debug( false ),
      interface( interface_ref ),
      prev_data(),
-     name_attr( NULL ),
-     parent_attr( NULL ),
-     position_attr( NULL ),
-     attitude_attr( NULL )
+     name_attr( nullptr ),
+     parent_attr( nullptr ),
+     position_attr( nullptr ),
+     attitude_attr( nullptr )
 {
    return;
 }
@@ -128,14 +127,11 @@ bool PhysicalInterfaceConditionalBase::should_send(
    TrickHLA::Attribute *attr )
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "PhysicalInterfaceConditionalBase::should_send():" << __LINE__
+
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
-             << " ERROR: The initialize() function has not been called!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
 #else
-             << " WARNING: The initialize() function has not been called!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n", MSG_WARNING );
 #endif
    }
 
@@ -195,12 +191,9 @@ bool PhysicalInterfaceConditionalBase::should_send(
 
    } else {
       ostringstream errmsg;
-      errmsg << "PhysicalInterfaceConditionalBase::should_send("
-             << attr->get_FOM_name() << "):" << __LINE__
-             << "ERROR: Could not find the data for the specified FOM attribute!"
-             << endl;
-      // Print message and terminate.
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Could not find the data for the FOM attribute '"
+             << attr->get_FOM_name() << "'!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    return send_attr;

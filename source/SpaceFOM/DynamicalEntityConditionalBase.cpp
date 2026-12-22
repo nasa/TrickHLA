@@ -30,18 +30,16 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
-#include <ostream>
-#include <sstream>
+#include <string>
 
 // Trick includes.
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // TrickHLA includes.
-#include "TrickHLA/Attribute.hh"
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
-#include "TrickHLA/Object.hh"
+#include "TrickHLA/Attribute.hh"     // IWYU pragma: keep
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
+#include "TrickHLA/DebugHandler.hh"
+#include "TrickHLA/Object.hh" // IWYU pragma: keep
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
 #   include "TrickHLA/DebugHandler.hh"
 #endif
@@ -49,6 +47,7 @@ NASA, Johnson Space Center\n
 // SpaceFOM includes.
 #include "SpaceFOM/DynamicalEntityBase.hh"
 #include "SpaceFOM/DynamicalEntityConditionalBase.hh"
+#include "SpaceFOM/DynamicalEntityData.hh"
 #include "SpaceFOM/PhysicalEntityConditionalBase.hh"
 
 using namespace std;
@@ -63,12 +62,12 @@ DynamicalEntityConditionalBase::DynamicalEntityConditionalBase(
    : SpaceFOM::PhysicalEntityConditionalBase( entity_ref ),
      de_entity( entity_ref ),
      prev_de_data(),
-     force_attr( NULL ),
-     torque_attr( NULL ),
-     mass_attr( NULL ),
-     mass_rate_attr( NULL ),
-     inertia_attr( NULL ),
-     inertia_rate_attr( NULL )
+     force_attr( nullptr ),
+     torque_attr( nullptr ),
+     mass_attr( nullptr ),
+     mass_rate_attr( nullptr ),
+     inertia_attr( nullptr ),
+     inertia_rate_attr( nullptr )
 {
    return;
 }
@@ -129,14 +128,11 @@ bool DynamicalEntityConditionalBase::should_send(
    TrickHLA::Attribute *attr )
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "DynamicalEntityConditionalBase::should_send():" << __LINE__
+
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
-             << " ERROR: The initialize() function has not been called!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
 #else
-             << " WARNING: The initialize() function has not been called!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n", MSG_WARNING );
 #endif
    }
 

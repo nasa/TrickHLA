@@ -27,23 +27,19 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstring>
-#include <ostream>
-#include <sstream>
 #include <string>
-
-// Trick includes.
-#include "trick/memorymanager_c_intf.h"
-
-// SpaceFOM includes.
-#include "SpaceFOM/QuaternionConfig.hh"
-#include "SpaceFOM/SpaceTimeCoordinateConfig.hh"
 
 // TrickHLA includes.
 #include "TrickHLA/Attribute.hh"
 #include "TrickHLA/DebugHandler.hh"
+#include "TrickHLA/MemoryServices.hh"
+#include "TrickHLA/MemoryServices_impl.hh" // NOLINT(misc-include-cleaner)
 #include "TrickHLA/RecordElement.hh"
 #include "TrickHLA/Types.hh"
+
+// SpaceFOM includes.
+#include "SpaceFOM/QuaternionConfig.hh"
+#include "SpaceFOM/SpaceTimeCoordinateConfig.hh"
 
 using namespace std;
 using namespace TrickHLA;
@@ -61,11 +57,8 @@ void SpaceTimeCoordinateConfig::configure(
    bool const           subscribe,
    bool const           locally_owned )
 {
-   if ( attribute == NULL ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::SpaceTimeCoordinateConfig::configure():" << __LINE__
-             << " ERROR: Unexpected NULL attribute specified!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( attribute == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr attribute specified!\n" );
       return;
    }
 
@@ -86,11 +79,8 @@ void SpaceTimeCoordinateConfig::configure(
    RecordElement *rec_element,
    string const  &trick_root_name )
 {
-   if ( rec_element == NULL ) {
-      ostringstream errmsg;
-      errmsg << "SpaceFOM::SpaceTimeCoordinateConfig::configure():" << __LINE__
-             << " ERROR: Unexpected NULL rec_element specified!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( rec_element == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr rec_element specified!\n" );
       return;
    }
 
@@ -106,14 +96,15 @@ void SpaceTimeCoordinateConfig::configure(
    // field-Name: time, dataType: HLAfloat64LE
    rec_element->rti_encoding  = TrickHLA::ENCODING_FIXED_RECORD;
    rec_element->element_count = 3;
-   rec_element->elements      = static_cast< RecordElement * >( TMM_declare_var_1d( "TrickHLA::RecordElement", rec_element->element_count ) );
+   rec_element->elements      = MemoryServices::declare_var( rec_element->elements, rec_element->element_count );
 
    // field-Name: translational_state, dataType: ReferenceFrameTranslation, encoding: HLAfixedRecord, FOM-Module: SISO_SpaceFOM_datatypes.xml
    //    field-Name: position, dataType: PositionVectordata, dataType: (Length,representation:HLAfloat64LE), encoding:HLAfixedArray, cardinality: 3
    //    field-Name: velocity, dataType: VelocityVector, dataType: (Velocity,representation:HLAfloat64LE), encoding:HLAfixedArray, cardinality: 3
    rec_element->elements[0].rti_encoding  = TrickHLA::ENCODING_FIXED_RECORD;
    rec_element->elements[0].element_count = 2;
-   rec_element->elements[0].elements      = static_cast< RecordElement * >( TMM_declare_var_1d( "TrickHLA::RecordElement", rec_element->elements[0].element_count ) );
+   rec_element->elements[0].elements      = MemoryServices::declare_var( rec_element->elements[0].elements,
+                                                                         rec_element->elements[0].element_count );
 
    // ReferenceFrameTranslation
    rec_element->elements[0].elements[0].trick_name   = trick_root_name + string( ".pos" );
@@ -129,7 +120,8 @@ void SpaceTimeCoordinateConfig::configure(
    //       AngularVelocityVector: dataType:(AngularRate,representation:HLAfloat64LE), encoding:HLAfixedArray, cardinality:3
    rec_element->elements[1].rti_encoding  = TrickHLA::ENCODING_FIXED_RECORD;
    rec_element->elements[1].element_count = 2;
-   rec_element->elements[1].elements      = static_cast< RecordElement * >( TMM_declare_var_1d( "TrickHLA::RecordElement", rec_element->elements[1].element_count ) );
+   rec_element->elements[1].elements      = MemoryServices::declare_var( rec_element->elements[1].elements,
+                                                                         rec_element->elements[1].element_count );
 
    // Quaternion - Attitude
    string const att_trick_root_name = trick_root_name + string( ".att" );

@@ -318,7 +318,7 @@ Distributed2WayBusFluidInterfaceData &Distributed2WayBusFluidInterfaceData::oper
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
-/// @returns  (--)  True if all data validation checks passed.
+/// @returns  bool (--) True if all data validation checks passed.
 ///
 /// @details  Checks for all of the following conditions to be met:  Frame count > 0, energy > 0,
 ///           capacitance >= 0, pressure >= 0 (only in Supply mode), and all mixture fractions >= 0.

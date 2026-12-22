@@ -22,6 +22,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{../src/ball_force_field.c}
 @trick_link_dependency{../src/ball_force_default_data.c}
 
+@revs_title
 @revs_begin
 @rev_entry{ Edwin Z. Crues, NASA ER7, NExSyS, April 2025, --, TrickHLA Tutorial. }
 @revs_end

@@ -19,8 +19,9 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{DebugHandler.cpp}
 @trick_link_dependency{ExecutionConfiguration.cpp}
 @trick_link_dependency{ExecutionControl.cpp}
+@trick_link_dependency{ExecutionControlBase.cpp}
 @trick_link_dependency{Federate.cpp}
-@trick_link_dependency{Manager.cpp}
+@trick_link_dependency{ObjectServices.cpp}
 @trick_link_dependency{Types.cpp}
 @trick_link_dependency{time/Int64BaseTime.cpp}
 
@@ -33,56 +34,52 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstddef>
 #include <cstdint>
-#include <ostream>
 #include <sstream>
 #include <string>
 
 // Trick includes.
 #include "trick/attributes.h"
 #include "trick/exec_proto.h"
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/ExecutionConfiguration.hh"
+#include "TrickHLA/ExecutionConfigurationBase.hh"
 #include "TrickHLA/ExecutionControl.hh"
+#include "TrickHLA/ExecutionControlBase.hh"
 #include "TrickHLA/Federate.hh"
 #include "TrickHLA/HLAStandardSupport.hh"
-#include "TrickHLA/Manager.hh"
+#include "TrickHLA/InteractionServices.hh"
+#include "TrickHLA/ObjectServices.hh"
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/time/Int64BaseTime.hh"
 
+#if defined( IEEE_1516_2010 )
 // C++11 deprecated dynamic exception specifications for a function so we need
 // to silence the warnings coming from the IEEE 1516 declared functions.
 // This should work for both GCC and Clang.
-#if defined( IEEE_1516_2010 )
 #   pragma GCC diagnostic push
 #   pragma GCC diagnostic ignored "-Wdeprecated"
-#endif
+#endif // IEEE_1516_2025
 
 // HLA include files.
-#include "RTI/Handle.h"
-#if defined( IEEE_1516_2025 )
-#   include "RTI/time/LogicalTime.h"
-#else
-#   include "RTI/LogicalTime.h"
-#endif // IEEE_1516_2025
-#include "RTI/Typedefs.h"
-#include "RTI/VariableLengthData.h"
+#include "RTI/Handle.h"             // IWYU pragma: keep
+#include "RTI/Typedefs.h"           // IWYU pragma: keep
+#include "RTI/VariableLengthData.h" // IWYU pragma: keep
 
-#if defined( IEEE_1516_2010 )
+#if defined( IEEE_1516_2025 )
+#   include "RTI/time/LogicalTime.h" // IWYU pragma: keep
+#else
+#   include "RTI/LogicalTime.h" // IWYU pragma: keep
 #   pragma GCC diagnostic pop
-#endif
+#endif // IEEE_1516_2025
 
 // Simple TrickHL::ExecutionControl file level declarations.
 namespace TrickHLA
 {
-
 // ExecutionControl type string.
 std::string const ExecutionControl::type = "Simple";
-
 } // namespace TrickHLA
 
 // Create the Trick ATTRIBUTES arrays needed for local allocations.
@@ -90,7 +87,7 @@ std::string const ExecutionControl::type = "Simple";
 extern "C" {
 #endif
 // C based model includes.
-extern ATTRIBUTES attrTrickHLA__MTRInteractionHandler[];
+extern ATTRIBUTES attrTrickHLA__MTRInteractionHandler[]; // NOLINT(bugprone-reserved-identifier)
 #ifdef __cplusplus
 }
 #endif
@@ -136,9 +133,8 @@ void ExecutionControl::initialize()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
       ostringstream msg;
-      msg << "TrickHLA::ExecutionControl::initialize():" << __LINE__
-          << " Initialization-Scheme:'" << get_type() << "'" << endl;
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      msg << "Initialization-Scheme:'" << get_type() << "'\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    // Simple initialization does not support a Master.
@@ -146,7 +142,6 @@ void ExecutionControl::initialize()
 
    // Simple initialization does not support known federates.
    federate->enable_known_feds = false;
-   federate->known_feds_count  = 0;
 
    // Make sure we initialize the base class.
    TrickHLA::ExecutionControlBase::initialize();
@@ -160,12 +155,13 @@ void ExecutionControl::initialize()
 void ExecutionControl::pre_multi_phase_init_processes()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
-      message_publish( MSG_NORMAL, "TrickHLA::ExecutionControl::pre_multi_phase_init_processes():%d\n", __LINE__ );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
 
    // Setup all the Trick Ref-Attributes for the user specified objects,
    // attributes, interactions and parameters.
-   manager->setup_all_ref_attributes();
+   object_service->setup_object_ref_attributes();
+   interaction_service->setup_interaction_ref_attributes();
 
    // Create the RTI Ambassador and connect.
    federate->create_RTI_ambassador_and_connect();
@@ -192,29 +188,23 @@ void ExecutionControl::pre_multi_phase_init_processes()
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
       if ( is_master() ) {
-         message_publish( MSG_NORMAL, "TrickHLA::ExecutionControl::pre_multi_phase_init_processes():%d\n    I AM THE MASTER\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n    This is the Master Federate.\n" );
       } else {
-         message_publish( MSG_NORMAL, "TrickHLA::ExecutionControl::pre_multi_phase_init_processes():%d\n    I AM NOT THE MASTER\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n    This is Not the Master Federate.\n" );
       }
    }
 
    // The Master federate must have a padding time set.
    if ( is_master() && ( get_time_padding() <= 0.0 ) ) {
       ostringstream errmsg;
-      errmsg << "TrickHLA::ExecutionControl::pre_multi_phase_init_processes():" << __LINE__
-             << " ERROR: For this Master federate, the time padding ("
-             << get_time_padding() << " seconds) must be greater than zero!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "For this Master federate, the time padding ("
+             << get_time_padding() << " seconds) must be greater than zero!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Verify the federate time constraints.
    if ( !federate->verify_time_constraints() ) {
-      ostringstream errmsg;
-      errmsg << "TrickHLA::ExecutionControl::pre_multi_phase_init_processes():" << __LINE__
-             << " ERROR: Time constraints verification failed!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Time constraints verification failed!\n" );
    }
 
    if ( is_master() ) {
@@ -224,11 +214,12 @@ void ExecutionControl::pre_multi_phase_init_processes()
 
    // Setup all the RTI handles for the objects, attributes and interaction
    // parameters.
-   manager->setup_all_RTI_handles();
+   object_service->setup_object_RTI_handles();
+   interaction_service->setup_interaction_RTI_handles();
 
-   // Call publish_and_subscribe AFTER we've initialized the manager,
+   // Call publish_and_subscribe AFTER we've initialized the object_service,
    // federate, and FedAmb.
-   manager->publish_and_subscribe();
+   federate->publish_and_subscribe();
 
    // If this is the Master federate, then setup the ExCO.
    if ( is_master() ) {
@@ -242,20 +233,20 @@ void ExecutionControl::pre_multi_phase_init_processes()
 
    // Reserve the RTI object instance names with the RTI, but only for
    // the objects that are locally owned.
-   manager->reserve_object_names_with_RTI();
+   object_service->reserve_object_names_with_RTI();
 
    // Waits on the reservation of the RTI object instance names for the
    // locally owned objects. Calling this function will block until all
    // the object instances names for the locally owned objects have been
    // reserved.
-   manager->wait_for_reservation_of_object_names();
+   object_service->wait_for_reservation_of_object_names();
 
    // Creates an RTI object instance and registers it with the RTI, but
    // only for the objects that are locally owned.
-   manager->register_objects_with_RTI();
+   object_service->register_objects_with_RTI();
 
    // Setup the preferred order for all object attributes and interactions.
-   manager->setup_preferred_order_with_RTI();
+   object_service->setup_preferred_order_with_RTI();
 }
 
 /*!
@@ -265,6 +256,11 @@ void ExecutionControl::pre_multi_phase_init_processes()
 */
 void ExecutionControl::post_multi_phase_init_processes()
 {
+   // When we join the federation, setup the list of current federates.
+   // When a federate joins / resigns, this list will be automatically
+   // updated by each federate.
+   federate->update_and_print_joined_federates();
+
    // Make sure we setup time constrained and time regulating with the RTI.
    federate->setup_time_management();
 
@@ -306,14 +302,11 @@ void ExecutionControl::setup_interaction_ref_attributes()
 void ExecutionControl::setup_object_RTI_handles()
 {
    ExecutionConfiguration *ExCO = get_execution_configuration();
-   if ( ExCO == NULL ) {
-      ostringstream errmsg;
-      errmsg << "TrickHLA::ExecutionControl::setup_object_RTI_handles():" << __LINE__
-             << " ERROR: Unexpected NULL ExCO!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( ExCO == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr ExCO!\n" );
       return;
    }
-   manager->setup_object_RTI_handles( 1, ExCO );
+   object_service->setup_object_RTI_handles( 1, ExCO );
 }
 
 /*!
@@ -329,7 +322,6 @@ void ExecutionControl::setup_interaction_RTI_handles()
  */
 void ExecutionControl::add_initialization_sync_points()
 {
-
    // Add the initialization synchronization points used for startup regulation.
    // This version of ExecutionControl does not have any.
 
@@ -344,10 +336,9 @@ void ExecutionControl::add_multiphase_init_sync_points()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
       ostringstream errmsg;
-      errmsg << "TrickHLA::ExecutionControl::add_multiphase_init_sync_points():" << __LINE__
-             << " This call will be ignored because this ExecutionControl does not"
-             << " support multiphase initialization synchronization points." << endl;
-      message_publish( MSG_NORMAL, errmsg.str().c_str() );
+      errmsg << "This call will be ignored because this ExecutionControl does not"
+             << " support multiphase initialization synchronization points.\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    }
 }
 
@@ -358,10 +349,9 @@ void ExecutionControl::clear_multiphase_init_sync_points()
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
       ostringstream errmsg;
-      errmsg << "TrickHLA::ExecutionControl::clear_multiphase_init_sync_points():" << __LINE__
-             << " This call will be ignored because this ExecutionControl does not"
-             << " support multiphase initialization synchronization points." << endl;
-      message_publish( MSG_NORMAL, errmsg.str().c_str() );
+      errmsg << "This call will be ignored because this ExecutionControl does not"
+             << " support multiphase initialization synchronization points.\n";
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    }
 }
 
@@ -396,11 +386,11 @@ void ExecutionControl::unsubscribe()
  * @job_class{scheduled}
  */
 bool ExecutionControl::receive_interaction(
-   InteractionClassHandle const  &theInteraction,
-   ParameterHandleValueMap const &theParameterValues,
-   VariableLengthData const      &theUserSuppliedTag,
-   LogicalTime const             &theTime,
-   bool const                     received_as_TSO )
+   RTI1516_NAMESPACE::InteractionClassHandle const  &theInteraction,
+   RTI1516_NAMESPACE::ParameterHandleValueMap const &theParameterValues,
+   RTI1516_NAMESPACE::VariableLengthData const      &theUserSuppliedTag,
+   RTI1516_NAMESPACE::LogicalTime const             &theTime,
+   bool const                                        received_as_TSO )
 {
    // No execution control specific interaction to process.
    return false;
@@ -427,14 +417,12 @@ void ExecutionControl::set_next_execution_control_mode(
  */
 bool ExecutionControl::process_execution_control_updates()
 {
-
    // Return that no mode changes occurred.
    return false;
 }
 
 bool ExecutionControl::run_mode_transition()
 {
-
    return true;
 }
 
@@ -464,11 +452,8 @@ void ExecutionControl::shutdown_mode_transition()
 ExecutionConfiguration *ExecutionControl::get_execution_configuration()
 {
    ExecutionConfiguration *ExCO = dynamic_cast< ExecutionConfiguration * >( execution_configuration );
-   if ( ExCO == NULL ) {
-      ostringstream errmsg;
-      errmsg << "TrickHLA::ExecutionControl::get_execution_configuration():" << __LINE__
-             << " ERROR: Execution Configuration is not an TrickHLA ExCO." << endl;
-      DebugHandler::terminate( errmsg.str() );
+   if ( ExCO == nullptr ) {
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Execution Configuration is not an TrickHLA ExCO.\n" );
    }
    return ( ExCO );
 }
@@ -482,11 +467,8 @@ void ExecutionControl::set_least_common_time_step(
    // WARNING: Only the Master federate should ever set this.
    if ( is_master() ) {
       ExecutionConfiguration const *ExCO = dynamic_cast< ExecutionConfiguration * >( execution_configuration );
-      if ( ExCO == NULL ) {
-         ostringstream errmsg;
-         errmsg << "TrickHLA::ExecutionControl::set_least_common_time_step():" << __LINE__
-                << " ERROR: Execution Configuration is not an TrickHLA ExCO." << endl;
-         DebugHandler::terminate( errmsg.str() );
+      if ( ExCO == nullptr ) {
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Execution Configuration is not an TrickHLA ExCO.\n" );
          return;
       }
 
@@ -503,7 +485,8 @@ void ExecutionControl::refresh_least_common_time_step()
    set_least_common_time_step( this->least_common_time_step_seconds );
 }
 
-void ExecutionControl::set_time_padding( double t )
+void ExecutionControl::set_time_padding(
+   double t )
 {
    int64_t const padding_base_time = Int64BaseTime::to_base_time( t );
 
@@ -513,24 +496,22 @@ void ExecutionControl::set_time_padding( double t )
    // transitions.
    if ( padding_base_time < ( 3 * this->least_common_time_step ) ) {
       ostringstream errmsg;
-      errmsg << "TrickHLA::ExecutionControl::set_time_padding():" << __LINE__
-             << " ERROR: Mode transition padding time (" << padding_base_time
+      errmsg << "Mode transition padding time (" << padding_base_time
              << " " << Int64BaseTime::get_base_unit()
              << ") is not a multiple of 3 or more of the ExCO"
              << " Least Common Time Step (" << this->least_common_time_step
-             << " " << Int64BaseTime::get_base_unit() << ")!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " " << Int64BaseTime::get_base_unit() << ")!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Need to check that time padding is valid.
    if ( ( padding_base_time % this->least_common_time_step ) != 0 ) {
       ostringstream errmsg;
-      errmsg << "TrickHLA::ExecutionControl::set_time_padding():" << __LINE__
-             << " ERROR: Time padding value (" << t
+      errmsg << "Time padding value (" << t
              << " seconds) must be an integer multiple of the Least Common Time Step ("
              << this->least_common_time_step << " "
-             << Int64BaseTime::get_base_unit() << ")!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << Int64BaseTime::get_base_unit() << ")!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // The Master federate padding time must be 3 or more times the Least
@@ -539,15 +520,14 @@ void ExecutionControl::set_time_padding( double t )
    if ( ( padding_base_time < Int64BaseTime::to_base_time( THLA_PADDING_DEFAULT ) )
         && ( padding_base_time < ( 3 * this->least_common_time_step ) ) ) {
       ostringstream errmsg;
-      errmsg << "TrickHLA::ExecutionControl::set_time_padding():" << __LINE__
-             << " ERROR: Padding time ("
+      errmsg << "Padding time ("
              << padding_base_time << " " << Int64BaseTime::get_base_unit()
              << ") is not a multiple of 3 or more of the ExCO"
              << " Least Common Time Step (LCTS:"
              << this->least_common_time_step << " " << Int64BaseTime::get_base_unit()
              << ") when the time padding is less than "
-             << THLA_PADDING_DEFAULT << " seconds!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << THLA_PADDING_DEFAULT << " seconds!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // For a Master federate using CTE, we need to make sure the padding
@@ -557,41 +537,27 @@ void ExecutionControl::set_time_padding( double t )
 
       if ( t <= ( 2.0 * exec_get_freeze_frame() ) ) {
          ostringstream errmsg;
-         errmsg << "TrickHLA::ExecutionControl::set_time_padding():" << __LINE__
-                << " ERROR: Mode transition padding time (" << t
+         errmsg << "Mode transition padding time (" << t
                 << " seconds) must be more than two times the Trick freeze"
                 << " frame time (" << exec_get_freeze_frame() << " seconds)!"
                 << " In your input.py file, please update the padding time"
                 << " and/or the Trick freeze frame time using directives"
-                << " like the following:" << endl
-                << "   federate.set_time_padding( pad )" << endl
-                << "   trick.exec_set_freeze_frame( frame_time )" << endl
+                << " like the following:\n"
+                << "   federate.set_time_padding( pad )\n"
+                << "   trick.exec_set_freeze_frame( frame_time )\n"
                 << "For example, adjusting the freeze frame time for the"
-                << " given time padding:" << endl;
+                << " given time padding:\n";
          if ( t > ( 2.0 * exec_get_software_frame() ) ) {
             // Example using the Trick software frame time to set freeze frame.
-            errmsg << "   federate.set_time_padding( " << t << " )" << endl
-                   << "   trick.exec_set_freeze_frame( " << exec_get_software_frame() << " )" << endl;
+            errmsg << "   federate.set_time_padding( " << t << " )\n"
+                   << "   trick.exec_set_freeze_frame( " << exec_get_software_frame() << " )\n";
          } else {
-            errmsg << "   federate.set_time_padding( " << t << " )" << endl
-                   << "   trick.exec_set_freeze_frame( " << ( t / 4 ) << " )" << endl;
+            errmsg << "   federate.set_time_padding( " << t << " )\n"
+                   << "   trick.exec_set_freeze_frame( " << ( t / 4 ) << " )\n";
          }
-         DebugHandler::terminate( errmsg.str() );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
    }
 
    this->time_padding = Int64BaseTime::to_seconds( padding_base_time );
 }
-
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-parameter"
-void ExecutionControl::start_federation_save_at_scenario_time(
-   double        freeze_scenario_time,
-   string const &file_name )
-{
-   ostringstream errmsg;
-   errmsg << "TrickHLA::ExecutionControl::start_federation_save_at_scenario_time:" << __LINE__
-          << " ERROR: The ExecutionControl does not yet support SAVE/RESTORE!" << endl;
-   DebugHandler::terminate( errmsg.str() );
-}
-#pragma GCC diagnostic pop

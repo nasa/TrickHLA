@@ -1,5 +1,5 @@
 /*!
-@file Ball/BallPacking.cpp
+@file Ball/src/BallPacking.cpp
 @ingroup Ball
 @brief This class provides data packing for the BallState.
 
@@ -31,23 +31,18 @@ NASA, Johnson Space Center\n
 */
 
 // System include files.
-#include <cstdlib>
+#include <cstring>
 #include <iostream>
-#include <limits>
-#include <math.h>
 #include <sstream>
 #include <string>
+// IWYU pragma: no_include <_string.h>
 
 // Trick include files.
 #include "trick/MemoryManager.hh"
-#include "trick/exec_proto.hh"
-#include "trick/matrix_macros.h"
-#include "trick/message_proto.h"
-#include "trick/vector_macros.h"
+#include "trick/message_type.h"
 
 // TrickHLA include files.
 #include "TrickHLA/Attribute.hh"
-#include "TrickHLA/CompileConfig.hh"
 #include "TrickHLA/DebugHandler.hh"
 #include "TrickHLA/Object.hh"
 #include "TrickHLA/Packing.hh"
@@ -55,6 +50,7 @@ NASA, Johnson Space Center\n
 
 // Ball include files.
 #include "Ball/include/BallPacking.hh"
+#include "Ball/include/ball_state.h"
 
 using namespace std;
 using namespace TrickHLA;
@@ -65,15 +61,15 @@ using namespace TrickHLAModel;
  */
 BallPacking::BallPacking()
    : debug( false ),
-     name_attr( NULL ),
-     time_attr( NULL ),
-     position_attr( NULL ),
-     velocity_attr( NULL ),
-     acceleration_attr( NULL ),
-     force_attr( NULL ),
-     name( NULL ),
+     name_attr( nullptr ),
+     time_attr( nullptr ),
+     position_attr( nullptr ),
+     velocity_attr( nullptr ),
+     acceleration_attr( nullptr ),
+     force_attr( nullptr ),
+     name( nullptr ),
      time( 0.0 ),
-     ball_state( NULL )
+     ball_state( nullptr )
 {
    //
    // Initialize the state.
@@ -95,13 +91,13 @@ BallPacking::BallPacking()
  */
 BallPacking::BallPacking( BallState &ball_state_ref )
    : debug( false ),
-     name_attr( NULL ),
-     time_attr( NULL ),
-     position_attr( NULL ),
-     velocity_attr( NULL ),
-     acceleration_attr( NULL ),
-     force_attr( NULL ),
-     name( NULL ),
+     name_attr( nullptr ),
+     time_attr( nullptr ),
+     position_attr( nullptr ),
+     velocity_attr( nullptr ),
+     acceleration_attr( nullptr ),
+     force_attr( nullptr ),
+     name( nullptr ),
      time( 0.0 ),
      ball_state( &ball_state_ref )
 {
@@ -125,21 +121,20 @@ BallPacking::BallPacking( BallState &ball_state_ref )
  */
 BallPacking::~BallPacking()
 {
-   if ( this->name != NULL ) {
+   if ( this->name != nullptr ) {
       if ( trick_MM->delete_var( static_cast< void * >( this->name ) ) ) {
-         message_publish( MSG_WARNING, "Ball::BallPacking::~BallPacking():%d WARNING deleting Trick Memory for 'this->name'\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to delete Trick Memory for 'this->name'\n", MSG_WARNING );
       }
-      this->name = NULL;
+      this->name = nullptr;
    }
    initialized       = false;
-   name_attr         = NULL;
-   time_attr         = NULL;
-   position_attr     = NULL;
-   velocity_attr     = NULL;
-   acceleration_attr = NULL;
-   force_attr        = NULL;
-   ball_state        = NULL;
+   name_attr         = nullptr;
+   time_attr         = nullptr;
+   position_attr     = nullptr;
+   velocity_attr     = nullptr;
+   acceleration_attr = nullptr;
+   force_attr        = nullptr;
+   ball_state        = nullptr;
 }
 
 /*!
@@ -153,20 +148,17 @@ void BallPacking::base_config(
    bool              publishes,
    TrickHLA::Object *mngr_object )
 {
-   string entity_name_str = string( sim_obj_name ) + "." + string( ball_obj_name );
-   string trick_name_str;
+   string const entity_name_str = string( sim_obj_name ) + "." + string( ball_obj_name );
+   string       trick_name_str;
 
    // Associate the instantiated Manager object with this packing object.
    this->object = mngr_object;
 
    // Set the Ball name.
-   if ( ball_name != NULL ) {
+   if ( ball_name != nullptr ) {
       name = trick_MM->mm_strdup( ball_name );
    } else {
-      ostringstream errmsg;
-      errmsg << "Ball::BallPacking::base_config():" << __LINE__
-             << " ERROR: Unexpected NULL federation instance Ball name!\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr federation instance Ball name!\n" );
    }
 
    //---------------------------------------------------------
@@ -247,12 +239,8 @@ void BallPacking::base_config(
 void BallPacking::initialize()
 {
    // Must have federation instance name.
-   if ( name == NULL ) {
-      ostringstream errmsg;
-      errmsg << "Ball::BallPacking::initialize():" << __LINE__
-             << " WARNING: Unexpected NULL entity name!"
-             << " Setting frame name to empty string.\n";
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+   if ( name == nullptr ) {
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr entity name! Setting frame name to empty string.\n", MSG_WARNING );
       this->name = trick_MM->mm_strdup( "" );
    }
 
@@ -303,16 +291,15 @@ void BallPacking::initialize_callback(
 void BallPacking::set_name( char const *new_name )
 {
    // Free the existing name.
-   if ( this->name != NULL ) {
+   if ( this->name != nullptr ) {
       if ( trick_MM->delete_var( static_cast< void * >( this->name ) ) ) {
-         message_publish( MSG_WARNING, "Ball::BallPacking::set_name():%d WARNING deleting Trick Memory for 'this->name'\n",
-                          __LINE__ );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to delete Trick Memory for 'this->name'\n", MSG_WARNING );
       }
-      this->name = NULL;
+      this->name = nullptr;
    }
 
-   // Check for NULL new name.
-   if ( new_name == NULL ) {
+   // Check for nullptr new name.
+   if ( new_name == nullptr ) {
       // Allocate and assign and empty string.
       this->name = trick_MM->mm_strdup( "" );
    } else {
@@ -328,23 +315,20 @@ void BallPacking::set_name( char const *new_name )
 void BallPacking::pack()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "BallPacking::pack():" << __LINE__
-             << " ERROR: The initialize() function has not been called!\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
    }
 
    // Check for latency/lag compensation.
-   if ( this->object->lag_comp == NULL ) {
+   if ( this->object->lag_comp == nullptr ) {
       pack_from_working_data();
    }
 
    // Print out debug information if desired.
    if ( debug ) {
       ostringstream msg;
-      msg << "BallPacking::pack():" << __LINE__ << "\n";
+      msg << "\n";
       debug_print( msg );
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    return;
@@ -356,10 +340,7 @@ void BallPacking::pack()
 void BallPacking::unpack()
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "BallPacking::unpack():" << __LINE__
-             << " ERROR: The initialize() function has not been called!\n";
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
    }
 
    // Transfer the packing data into the working data.
@@ -368,9 +349,9 @@ void BallPacking::unpack()
    // Print out debug information if desired.
    if ( debug ) {
       ostringstream msg;
-      msg << "BallPacking::unpack():" << __LINE__ << "\n";
+      msg << "\n";
       debug_print( msg );
-      message_publish( MSG_NORMAL, msg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
    return;
@@ -389,15 +370,14 @@ void BallPacking::pack_from_working_data()
    // state.
 
    // Check for name change.
-   if ( ball_state->name != NULL ) {
+   if ( ball_state->name != nullptr ) {
 
-      if ( name != NULL ) {
+      if ( name != nullptr ) {
 
          // Compare names.
-         if ( strcmp( ball_state->name, name ) ) {
+         if ( std::strcmp( ball_state->name, name ) ) {
             if ( trick_MM->delete_var( static_cast< void * >( name ) ) ) {
-               message_publish( MSG_WARNING, "Ball::pack_from_working_data():%d WARNING failed to delete Trick Memory for 'pe_packing_data.name'\n",
-                                __LINE__ );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to delete Trick Memory for 'pe_packing_data.name'\n", MSG_WARNING );
             }
             name = trick_MM->mm_strdup( ball_state->name );
          }
@@ -410,12 +390,7 @@ void BallPacking::pack_from_working_data()
 
    } else {
       // This is bad scoobies so just punt.
-
-      ostringstream errmsg;
-      errmsg << "TrickHLAModel::Ball::pack_from_working_data():" << __LINE__
-             << " ERROR: Unexpected NULL name for Ball!\n";
-      // Print message and terminate.
-      TrickHLA::DebugHandler::terminate( errmsg.str() );
+      TrickHLA::DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr name for Ball!\n" );
    }
 
    // Time tag for this state data.
@@ -461,11 +436,10 @@ void BallPacking::unpack_into_working_data()
 
    // Set the entity name.
    if ( name_attr->is_received() ) {
-      if ( ball_state->name != NULL ) {
-         if ( !strcmp( ball_state->name, name ) ) {
+      if ( ball_state->name != nullptr ) {
+         if ( !std::strcmp( ball_state->name, name ) ) {
             if ( trick_MM->delete_var( static_cast< void * >( ball_state->name ) ) ) {
-               message_publish( MSG_WARNING, "BallPacking::unpack_into_working_data():%d WARNING failed to delete Trick Memory for 'ball_state->name'\n",
-                                __LINE__ );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to delete Trick Memory for 'ball_state->name'\n", MSG_WARNING );
             }
             ball_state->name = trick_MM->mm_strdup( name );
          }
@@ -478,7 +452,7 @@ void BallPacking::unpack_into_working_data()
    if ( time_attr->is_received() ) {
       // Time tag for this state data.
       // For now, we dump the time tag.
-      // ball_state->time = time;
+      ball_state->output.time = time;
    }
 
    // Unpack the position data.
@@ -522,7 +496,7 @@ void BallPacking::debug_print( std::ostream &stream ) const
    stream.precision( 15 );
 
    stream << "\tObject-Name: '" << object->get_name() << "'\n"
-          << "\tname:          '" << ( name != NULL ? name : "" ) << "'\n"
+          << "\tname:          '" << ( name != nullptr ? name : "" ) << "'\n"
           << "\ttime:          " << time << "\n"
           << "\tposition:      " << position[0] << ", " << position[1] << "\n"
           << "\tvelocity:      " << velocity[0] << ", " << velocity[1] << "\n"

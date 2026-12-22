@@ -35,8 +35,6 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <climits>
-#include <cstddef>
-#include <ostream>
 #include <sstream>
 #include <string>
 
@@ -48,6 +46,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/RecordElement.hh"
 #include "TrickHLA/Types.hh"
+#include "TrickHLA/encoding/EncoderBase.hh"
 #include "TrickHLA/encoding/EncoderFactory.hh"
 #include "TrickHLA/encoding/FixedRecordEncoder.hh"
 
@@ -60,6 +59,7 @@ NASA, Johnson Space Center\n
 #endif
 
 // HLA include files.
+#include "RTI/encoding/DataElement.h" // NOLINT(misc-include-cleaner)
 #include "RTI/encoding/HLAfixedRecord.h"
 
 #if defined( IEEE_1516_2010 )
@@ -74,21 +74,21 @@ RecordElement::RecordElement()
    : trick_name(),
      rti_encoding( ENCODING_UNKNOWN ),
      element_count( 0 ),
-     elements( NULL ),
-     encoder( NULL )
+     elements( nullptr ),
+     encoder( nullptr )
 {
    return;
 }
 
 RecordElement::~RecordElement()
 {
-   if ( elements != NULL ) {
-      elements      = NULL;
+   if ( elements != nullptr ) {
+      elements      = nullptr;
       element_count = 0;
    }
-   if ( encoder != NULL ) {
+   if ( encoder != nullptr ) {
       delete encoder;
-      encoder = NULL;
+      encoder = nullptr;
    }
 }
 
@@ -106,56 +106,53 @@ void RecordElement::initialize_element_encoder()
    if ( rti_encoding == ENCODING_FIXED_RECORD ) {
 
       // If we have an element count but no elements then let the user know.
-      if ( ( element_count > 0 ) && ( elements == NULL ) ) {
+      if ( ( element_count > 0 ) && ( elements == nullptr ) ) {
          ostringstream errmsg;
-         errmsg << "RecordElement::initialize_element_encoder():" << __LINE__
-                << " ERROR: For element with trick_name '" << get_trick_name()
+         errmsg << "For element with trick_name '" << get_trick_name()
                 << "', the 'element_count' is " << element_count
                 << " but no 'elements' are specified. Please check your input.py"
                 << " or modified-data files to make sure the attributes are"
-                << " correctly specified." << endl;
-         DebugHandler::terminate( errmsg.str() );
+                << " correctly specified.\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return;
       }
 
       // If we have elements but the element-count is invalid then let
       // the user know.
-      if ( ( element_count <= 0 ) && ( elements != NULL ) ) {
+      if ( ( element_count <= 0 ) && ( elements != nullptr ) ) {
          ostringstream errmsg;
-         errmsg << "RecordElement::initialize_element_encoder():" << __LINE__
-                << " ERROR: For element with trick_name '" << get_trick_name()
+         errmsg << "For element with trick_name '" << get_trick_name()
                 << "', the 'element_count' is " << element_count
                 << " but 'elements' are specified. Please check your input.py"
                 << " or modified-data files to make sure the elements are"
-                << " correctly specified." << endl;
-         DebugHandler::terminate( errmsg.str() );
+                << " correctly specified.\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return;
       }
 
       if ( element_count >= INT_MAX ) {
          ostringstream errmsg;
-         errmsg << "RecordElement::initialize_element_encoder():" << __LINE__
-                << " ERROR: For element with trick_name '" << get_trick_name()
+         errmsg << "For element with trick_name '" << get_trick_name()
                 << "', the 'element_count' is " << element_count
-                << " and is unexpectantly >= " << INT_MAX
-                << ". Please check your input.py or modified-data files to make"
-                << " sure the elements are correctly specified." << endl;
-         DebugHandler::terminate( errmsg.str() );
+                << " and is unexpectedly >= " << INT_MAX
+                << ". Please check your input.py or modified-data files to"
+                << " make sure the elements are correctly specified.\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return;
       }
 
-      if ( elements == NULL ) {
+      if ( elements == nullptr ) {
          ostringstream errmsg;
-         errmsg << "RecordElement::initialize_element_encoder():" << __LINE__
-                << " ERROR: For element with trick_name '" << get_trick_name()
+         errmsg << "For element with trick_name '" << get_trick_name()
                 << "', no 'elements' have been specified. Please check your"
                 << " input.py or modified-data files to make sure the elements"
-                << " are correctly specified." << endl;
-         DebugHandler::terminate( errmsg.str() );
+                << " are correctly specified.\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return;
       }
 
-      this->encoder                 = new FixedRecordEncoder();
+      this->encoder = new FixedRecordEncoder();
+
       HLAfixedRecord *hla_fixed_rec = dynamic_cast< HLAfixedRecord * >( this->encoder->data_encoder );
 
       for ( int i = 0; i < element_count; ++i ) {
@@ -165,12 +162,10 @@ void RecordElement::initialize_element_encoder()
    } else {
       if ( trick_name.empty() ) {
          ostringstream errmsg;
-         errmsg << "RecordElement::initialize_element_encoder():" << __LINE__
-                << " ERROR: The fixed record element has a missing Trick name."
+         errmsg << "The fixed record element has a missing Trick name."
                 << " Make sure the trick_name is set in either your input.py"
-                << " file or modified-data files is correctly specified."
-                << endl;
-         DebugHandler::terminate( errmsg.str() );
+                << " file or modified-data files is correctly specified.\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return;
       }
 
@@ -184,11 +179,10 @@ void RecordElement::initialize_element_encoder(
 {
    if ( rti_encoding == ENCODING_FIXED_RECORD ) {
       ostringstream errmsg;
-      errmsg << "RecordElement::initialize_element_encoder():" << __LINE__
-             << " ERROR: For element with trick_name '" << get_trick_name()
+      errmsg << "For element with trick_name '" << get_trick_name()
              << "', this function does not support the ENCODING_FIXED_RECORD"
-             << " encoding for a given address and ATTRIBUTES." << endl;
-      DebugHandler::terminate( errmsg.str() );
+             << " encoding for a given address and ATTRIBUTES.\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    this->encoder = EncoderFactory::create( address, attr, rti_encoding, "" );

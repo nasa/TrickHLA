@@ -34,15 +34,10 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_BASIC_DATA_VARIABLE_ARRAY_ENCODERS_HH
 #define TRICKHLA_BASIC_DATA_VARIABLE_ARRAY_ENCODERS_HH
 
-// System includes.
-#include <cstddef>
-#include <string>
-
 // Trick includes.
 #include "trick/attributes.h"
 
 // TrickHLA includes.
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
 #include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/encoding/VariableArrayEncoderBase.hh"
 
@@ -84,15 +79,18 @@ namespace TrickHLA
                         std::string const &name );                                  \
                                                                                     \
       /*! @brief Destructor for the TrickHLA EncoderClassName class. */             \
-      virtual ~EncoderClassName();                                                  \
+      virtual ~EncoderClassName() override;                                         \
                                                                                     \
-      virtual void update_before_encode();                                          \
+      virtual void update_before_encode() override;                                 \
                                                                                     \
-      virtual void update_after_decode();                                           \
+      virtual void update_after_decode() override;                                  \
                                                                                     \
-      virtual std::string to_string()                                               \
+      virtual std::string to_string() override                                      \
       {                                                                             \
-         return std::string( #EncoderClassName ) + "[" + data_name + "]";           \
+         return std::string( #EncoderClassName )                                    \
+                + "[size:" + std::to_string( var_element_count )                    \
+                + ", bytes:" + std::to_string( get_data_size() )                    \
+                + ", " + data_name + "]";                                           \
       }                                                                             \
                                                                                     \
      protected:                                                                     \

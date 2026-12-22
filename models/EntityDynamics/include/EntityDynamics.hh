@@ -24,6 +24,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{../../../source/SpaceFOM/QuaternionData.cpp}
 @trick_link_dependency{../src/EntityDynamics.cpp}
 
+@revs_title
 @revs_begin
 @rev_entry{ Edwin Z. Crues, NASA ER7, NExSyS, November 2023, --, SpaceFOM support and testing. }
 @revs_end
@@ -36,6 +37,7 @@ NASA, Johnson Space Center\n
 // SpaceFOM includes.
 #include "SpaceFOM/DynamicalEntityData.hh"
 #include "SpaceFOM/PhysicalEntityData.hh"
+#include "SpaceFOM/QuaternionData.hh"
 
 namespace SpaceFOM
 {
@@ -58,12 +60,17 @@ class EntityDynamics
    explicit EntityDynamics(); // Default constructor.
    virtual ~EntityDynamics(); // Destructor.
 
+   /*! @brief Set the default data for the EntityDynamics class. */
    static void default_data();
 
+   /*! @brief Entity instance initialization routine. */
    void initialize();
 
+   /*! @brief Compute the derivative of the entity dynamics propagation state. */
    void derivative();
 
+   /*! @brief Integrate the entity dynamics propagation state.
+    *  @return Integration pass number used by integrator. */
    int integrate();
 
   public:

@@ -34,10 +34,50 @@ NASA, Johnson Space Center\n
 #define TRICKHLA_KNOWN_FEDERATE_HH
 
 // System includes.
-#include <string>
+#include <cstdint>
+
+// TrickHLA includes.
+#include "TrickHLA/HLAStandardSupport.hh"
+#include "TrickHLA/utils/StringUtilities.hh"
+
+// C++11 deprecated dynamic exception specifications for a function so we need
+// to silence the warnings coming from the IEEE 1516 declared functions.
+// This should work for both GCC and Clang.
+#if defined( IEEE_1516_2010 )
+#   pragma GCC diagnostic push
+#   pragma GCC diagnostic ignored "-Wdeprecated"
+#endif
+
+// HLA include files.
+#include "RTI/Handle.h"
+#include "RTI/Typedefs.h"
+
+#if defined( IEEE_1516_2010 )
+#   pragma GCC diagnostic pop
+#endif
 
 namespace TrickHLA
 {
+
+/*
+ * Enumerated type used to step through the Save process.
+ */
+enum class THLAFederateUpdateProcessEnum : uint8_t {
+   FEDERATE_UPDATE_FIRST       = 0,
+   FEDERATE_UPDATE_NONE        = 0,
+   FEDERATE_UPDATE_ACTIVATE    = 1,
+   FEDERATE_UPDATE_INITIATED   = 2,
+   FEDERATE_UPDATE_RECEIVED    = 3,
+   FEDERATE_UPDATE_IN_PROGRESS = 4,
+   FEDERATE_UPDATE_COMPLETE    = 5,
+   FEDERATE_UPDATE_FAILED      = 6,
+   FEDERATE_UPDATE_LAST        = 6
+};
+
+/*! @brief Convert a THLAFederateUpdateProcessEnum value into a string
+ *  representation.
+ *  @param update_state Value to convert to a string. */
+std::string to_string( THLAFederateUpdateProcessEnum update_state );
 
 class KnownFederate
 {
@@ -51,41 +91,103 @@ class KnownFederate
    // Syntax: friend void init_attr<namespace>__<class name>();
    friend void init_attrTrickHLA__KnownFederate();
 
-  public:
-   std::string MOM_instance_name; ///< @trick_units{--} MOM instance name for the federate object.
+   // Allow the TrickHLA core classes to have direct access to protected
+   // and private data.
+   friend class Federate;
+   friend class SaveRestoreServices;
 
+  public:
    //----------------------------- USER VARIABLES -----------------------------
    // Variables below this point are for either use within a users simulation
    // or must be configured by the user.
 
-   std::string name;     ///< @trick_units{--} Name of a Federate in the Federation.
-   bool        required; ///< @trick_units{--} True requires federate to be in federation before continuing.
+   std::wstring name;     ///< @trick_units{--} Name of a Federate in the Federation.
+   std::wstring type;     ///< @trick_units{--} Type of a Federate in the Federation.
+   bool         required; ///< @trick_units{--} True requires federate to be in federation before continuing.
 
   public:
    /*! @brief Default constructor for the TrickHLA KnownFederate class. */
    KnownFederate()
-      : MOM_instance_name(),
-        name(),
-        required( false )
+      : name(),
+        type(),
+        required( false ),
+        object_instance_handle(),
+        MOM_instance_name()
    {
       return;
    };
+
+   /*! @brief Initialization constructor for the TrickHLA KnownFederate class. */
+   KnownFederate( bool const required, std::string const &name, std::string const &type )
+      : required( required ),
+        object_instance_handle(),
+        MOM_instance_name()
+   {
+      StringUtilities::to_wstring( this->name, name );
+      StringUtilities::to_wstring( this->type, type );
+      return;
+   };
+
+   /*! @brief Initialization constructor for the TrickHLA KnownFederate class. */
+   KnownFederate( bool const required, std::wstring const &name, std::wstring const &type )
+      : name( name ),
+        type( type ),
+        required( required ),
+        object_instance_handle(),
+        MOM_instance_name()
+   {
+      return;
+   };
+
    /*! @brief Destructor for the TrickHLA KnownFederate class. */
    virtual ~KnownFederate()
    {
       return;
    };
 
-  private:
-   // Do not allow the copy constructor or assignment operator.
-   /*! @brief Copy constructor for KnownFederate class.
-    *  @details This constructor is private to prevent inadvertent copies. */
-   KnownFederate( KnownFederate const &rhs );
-   /*! @brief Assignment operator for KnownFederate class.
-    *  @details This assignment operator is private to prevent inadvertent copies. */
-   KnownFederate &operator=( KnownFederate const &rhs );
+   /*! @brief Check if the known federate MOM data is completely resolved.
+    *  @return True if all items have been resolved; otherwise, false. */
+   bool is_complete() const
+   {
+      if ( name.empty()
+           || type.empty()
+           || MOM_instance_name.empty()
+           || !federate_handle.isValid()
+           || !object_instance_handle.isValid() ) {
+         return false;
+      }
+
+      return ( true );
+   }
+
+   /*! @brief Get a copy of the federate MOM instance name.
+    *  @return Wide string with the federate MOM instance name. */
+   std::wstring const &get_MOM_instance_name()
+   {
+      return ( MOM_instance_name );
+   }
+
+   /*! @brief Get a copy of the federate MOM instance handle.
+    *  @return Copy of the federate MOM instance handle. */
+   RTI1516_NAMESPACE::ObjectInstanceHandle get_object_instance_handle()
+   {
+      return ( object_instance_handle );
+   }
+
+  protected:
+   RTI1516_NAMESPACE::FederateHandle       federate_handle;        ///< @trick_io{**}    HLA Federate handle.
+   RTI1516_NAMESPACE::ObjectInstanceHandle object_instance_handle; ///< @trick_io{**}    HLA Federate object instance handle.
+   std::wstring                            MOM_instance_name;      ///< @trick_units{--} MOM instance name for the federate object.
 };
 
+typedef std::map< RTI1516_NAMESPACE::ObjectInstanceHandle, KnownFederate > KnownFederateMap;
+typedef std::set< RTI1516_NAMESPACE::ObjectInstanceHandle >                FederateObjectInstanceSet;
+typedef std::vector< KnownFederate >                                       KnownFederateVector;
+
 } // namespace TrickHLA
+
+#ifdef SWIG
+   %template(KnownFederateVector) std::vector< TrickHLA::KnownFederate >;
+#endif
 
 #endif // TRICKHLA_KNOWN_FEDERATE_HH

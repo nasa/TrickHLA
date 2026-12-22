@@ -30,24 +30,25 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <cstring>
-#include <ostream>
 #include <sstream>
+#include <string>
 
 // Trick includes.
-#include "trick/message_proto.h"
 #include "trick/message_type.h"
 
 // SpaceFOM includes.
 #include "SpaceFOM/PhysicalEntityBase.hh"
 #include "SpaceFOM/PhysicalEntityConditionalBase.hh"
+#include "SpaceFOM/PhysicalEntityData.hh"
+#include "SpaceFOM/QuaternionData.hh"
+#include "SpaceFOM/SpaceTimeCoordinateData.hh"
 
 // TrickHLA includes.
 #include "TrickHLA/Attribute.hh"
-#include "TrickHLA/CompileConfig.hh" // NOLINT(misc-include-cleaner)
+#include "TrickHLA/CompileConfig.hh" // IWYU pragma: keep
 #include "TrickHLA/Conditional.hh"
 #include "TrickHLA/DebugHandler.hh"
-#include "TrickHLA/Object.hh"
+#include "TrickHLA/Object.hh" // IWYU pragma: keep
 
 using namespace std;
 using namespace TrickHLA;
@@ -62,15 +63,15 @@ PhysicalEntityConditionalBase::PhysicalEntityConditionalBase(
      debug( false ),
      entity( entity_ref ),
      prev_data(),
-     name_attr( NULL ),
-     type_attr( NULL ),
-     status_attr( NULL ),
-     parent_frame_attr( NULL ),
-     state_attr( NULL ),
-     accel_attr( NULL ),
-     ang_accel_attr( NULL ),
-     cm_attr( NULL ),
-     body_frame_attr( NULL )
+     name_attr( nullptr ),
+     type_attr( nullptr ),
+     status_attr( nullptr ),
+     parent_frame_attr( nullptr ),
+     state_attr( nullptr ),
+     accel_attr( nullptr ),
+     ang_accel_attr( nullptr ),
+     cm_attr( nullptr ),
+     body_frame_attr( nullptr )
 {
    return;
 }
@@ -96,12 +97,11 @@ void PhysicalEntityConditionalBase::initialize()
 }
 
 /*!
- * @details From the TrickHLA::Packing class. We override this function so
+ * @details From the TrickHLA::Conditional class. We override this function so
  * that we can initialize references to the TrickHLA::Attribute's that are
- * used in the unpack function to handle attribute ownership and different
- * attribute data rates. Use the initialize callback function as a way to
- * setup TrickHLA-Attribute references which are used to determine ownership
- * or if data for an attribute was received.
+ * used in the conditional function to handle attribute testing. Use the
+ * initialize callback function as a way to setup TrickHLA-Attribute references
+ * which are used to determine the conditionality of updates.
  *
  * @job_class{initialization}
  */
@@ -137,14 +137,12 @@ bool PhysicalEntityConditionalBase::should_send(
    TrickHLA::Attribute *attr )
 {
    if ( !initialized ) {
-      ostringstream errmsg;
-      errmsg << "PhysicalEntityConditionalBase::should_send():" << __LINE__
+
 #if defined( TRICKHLA_ERROR_IF_NOT_INITIALIZED )
-             << " ERROR: The initialize() function has not been called!" << endl;
-      DebugHandler::terminate( errmsg.str() );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n" );
 #else
-             << " WARNING: The initialize() function has not been called!" << endl;
-      message_publish( MSG_WARNING, errmsg.str().c_str() );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "The initialize() function has not been called!\n", MSG_WARNING );
 #endif
    }
 
@@ -268,13 +266,9 @@ bool PhysicalEntityConditionalBase::should_send(
 
    } else {
       ostringstream errmsg;
-
-      errmsg << "PhysicalEntityConditionalBase::should_send("
-             << attr->get_FOM_name() << "):" << __LINE__
-             << "ERROR: Could not find the data for the specified FOM attribute!"
-             << endl;
-      // Print message and terminate.
-      DebugHandler::terminate( errmsg.str() );
+      errmsg << "Could not find the data for the FOM attribute'"
+             << attr->get_FOM_name() << "'\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    return send_attr;
