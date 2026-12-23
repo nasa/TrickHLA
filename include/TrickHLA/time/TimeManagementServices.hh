@@ -22,6 +22,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{../../../source/TrickHLA/time/TimeManagementServices.cpp}
 @trick_link_dependency{../../../source/TrickHLA/time/Int64Interval.cpp}
 @trick_link_dependency{../../../source/TrickHLA/time/Int64Time.cpp}
+@trick_link_dependency{../../../source/TrickHLA/time/TimeMultiplierChangeHandler.cpp}
 @trick_link_dependency{../../../source/TrickHLA/time/TrickThreadCoordinator.cpp}
 @trick_link_dependency{../../../source/TrickHLA/DebugHandler.cpp}
 @trick_link_dependency{../../../source/TrickHLA/Types.cpp}
@@ -41,6 +42,7 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstdint>
+#include <vector>
 
 // TrickHLA includes.
 #include "TrickHLA/CheckpointConversionBase.hh"
@@ -48,6 +50,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/time/Int64Interval.hh"
 #include "TrickHLA/time/Int64Time.hh"
+#include "TrickHLA/time/TimeMultiplierChangeHandler.hh"
 #include "TrickHLA/time/TrickThreadCoordinator.hh"
 #include "TrickHLA/utils/ElapsedTimeStats.hh"
 #include "TrickHLA/utils/MutexLock.hh"
@@ -340,7 +343,25 @@ class TimeManagementServices : public TrickThreadCoordinator, public CheckpointC
    /*! @brief Perform initialization after a restart. */
    virtual void restart_initialization();
 
+   /*! @brief Register a time multiplier change handler.
+    *  @param handler The time multiplier change handler pointer. */
+   void register_handler( TimeMultiplierChangeHandler *handler );
+
   protected:
+   /*! @brief Set the time multiplier and call the change handlers.
+    * @param prev_multiplier Previous time multiplier values.
+    * @param base_time_unit The base time unit to set the multipler to. */
+   void set_time_multiplier(
+      int64_t const         prev_multiplier,
+      HLABaseTimeEnum const base_time_unit );
+
+   /*! @brief Set the time multiplier and call the change handlers.
+    * @param prev_multiplier Previous time multiplier values.
+    * @param multiplier The base time multiplier to set to. */
+   void set_time_multiplier(
+      int64_t const prev_multiplier,
+      int64_t const multiplier );
+
    /*! @brief Make the HLA time-advance request using the current requested_time value. */
    void perform_time_advance_request();
 
@@ -362,6 +383,8 @@ class TimeManagementServices : public TrickThreadCoordinator, public CheckpointC
 
    bool time_regulating_state;  ///< @trick_units{--} Internal flag, federates HLA Time Regulation state (default: false).
    bool time_constrained_state; ///< @trick_units{--} Internal flag, federates HLA Time Constrained state (default: false).
+
+   std::vector< TimeMultiplierChangeHandler * > multiplier_change_handlers; ///< @trick_units{--} Time multiplier change handlers.
 
    ElapsedTimeStats tag_wait_stats; ///< @trick_units{--} Time Advance Grant (TAG) elapsed time statistics.
    ElapsedTimeStats tar_tag_stats;  ///< @trick_units{--} Time Advance Request (TAR) to TAG elapsed time statistics.

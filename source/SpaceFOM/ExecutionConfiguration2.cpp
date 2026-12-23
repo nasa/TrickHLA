@@ -228,6 +228,7 @@ void ExecutionConfiguration2::pack()
 void ExecutionConfiguration2::unpack()
 {
    // TODO: Check if we are in freeze or init to do this!
+
    federate->get_time_management_service()->set_HLA_base_time_multiplier_and_scale_trick_tics( get_exco_base_time_multiplier() );
 
    // Call the parent implementation.

@@ -253,6 +253,10 @@ void Interaction::initialize(
       // Initialize the Interaction-Handler.
       handler->initialize_callback( this );
    }
+
+   // Register the interaction time to handle time multiplier changes.
+   fed->get_time_management_service()->register_handler( &time );
+
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 }
 

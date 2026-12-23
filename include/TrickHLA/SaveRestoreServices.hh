@@ -118,6 +118,7 @@ class InteractionServices;
 class TimeManagementServices;
 class ExecutionControlBase;
 
+/* TODO: Remove if not used anywhere.
 class ScheduledSave
 {
   public:
@@ -130,6 +131,7 @@ class ScheduledSave
       return ( this->time < other.time ); // Sort by time.
    }
 };
+*/
 
 class SaveRestoreServices : public CheckpointConversionBase
 {

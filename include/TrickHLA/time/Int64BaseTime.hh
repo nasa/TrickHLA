@@ -20,6 +20,7 @@ NASA, Johnson Space Center\n
 
 @tldh
 @trick_link_dependency{../../../source/TrickHLA/time/Int64BaseTime.cpp}
+@trick_link_dependency{../../../source/TrickHLA/time/TimeManagementServices.cpp}
 @trick_link_dependency{../../../source/TrickHLA/Types.cpp}
 
 @revs_title
@@ -41,6 +42,8 @@ NASA, Johnson Space Center\n
 namespace TrickHLA
 {
 
+class TimeManagementServices;
+
 class Int64BaseTime
 {
    // Let the Trick input processor access protected and private data.
@@ -52,6 +55,9 @@ class Int64BaseTime
    // IMPORTANT Note: you must have the following line too.
    // Syntax: friend void init_attr<namespace>__<class name>();
    friend void init_attrTrickHLA__Int64BaseTime();
+
+   // Only this class can set the multipler value.
+   friend class TimeManagementServices;
 
   public:
    //
@@ -70,17 +76,6 @@ class Int64BaseTime
 
    /*! @brief Destructor for the TrickHLA Int64BaseTime class. */
    virtual ~Int64BaseTime();
-
-   /*! @brief Set the base time resolution multiplier.
-    *  @param multiplier The base time multiplier to use. */
-   static void set( int64_t const multiplier );
-
-   /*! @brief Set the base time resolution for the enum value.
-    *  @param unit The base time unit to use. */
-   static void set( HLABaseTimeEnum unit );
-
-   /*! @brief Update the unit and unit string for the multiplier. */
-   static void update_unit_for_multiplier();
 
    /*! @brief The base_unit of the base time.
     *  @return The base_unit of the base time. */
@@ -152,7 +147,18 @@ class Int64BaseTime
    static int64_t time_min; ///< @trick_units{--} Minimum time in whole seconds supported by the base time.
    static int64_t time_max; ///< @trick_units{--} Maximum time in whole seconds supported by the base time.
 
-  private:
+  protected:
+   /*! @brief Set the base time resolution multiplier but only from the TimeManagementServices.
+    *  @param multiplier The base time multiplier to use. */
+   static void set( int64_t const multiplier );
+
+   /*! @brief Set the base time resolution for the enum value but only from the TimeManagementServices.
+    *  @param unit The base time unit to use. */
+   static void set( HLABaseTimeEnum unit );
+
+   /*! @brief Update the unit and unit string for the multiplier. */
+   static void update_unit_for_multiplier();
+
    /*! @brief Converts the given integer time to an integer time representing whole seconds.
     *  @return Time value in whole seconds.
     *  @param time_in_base_unit Time value as a 64-bit integer in the base_unit_string specified for this class. */
@@ -169,6 +175,7 @@ class Int64BaseTime
       return ( time_in_base_unit % base_time_multiplier );
    }
 
+  private:
    // Do not allow the copy constructor or assignment operator.
    /*! @brief Copy constructor for Int64BaseTime class.
     *  @details This constructor is private to prevent inadvertent copies. */

@@ -244,8 +244,6 @@ void ExecutionControlBase::setup(
       // Configure the default Execution Configuration attributes.
       execution_configuration->configure_attributes();
    }
-
-   return;
 }
 
 /*!
@@ -312,6 +310,11 @@ void ExecutionControlBase::initialize()
          DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Failed to allocate enough memory for ScenarioTimeline class!\n" );
          return;
       }
+   }
+
+   // Register the scenario timeline HLT offset to handle time multiplier changes.
+   if ( ( time_management_service != nullptr ) && ( scenario_timeline != nullptr ) ) {
+      time_management_service->register_handler( scenario_timeline->get_HLT_offset_pointer() );
    }
 
    // Depending on if Save and Restore is supported, set the intial state.

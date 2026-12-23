@@ -155,6 +155,14 @@ class ScenarioTimeline : public Timeline
       this->hlt_offset = hlt0;
    }
 
+   /*! @brief Get the pointer to the offset of the HLA Logical Time (HLT) timeline
+    * from the scenario timeline.
+    *  @return Pointer ot the offset in the base HLA Logical Time representation. */
+   virtual Int64Time *get_HLT_offset_pointer()
+   {
+      return &hlt_offset;
+   }
+
   protected:
    SimTimeline &sim_timeline; ///< @trick_io{**} Reference to simulation timeline.
 

@@ -21,6 +21,7 @@ NASA, Johnson Space Center\n
 @tldh
 @trick_link_dependency{../../source/TrickHLA/ExecutionConfigurationBase.cpp}
 @trick_link_dependency{../../source/TrickHLA/Packing.cpp}
+@trick_link_dependency{../../source/TrickHLA/time/TimeMultiplierChangeHandler.cpp}
 @trick_link_dependency{../../source/SpaceFOM/ExecutionConfiguration.cpp}
 @trick_link_dependency{../../source/SpaceFOM/Types.cpp}
 
@@ -44,11 +45,12 @@ NASA, Johnson Space Center\n
 
 // TrickHLA includes.
 #include "TrickHLA/ExecutionConfigurationBase.hh"
+#include "TrickHLA/time/TimeMultiplierChangeHandler.hh"
 
 namespace SpaceFOM
 {
 
-class ExecutionConfiguration : public TrickHLA::ExecutionConfigurationBase
+class ExecutionConfiguration : public TrickHLA::ExecutionConfigurationBase, public TrickHLA::TimeMultiplierChangeHandler
 {
    // Let the Trick input processor access protected and private data.
    // InputProcessor is really just a marker class (does not really
@@ -218,6 +220,18 @@ class ExecutionConfiguration : public TrickHLA::ExecutionConfigurationBase
    /*! @brief Wait on an ExCO update.
     *  @return True for successful wait. */
    virtual bool wait_for_update() override;
+
+   /*! @brief Callback from TimeManagementServices to indicate the time multipler changed.
+    *  @param prev_time_multiplier Previous time multiplier value.
+    *  @param time_multiplier Current time multiplier value. */
+   virtual void time_multiplier_changed(
+      int64_t const prev_time_multiplier,
+      int64_t const time_multiplier ) override
+   {
+      least_common_time_step = calculate_base_time( least_common_time_step,
+                                                    prev_time_multiplier,
+                                                    time_multiplier );
+   }
 
   private:
    // Do not allow the copy constructor or assignment operator.

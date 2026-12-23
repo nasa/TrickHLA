@@ -64,6 +64,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/time/Int64BaseTime.hh"
 #include "TrickHLA/time/Int64Time.hh"
+#include "TrickHLA/time/TimeManagementServices.hh"
 #include "TrickHLA/utils/StringUtilities.hh"
 
 using namespace RTI1516_NAMESPACE;
@@ -186,6 +187,9 @@ void ExecutionConfiguration::configure()
                                "Null TrickHLA::Federate passed in!\n" );
       return;
    }
+
+   // Register this class to handle time multiplier changes.
+   federate->get_time_management_service()->register_handler( this );
 
    // Release the memory used by the required_federates c-string.
    if ( !required_federates.empty() ) {

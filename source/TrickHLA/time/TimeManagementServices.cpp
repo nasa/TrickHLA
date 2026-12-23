@@ -19,6 +19,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{Int64BaseTime.cpp}
 @trick_link_dependency{ScenarioTimeline.cpp}
 @trick_link_dependency{SimTimeline.cpp}
+@trick_link_dependency{TimeMultiplierChangeHandler.cpp}
 @trick_link_dependency{TrickThreadCoordinator.cpp}
 @trick_link_dependency{../DebugHandler.cpp}
 @trick_link_dependency{../ExecutionControlBase.cpp}
@@ -43,12 +44,14 @@ NASA, Johnson Space Center\n
 */
 
 // System include files.
+#include <cstddef>
 #include <cstdint>
 #include <iomanip>
 #include <limits>
 #include <memory>
 #include <sstream>
 #include <string>
+#include <vector>
 
 // Trick includes.
 #include "trick/MemoryManager.hh"
@@ -70,6 +73,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/time/ScenarioTimeline.hh"
 #include "TrickHLA/time/SimTimeline.hh"
 #include "TrickHLA/time/TimeManagementServices.hh"
+#include "TrickHLA/time/TimeMultiplierChangeHandler.hh"
 #include "TrickHLA/time/TrickThreadCoordinator.hh"
 #include "TrickHLA/utils/ElapsedTimeStats.hh"
 #include "TrickHLA/utils/MutexLock.hh"
@@ -133,6 +137,7 @@ TimeManagementServices::TimeManagementServices(
      time_adv_state_mutex(),
      time_regulating_state( false ),
      time_constrained_state( false ),
+     multiplier_change_handlers(),
      tag_wait_stats( false ),
      tar_tag_stats( false ),
      tara_tag_stats( false )
@@ -167,7 +172,10 @@ TimeManagementServices::TimeManagementServices(
    trick_MM->declare_extern_var( &TrickHLA::def_sim_timeline, "TrickHLA::SimTimeline TrickHLA__def_sim_timeline" );
    trick_MM->declare_extern_var( &TrickHLA::def_scenario_timeline, "TrickHLA::ScenarioTimeline TrickHLA__def_scenario_timeline" );
 
-   return;
+   // Register the time multiplier change handlers.
+   register_handler( &lookahead );
+   register_handler( &granted_time );
+   register_handler( &requested_time );
 }
 
 /*!
@@ -244,6 +252,46 @@ void TimeManagementServices::restart_initialization()
    }
 
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+}
+
+/*!
+ * @brief Register a time multiplier change handler.
+ * @param handler The time multiplier change handler pointer.
+ */
+void TimeManagementServices::register_handler(
+   TimeMultiplierChangeHandler *handler )
+{
+   if ( handler != NULL ) {
+      MutexProtection const auto_unlock_mutex( &mutex );
+      multiplier_change_handlers.push_back( handler );
+   }
+}
+
+void TimeManagementServices::set_time_multiplier(
+   int64_t const         prev_multiplier,
+   HLABaseTimeEnum const base_time_unit )
+{
+   MutexProtection const auto_unlock_mutex( &mutex );
+
+   Int64BaseTime::set( base_time_unit );
+
+   for ( TimeMultiplierChangeHandler *handler : multiplier_change_handlers ) {
+      handler->time_multiplier_changed( prev_multiplier,
+                                        Int64BaseTime::get_base_time_multiplier() );
+   }
+}
+
+void TimeManagementServices::set_time_multiplier(
+   int64_t const prev_multiplier,
+   int64_t const multiplier )
+{
+   MutexProtection const auto_unlock_mutex( &mutex );
+
+   Int64BaseTime::set( multiplier );
+
+   for ( TimeMultiplierChangeHandler *handler : multiplier_change_handlers ) {
+      handler->time_multiplier_changed( prev_multiplier, multiplier );
+   }
 }
 
 /*! @brief Set the time advance as granted. */
@@ -353,10 +401,11 @@ HLABaseTimeEnum TimeManagementServices::get_HLA_base_time_unit()
 void TimeManagementServices::set_HLA_base_time_unit(
    HLABaseTimeEnum const base_time_unit )
 {
-   int64_t const current_multiplier = Int64BaseTime::get_base_time_multiplier();
-   if ( base_time_unit != current_multiplier ) {
-      Int64BaseTime::set( base_time_unit );
+   if ( base_time_unit != Int64BaseTime::get_base_unit_enum() ) {
+      set_time_multiplier( Int64BaseTime::get_base_time_multiplier(), base_time_unit );
+
       refresh_HLA_time_constants();
+
       verify_time_constraints();
    }
 }
@@ -366,9 +415,9 @@ void TimeManagementServices::set_HLA_base_time_unit(
 void TimeManagementServices::set_HLA_base_time_unit_and_scale_trick_tics(
    HLABaseTimeEnum const base_time_unit )
 {
-   int64_t const current_multiplier = Int64BaseTime::get_base_time_multiplier();
-   if ( base_time_unit != current_multiplier ) {
-      Int64BaseTime::set( base_time_unit );
+   if ( base_time_unit != Int64BaseTime::get_base_unit_enum() ) {
+      set_time_multiplier( Int64BaseTime::get_base_time_multiplier(), base_time_unit );
+
       refresh_HLA_time_constants();
 
       // Scale the Trick time tics value based on the HLA base time multiplier.
@@ -383,10 +432,11 @@ void TimeManagementServices::set_HLA_base_time_unit_and_scale_trick_tics(
 void TimeManagementServices::set_HLA_base_time_multiplier(
    int64_t const multiplier )
 {
-   int64_t const current_multiplier = Int64BaseTime::get_base_time_multiplier();
-   if ( multiplier != current_multiplier ) {
-      Int64BaseTime::set( multiplier );
+   if ( multiplier != Int64BaseTime::get_base_time_multiplier() ) {
+      set_time_multiplier( Int64BaseTime::get_base_time_multiplier(), multiplier );
+
       refresh_HLA_time_constants();
+
       verify_time_constraints();
    }
 }
@@ -396,9 +446,9 @@ void TimeManagementServices::set_HLA_base_time_multiplier(
 void TimeManagementServices::set_HLA_base_time_multiplier_and_scale_trick_tics(
    int64_t const multiplier )
 {
-   int64_t const current_multiplier = Int64BaseTime::get_base_time_multiplier();
-   if ( multiplier != current_multiplier ) {
-      Int64BaseTime::set( multiplier );
+   if ( multiplier != Int64BaseTime::get_base_time_multiplier() ) {
+      set_time_multiplier( Int64BaseTime::get_base_time_multiplier(), multiplier );
+
       refresh_HLA_time_constants();
 
       // Scale the Trick time tics value based on the HLA base time multiplier.

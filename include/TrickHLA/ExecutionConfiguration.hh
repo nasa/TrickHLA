@@ -23,6 +23,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{../../source/TrickHLA/ExecutionConfigurationBase.cpp}
 @trick_link_dependency{../../source/TrickHLA/Packing.cpp}
 @trick_link_dependency{../../source/TrickHLA/Types.cpp}
+@trick_link_dependency{../../source/TrickHLA/time/TimeMultiplierChangeHandler.cpp}
 
 @revs_title
 @revs_begin
@@ -41,11 +42,12 @@ NASA, Johnson Space Center\n
 
 // TrickHLA includes.
 #include "TrickHLA/ExecutionConfigurationBase.hh"
+#include "TrickHLA/time/TimeMultiplierChangeHandler.hh"
 
 namespace TrickHLA
 {
 
-class ExecutionConfiguration : public ExecutionConfigurationBase
+class ExecutionConfiguration : public ExecutionConfigurationBase, public TrickHLA::TimeMultiplierChangeHandler
 {
 
    // Let the Trick input processor access protected and private data.
@@ -92,6 +94,18 @@ class ExecutionConfiguration : public ExecutionConfigurationBase
    // Execution configuration specific functions.
    /*! @brief Print the current Execution Configuration object to the console. */
    virtual void print_execution_configuration() const override;
+
+   /*! @brief Callback from TimeManagementServices to indicate the time multipler changed.
+    *  @param prev_time_multiplier Previous time multiplier value.
+    *  @param time_multiplier Current time multiplier value. */
+   virtual void time_multiplier_changed(
+      int64_t const prev_time_multiplier,
+      int64_t const time_multiplier ) override
+   {
+      run_duration_base_time = calculate_base_time( run_duration_base_time,
+                                                    prev_time_multiplier,
+                                                    time_multiplier );
+   }
 
   private:
    // Do not allow the copy constructor or assignment operator.

@@ -211,7 +211,8 @@ SaveRestoreServices::SaveRestoreServices(
      restore_label( L"" ),
      restore_name( L"" )
 {
-   return;
+   // Register save time to handle time multiplier changes.
+   fed.get_time_management_service()->register_handler( &save_time );
 }
 
 /*!

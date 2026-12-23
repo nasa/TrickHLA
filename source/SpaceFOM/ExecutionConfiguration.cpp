@@ -73,6 +73,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/time/CTETimelineBase.hh"
 #include "TrickHLA/time/Int64BaseTime.hh"
 #include "TrickHLA/time/ScenarioTimeline.hh"
+#include "TrickHLA/time/TimeManagementServices.hh"
 #include "TrickHLA/utils/SleepTimeout.hh"
 #include "TrickHLA/utils/StringUtilities.hh"
 
@@ -215,6 +216,9 @@ void ExecutionConfiguration::configure()
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr TrickHLA::Federate.\n" );
       return;
    }
+
+   // Register this class to handle time multiplier changes.
+   federate->get_time_management_service()->register_handler( this );
 
    // Clear out the existing object instance name, because we are going to
    // make sure it is ExCO regardless of what the user set it to be.
