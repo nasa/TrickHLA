@@ -81,13 +81,13 @@ int64_t TimeMultiplierChangeHandler::calculate_base_time(
       }
    }
 
-/*
-      std::cout << "***** TEMP TimeMultiplierChangeHandler::calculate_base_time()"
-                << " updated_base_time:" << updated_base_time
-                << ", base_time:" << base_time
-                << ", time_multiplier:" << time_multiplier
-                << ", new_time_multiplier:" << new_time_multiplier << std::endl;
-*/
+   /*
+         std::cout << "***** TEMP TimeMultiplierChangeHandler::calculate_base_time()"
+                   << " updated_base_time:" << updated_base_time
+                   << ", base_time:" << base_time
+                   << ", time_multiplier:" << time_multiplier
+                   << ", new_time_multiplier:" << new_time_multiplier << std::endl;
+   */
 
    return updated_base_time;
 }

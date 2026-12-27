@@ -1070,13 +1070,11 @@ void TimeManagementServices::perform_time_advance_request()
 
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
       ostringstream msg;
-      if ( zero_lookahead ) {
-         msg << "Time Advance Request Available (TARA) to " << setprecision( 18 )
-             << requested_time.get_time_in_seconds() << " seconds.\n";
-      } else {
-         msg << "Time Advance Request (TAR) to " << setprecision( 18 )
-             << requested_time.get_time_in_seconds() << " seconds.\n";
-      }
+      msg << ( zero_lookahead ? "Time Advance Request Available (TARA) to "
+                              : "Time Advance Request (TAR) to " )
+          << setprecision( 18 ) << requested_time.get_time_in_seconds() << " seconds ("
+          << requested_time.get_base_time() << " " << Int64BaseTime::get_base_unit()
+          << ")\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
@@ -1379,7 +1377,9 @@ void TimeManagementServices::wait_for_time_advance_grant()
       if ( DebugHandler::show( DEBUG_LEVEL_5_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
          ostringstream msg;
          msg << "Waiting for Time Advance Grant (TAG) to " << setprecision( 18 )
-             << requested_time.get_time_in_seconds() << " seconds.\n";
+             << requested_time.get_time_in_seconds() << " seconds ("
+             << requested_time.get_base_time() << " " << Int64BaseTime::get_base_unit()
+             << ")\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
@@ -1436,7 +1436,9 @@ void TimeManagementServices::wait_for_time_advance_grant()
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
       ostringstream msg;
       msg << "Time Advance Grant (TAG) to " << setprecision( 18 )
-          << granted_time.get_time_in_seconds() << " seconds.\n";
+          << granted_time.get_time_in_seconds() << " seconds ("
+          << granted_time.get_base_time() << " " << Int64BaseTime::get_base_unit()
+          << ")\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
