@@ -233,7 +233,7 @@ void ExecutionConfiguration2::unpack()
    // changed, make a copy of any Int64 times we received in the ExCO that
    // are already in the new logical_time_multiplier base time. The time
    // multiplier change callbacks will be called and will rescale the times,
-   // which will need to restored after setting the new time multiplier.
+   // which will need to be restored after setting the new time multiplier.
    int64_t const lcts = this->least_common_time_step;
 
    federate->get_time_management_service()->set_HLA_base_time_multiplier_and_scale_trick_tics( get_exco_base_time_multiplier() );
