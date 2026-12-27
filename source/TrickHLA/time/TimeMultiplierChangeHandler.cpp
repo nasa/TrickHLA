@@ -25,7 +25,9 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
+#include <climits>
 #include <cstdint>
+#include <cstdlib>
 
 // TrickHLA includes.
 #include "TrickHLA/time/TimeMultiplierChangeHandler.hh"
@@ -63,30 +65,36 @@ int64_t TimeMultiplierChangeHandler::calculate_base_time(
    int64_t updated_base_time;
    if ( new_time_multiplier == time_multiplier ) {
       updated_base_time = base_time;
-   } else if ( new_time_multiplier > time_multiplier ) {
-      if ( ( new_time_multiplier % time_multiplier ) == 0 ) {
-         // Time multipler is an integer multiple of the previous value
-         // so we can multiply by the ratio to avoid overflow.
-         updated_base_time = base_time * ( new_time_multiplier / time_multiplier );
-      } else {
-         updated_base_time = ( base_time * new_time_multiplier ) / time_multiplier;
-      }
+
+   } else if ( std::abs( base_time ) <= ( LLONG_MAX / new_time_multiplier ) ) {
+      // No overflow so do the conversion.
+      updated_base_time = ( base_time * new_time_multiplier ) / time_multiplier;
+
+   } else if ( ( new_time_multiplier > time_multiplier )
+               && ( ( new_time_multiplier % time_multiplier ) == 0 ) ) {
+      // Time multipler is an integer multiple of the previous multiplier
+      // so we can multiply by the ratio to avoid overflow.
+      updated_base_time = base_time * ( new_time_multiplier / time_multiplier );
+
+   } else if ( ( new_time_multiplier < time_multiplier )
+               && ( ( time_multiplier % new_time_multiplier ) == 0 ) ) {
+      // Previous time multipler is an integer multiple of the current
+      // multipler so we can divide by the ratio to avoid overflow.
+      updated_base_time = base_time / ( time_multiplier / new_time_multiplier );
+
    } else {
-      if ( ( time_multiplier % new_time_multiplier ) == 0 ) {
-         // Previous time multipler is an integer multiple of the current
-         // value so we can divide by the ratio to avoid overflow.
-         updated_base_time = base_time / ( time_multiplier / new_time_multiplier );
-      } else {
-         updated_base_time = ( base_time * new_time_multiplier ) / time_multiplier;
-      }
+      // Would have overflowed the 64-bit integer. Calculate the multipler
+      // ratio as a floating-point number instead to scale the time, which
+      // is not exact.
+      updated_base_time = base_time * ( (double)new_time_multiplier / (double)time_multiplier );
    }
 
    /*
-         std::cout << "***** TEMP TimeMultiplierChangeHandler::calculate_base_time()"
-                   << " updated_base_time:" << updated_base_time
-                   << ", base_time:" << base_time
-                   << ", time_multiplier:" << time_multiplier
-                   << ", new_time_multiplier:" << new_time_multiplier << std::endl;
+   std::cout << "***** TEMP TimeMultiplierChangeHandler::calculate_base_time()"
+             << " updated_base_time:" << updated_base_time
+             << ", base_time:" << base_time
+             << ", time_multiplier:" << time_multiplier
+             << ", new_time_multiplier:" << new_time_multiplier << std::endl;
    */
 
    return updated_base_time;
