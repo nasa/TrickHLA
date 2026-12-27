@@ -229,7 +229,18 @@ void ExecutionConfiguration2::unpack()
 {
    // TODO: Check if we are in freeze or init to do this!
 
+   // WARNING: Because the time multiplier specififed in the ExCO may have
+   // changed, make a copy of any Int64 times we received in the ExCO that
+   // are already in the new logical_time_multiplier base time. The time
+   // multiplier change callbacks will be called and will rescale the times,
+   // which will need to restored after setting the new time multiplier.
+   int64_t const lcts = this->least_common_time_step;
+
    federate->get_time_management_service()->set_HLA_base_time_multiplier_and_scale_trick_tics( get_exco_base_time_multiplier() );
+
+   // Restore the LCTS value we received that is already using the
+   // logical_time_multiplier base time resolution.
+   this->least_common_time_step = lcts; // cppcheck-suppress [redundantAssignment]
 
    // Call the parent implementation.
    ExecutionConfiguration::unpack();
