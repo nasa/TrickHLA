@@ -276,8 +276,10 @@ void TimeManagementServices::set_time_multiplier(
    Int64BaseTime::set( base_time_unit );
 
    for ( TimeMultiplierChangeHandler *handler : multiplier_change_handlers ) {
-      handler->time_multiplier_changed( prev_multiplier,
-                                        Int64BaseTime::get_base_time_multiplier() );
+      if ( handler->is_time_multiplier_changed_handler_enabled() ) {
+         handler->time_multiplier_changed( prev_multiplier,
+                                           Int64BaseTime::get_base_time_multiplier() );
+      }
    }
 }
 
@@ -290,7 +292,9 @@ void TimeManagementServices::set_time_multiplier(
    Int64BaseTime::set( multiplier );
 
    for ( TimeMultiplierChangeHandler *handler : multiplier_change_handlers ) {
-      handler->time_multiplier_changed( prev_multiplier, multiplier );
+      if ( handler->is_time_multiplier_changed_handler_enabled() ) {
+         handler->time_multiplier_changed( prev_multiplier, multiplier );
+      }
    }
 }
 
@@ -396,65 +400,49 @@ HLABaseTimeEnum TimeManagementServices::get_HLA_base_time_unit()
    return Int64BaseTime::get_base_unit_enum();
 }
 
-/*! @brief Sets the HLA base time unit.
- *  @param base_time_unit HLA base time unit. */
-void TimeManagementServices::set_HLA_base_time_unit(
-   HLABaseTimeEnum const base_time_unit )
-{
-   if ( base_time_unit != Int64BaseTime::get_base_unit_enum() ) {
-      set_time_multiplier( Int64BaseTime::get_base_time_multiplier(), base_time_unit );
-
-      refresh_HLA_time_constants();
-
-      verify_time_constraints();
-   }
-}
-
-/*! @brief Sets the HLA base time unit and scale Trick tics multiplier.
- *  @param base_time_unit HLA base time unit. */
-void TimeManagementServices::set_HLA_base_time_unit_and_scale_trick_tics(
-   HLABaseTimeEnum const base_time_unit )
-{
-   if ( base_time_unit != Int64BaseTime::get_base_unit_enum() ) {
-      set_time_multiplier( Int64BaseTime::get_base_time_multiplier(), base_time_unit );
-
-      refresh_HLA_time_constants();
-
-      // Scale the Trick time tics value based on the HLA base time multiplier.
-      scale_trick_tics_to_HLA_base_time_multiplier();
-
-      verify_time_constraints();
-   }
-}
-
-/*! @brief Sets the HLA base time multiplier.
- *  @param multiplier HLA base time multiplier. */
+/*! @brief Sets the HLA base time multiplier and optionally scale the Trick tics multiplier.
+ *  @param multiplier HLA base time multiplier.
+ *  @param scale_trick_tics_multiplier True to scale Trick tics multiplier as well, default is false. */
 void TimeManagementServices::set_HLA_base_time_multiplier(
-   int64_t const multiplier )
+   int64_t const multiplier,
+   bool const    scale_trick_tics_multiplier )
 {
-   if ( multiplier != Int64BaseTime::get_base_time_multiplier() ) {
+   // Changing the time multiplier is limited to the following situations:
+   // 1) The federate has not enabled time management yet and the current
+   // granted time is zero because the federate is still in initilalizeion.
+   // Then any time-multiplier value can be set and used.
+   // 2) If HLA logical time has been advanced (i.e. granted time != 0) and
+   // the time-multiplier is larger then the current time-multiplier can be
+   // set because HLA only allows Time Advance Requests for an integer time
+   // that is greator or equal to the Granted time plus the lookahead.
+   // WHen the granted time is not zero, we can only set a new multiplier
+   // if the following holds: Tgrant * Mnew / Mold > Tgrant
+   // Simplifies to: Mnew > Mold
+   if ( ( multiplier > Int64BaseTime::get_base_time_multiplier() )
+        || ( ( granted_time == 0LL ) && ( multiplier < Int64BaseTime::get_base_time_multiplier() ) ) ) {
+
       set_time_multiplier( Int64BaseTime::get_base_time_multiplier(), multiplier );
 
       refresh_HLA_time_constants();
 
-      verify_time_constraints();
-   }
-}
-
-/*! @brief Sets the HLA base time multiplier and scale Trick tics multiplier.
- *  @param multiplier HLA base time multiplier. */
-void TimeManagementServices::set_HLA_base_time_multiplier_and_scale_trick_tics(
-   int64_t const multiplier )
-{
-   if ( multiplier != Int64BaseTime::get_base_time_multiplier() ) {
-      set_time_multiplier( Int64BaseTime::get_base_time_multiplier(), multiplier );
-
-      refresh_HLA_time_constants();
-
-      // Scale the Trick time tics value based on the HLA base time multiplier.
-      scale_trick_tics_to_HLA_base_time_multiplier();
+      if ( scale_trick_tics_multiplier ) {
+         // Scale the Trick time tics value based on the HLA base time multiplier.
+         scale_trick_tics_to_HLA_base_time_multiplier();
+      }
 
       verify_time_constraints();
+
+      // Modify the lookahead value with the RTI-Ambassador.
+      modify_lookahead_with_RTI();
+
+   } else if ( ( granted_time != 0LL ) && ( multiplier < Int64BaseTime::get_base_time_multiplier() ) ) {
+      ostringstream errmsg;
+      errmsg << "The new time multiplier (" << multiplier
+             << ") cannot be less than the current time multiplier ("
+             << Int64BaseTime::get_base_time_multiplier()
+             << ") once the granted time (" << granted_time.get_base_time()
+             << " " << Int64BaseTime::get_base_unit() << ") does not equal zero!\n";
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 }
 
@@ -554,11 +542,57 @@ void TimeManagementServices::set_lookahead(
    this->lookahead_time = value;
 }
 
+void TimeManagementServices::modify_lookahead_with_RTI()
+{
+   // Return if the federate is not in the time regulating state.
+   if ( !this->time_regulating_state ) {
+      return;
+   }
+
+   // Macro to save the FPU Control Word register value.
+   TRICKHLA_SAVE_FPU_CONTROL_WORD;
+
+   try {
+      federate->RTI_ambassador->modifyLookahead( lookahead.get() );
+
+      if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
+         ostringstream msg;
+         msg << "Modified the lookahead time interval set with the RTI to "
+             << lookahead.get_base_time() << " "
+             << Int64BaseTime::get_base_unit() << "\n";
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
+      }
+   } catch ( RTI1516_NAMESPACE::InvalidLookahead const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( RTI1516_NAMESPACE::InTimeAdvancingState const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( RTI1516_NAMESPACE::TimeRegulationIsNotEnabled const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( RTI1516_NAMESPACE::SaveInProgress const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( RTI1516_NAMESPACE::RestoreInProgress const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( RTI1516_NAMESPACE::FederateNotExecutionMember const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   } catch ( RTI1516_NAMESPACE::NotConnected const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+      if ( federate != nullptr ) {
+         federate->set_connection_lost();
+      }
+   } catch ( RTI1516_NAMESPACE::RTIinternalError const &e ) {
+      DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
+   }
+
+   // Macro to restore the saved FPU Control Word register value.
+   TRICKHLA_RESTORE_FPU_CONTROL_WORD;
+   TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
+}
+
 void TimeManagementServices::time_advance_request_to_GALT()
 {
    // Simply return if we are the master federate that created the federation,
    // or if time management is not enabled.
-   if ( !this->time_management
+   if ( !is_time_management_enabled()
         || ( federate->get_execution_control()->is_master()
              && !federate->get_execution_control()->is_late_joiner() ) ) {
       return;
@@ -613,7 +647,7 @@ void TimeManagementServices::time_advance_request_to_GALT_LCTS_multiple()
 {
    // Simply return if we are the master federate that created the federation,
    // or if time management is not enabled.
-   if ( !this->time_management
+   if ( !is_time_management_enabled()
         || ( federate->get_execution_control()->is_master() && !federate->get_execution_control()->is_late_joiner() ) ) {
       return;
    }
@@ -676,7 +710,7 @@ void TimeManagementServices::setup_time_management()
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
                                    string( "time_management:" )
-                                      .append( this->time_management ? "Yes" : "No" )
+                                      .append( is_time_management_enabled() ? "Yes" : "No" )
                                       .append( " time_regulating:" )
                                       .append( this->time_regulating ? "Yes" : "No" )
                                       .append( " time_constrained:" )
@@ -685,7 +719,7 @@ void TimeManagementServices::setup_time_management()
    }
 
    // Determine if HLA time management is enabled.
-   if ( this->time_management ) {
+   if ( is_time_management_enabled() ) {
 
       // Setup time constrained if the user wants to be constrained and our
       // current HLA time constrained state indicates we are not constrained.
@@ -758,7 +792,7 @@ void TimeManagementServices::setup_time_constrained()
 {
    // Just return if HLA time management is not enabled, the user does
    // not want time constrained enabled, or if we are already constrained.
-   if ( !this->time_management || !this->time_constrained || this->time_constrained_state ) {
+   if ( !is_time_management_enabled() || !this->time_constrained || this->time_constrained_state ) {
       return;
    }
 
@@ -894,7 +928,7 @@ void TimeManagementServices::setup_time_regulation()
 {
    // Just return if HLA time management is not enabled, the user does
    // not want time regulation enabled, or if we are already regulating.
-   if ( !this->time_management || !this->time_regulating || this->time_regulating_state ) {
+   if ( !is_time_management_enabled() || !this->time_regulating || this->time_regulating_state ) {
       return;
    }
 
@@ -1015,7 +1049,7 @@ void TimeManagementServices::time_advance_request()
 {
    // Skip requesting time-advancement if we are not time-regulating and
    // not time-constrained (i.e. not using time management).
-   if ( !this->time_management ) {
+   if ( !is_time_management_enabled() ) {
       return;
    }
 
@@ -1062,7 +1096,7 @@ void TimeManagementServices::perform_time_advance_request()
 
    // Skip requesting time-advancement if we are not time-regulating and
    // not time-constrained (i.e. not using time management).
-   if ( !this->time_management ) {
+   if ( !is_time_management_enabled() ) {
       return;
    }
 
@@ -1155,7 +1189,7 @@ void TimeManagementServices::wait_for_zero_lookahead_TARA_TAG()
 {
    // Skip requesting time-advancement if we are not time-regulating and
    // not time-constrained (i.e. not using time management).
-   if ( !this->time_management ) {
+   if ( !is_time_management_enabled() ) {
       return;
    }
 
@@ -1342,7 +1376,7 @@ bool TimeManagementServices::verify_time_constraints()
 void TimeManagementServices::wait_for_time_advance_grant()
 {
    // Skip requesting time-advancement if time management is not enabled.
-   if ( !this->time_management ) {
+   if ( !is_time_management_enabled() ) {
       return;
    }
 
@@ -1444,14 +1478,15 @@ void TimeManagementServices::wait_for_time_advance_grant()
 }
 
 /*!
- *  @details Disable this federate's time management by shutting down time
- *  constraint management and time regulating management.
- *  @job_class{shutdown}
+ * @details Disable this federate's time management by disabling this federate
+ * from being time constrained and time regulating.
+ * @job_class{shutdown}
  */
 void TimeManagementServices::disable_time_management()
 {
    disable_time_constrained();
    disable_time_regulating();
+   this->time_management = false;
 }
 
 /*!

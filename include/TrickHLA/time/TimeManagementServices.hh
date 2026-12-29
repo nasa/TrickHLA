@@ -207,6 +207,13 @@ class TimeManagementServices : public TrickThreadCoordinator, public CheckpointC
    /*! @brief Verify the time constraints (i.e. Lookahead, LCTS, RT and dt). */
    virtual bool verify_time_constraints() override;
 
+   /*! @brief Enable time management (i.e. TAR, TAG, time constrained and
+    *  time regulating API calls). */
+   void enable_time_management()
+   {
+      this->time_management = true;
+   }
+
    /*! @brief Disable this federate's time management. */
    void disable_time_management();
 
@@ -240,6 +247,9 @@ class TimeManagementServices : public TrickThreadCoordinator, public CheckpointC
    {
       return this->lookahead;
    }
+
+   /*! @brief Modify the lookahead time interval set with the RTI. */
+   void modify_lookahead_with_RTI();
 
    /*! @brief Query of federate has a zero lookahead time.
     *  @return True if lookahead time is zero; False otherwise. */
@@ -305,21 +315,21 @@ class TimeManagementServices : public TrickThreadCoordinator, public CheckpointC
    /*! @brief Sets the HLA base time unit. */
    static HLABaseTimeEnum get_HLA_base_time_unit();
 
-   /*! @brief Sets the HLA base time unit.
-    *  @param base_time_unit HLA base time unit. */
-   void set_HLA_base_time_unit( HLABaseTimeEnum const base_time_unit );
+   /*! @brief Sets the HLA base time unit and optionally scale the Trick tics multiplier.
+    *  @param base_time_unit HLA base time unit.
+    *  @param scale_trick_tics_multiplier True to scale Trick tics multiplier as well, default is false.  */
+   void set_HLA_base_time_unit( HLABaseTimeEnum const base_time_unit,
+                                bool const            scale_trick_tics_multiplier = false )
+   {
+      set_HLA_base_time_multiplier( Int64BaseTime::get_multiplier_for_unit_enum( base_time_unit ),
+                                    scale_trick_tics_multiplier );
+   }
 
-   /*! @brief Sets the HLA base time unit and scales the Trick tics multiplier.
-    *  @param base_time_unit HLA base time unit. */
-   void set_HLA_base_time_unit_and_scale_trick_tics( HLABaseTimeEnum const base_time_unit );
-
-   /*! @brief Sets the HLA base time multiplier.
-    *  @param multiplier HLA base time multiplier. */
-   void set_HLA_base_time_multiplier( int64_t const multiplier );
-
-   /*! @brief Sets the HLA base time multiplier and scales the Trick tics multiplier.
-    *  @param multiplier HLA base time multiplier. */
-   void set_HLA_base_time_multiplier_and_scale_trick_tics( int64_t const multiplier );
+   /*! @brief Sets the HLA base time multiplier and optionally scale the Trick tics multiplier.
+    *  @param multiplier HLA base time multiplier.
+    *  @param scale_trick_tics_multiplier True to scale Trick tics multiplier as well, default is false. */
+   void set_HLA_base_time_multiplier( int64_t const multiplier,
+                                      bool const    scale_trick_tics_multiplier = false );
 
    /*! @brief Refresh the HLA time constants for the current base time unit. */
    void refresh_HLA_time_constants();

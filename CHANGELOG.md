@@ -9,10 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Notable Additions
 - Added callbacks to automatically update time variables when the time resolution multiplier changes.
 
+
 ### Breaking Changes
 
 
 ### Added
+- Added additional checks for validating time multipler changes.
 
 
 ### Changed

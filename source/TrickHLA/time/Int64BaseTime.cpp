@@ -409,6 +409,109 @@ std::string const Int64BaseTime::get_base_unit_enum_string(
 }
 
 /*!
+ * @brief Get the multiplier for the specififed unit enumeration value.
+ * @param unit The base time unit.
+ * @return The multipler integer representing the specified unit.
+ */
+int64_t Int64BaseTime::get_multiplier_for_unit_enum(
+   HLABaseTimeEnum const unit )
+{
+   int64_t multiplier = 0LL;
+
+   switch ( unit ) {
+      case HLA_BASE_TIME_SECONDS: { // range: +/-292471208677.536 years with 1 second resolution
+         multiplier = 1LL;
+         break;
+      }
+      case HLA_BASE_TIME_100_MILLISECONDS: { // range: +/-29247120867.753 years with 100 millisecond resolution
+         multiplier = 10LL;
+         break;
+      }
+      case HLA_BASE_TIME_10_MILLISECONDS: { // range: +/-2924712086.775 years with 10 millisecond resolution
+         multiplier = 100LL;
+         break;
+      }
+      case HLA_BASE_TIME_MILLISECONDS: { // range: +/-292471208.677 years with 1 millisecond resolution
+         multiplier = 1000LL;
+         break;
+      }
+      case HLA_BASE_TIME_100_MICROSECONDS: { // range: +/-29247120.867 years with 100 microsecond resolution
+         multiplier = 10000LL;
+         break;
+      }
+      case HLA_BASE_TIME_10_MICROSECONDS: { // range: +/-2924712.086 years with 10 microsecond resolution
+         multiplier = 100000LL;
+         break;
+      }
+      case HLA_BASE_TIME_MICROSECONDS: { // range: +/-292471.208 years with 1 microsecond resolution
+         multiplier = 1000000LL;
+         break;
+      }
+      case HLA_BASE_TIME_100_NANOSECONDS: { // range: +/-29247.120 years with 100 nanosecond resolution
+         multiplier = 10000000LL;
+         break;
+      }
+      case HLA_BASE_TIME_10_NANOSECONDS: { // range: +/-2924.712 years with 10 nanosecond resolution
+         multiplier = 100000000LL;
+         break;
+      }
+      case HLA_BASE_TIME_NANOSECONDS: { // range: +/-292.471 years with 1 nanosecond resolution
+         multiplier = 1000000000LL;
+         break;
+      }
+      case HLA_BASE_TIME_100_PICOSECONDS: { // range: +/-29.247 years with 100 picosecond resolution
+         multiplier = 10000000000LL;
+         break;
+      }
+      case HLA_BASE_TIME_10_PICOSECONDS: { // range: +/-2.924 years with 10 picosecond resolution
+         multiplier = 100000000000LL;
+         break;
+      }
+      case HLA_BASE_TIME_PICOSECONDS: { // range: +/-2562.047 hours with 1 picosecond resolution
+         multiplier = 1000000000000LL;
+         break;
+      }
+      case HLA_BASE_TIME_100_FEMTOSECONDS: { // range: +/-256.204 hours with 100 femosecond resolution
+         multiplier = 10000000000000LL;
+         break;
+      }
+      case HLA_BASE_TIME_10_FEMTOSECONDS: { // range: +/-25.620 hours with 10 femosecond resolution
+         multiplier = 100000000000000LL;
+         break;
+      }
+      case HLA_BASE_TIME_FEMTOSECONDS: { // range: +/-9223.372 seconds with 1 femosecond resolution
+         multiplier = 1000000000000000LL;
+         break;
+      }
+      case HLA_BASE_TIME_100_ATTOSECONDS: { // range: +/-922.337 seconds with 100 attosecond resolution
+         multiplier = 10000000000000000LL;
+         break;
+      }
+      case HLA_BASE_TIME_10_ATTOSECONDS: { // range: +/-92.233 seconds with 10 attosecond resolution
+         multiplier = 100000000000000000LL;
+         break;
+      }
+      case HLA_BASE_TIME_ATTOSECONDS: { // range: +/-9.223 seconds with 1 attosecond resolution
+         multiplier = 1000000000000000000LL;
+         break;
+      }
+      case HLA_BASE_TIME_NOT_DEFINED: { // Not a pre-defined enum value.
+         ostringstream errmsg;
+         errmsg << "Unit not defined:" << unit << "\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+         break;
+      }
+      default: {
+         ostringstream errmsg;
+         errmsg << "Unknown unit:" << unit << "\n";
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
+         break;
+      }
+   }
+   return multiplier;
+}
+
+/*!
  * @brief Determine the best supporting base time resolution for the value.
  * @return The best supporting base time enum value.
  * @param value Time value as a floating point double in seconds.

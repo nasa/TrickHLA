@@ -4308,8 +4308,9 @@ void Federate::shutdown()
       execution_control->shutdown();
    }
 
-   // Disable Time Constrained and Time Regulation for this federate.
-   time_management_service.disable_time_management();
+   // Disable Time Constrained and Time Regulating for this federate.
+   time_management_service.disable_time_constrained();
+   time_management_service.disable_time_regulating();
 
    // Resign from the federation.
    // If the federate can rejoin, resign in a way so we can rejoin later...

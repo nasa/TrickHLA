@@ -26,6 +26,7 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <climits>
+#include <cmath> // IWYU pragma: keep
 #include <cstdint>
 #include <cstdlib>
 
@@ -38,6 +39,7 @@ using namespace TrickHLA;
  * @job_class{initialization}
  */
 TimeMultiplierChangeHandler::TimeMultiplierChangeHandler()
+   : enable_handler( true )
 {
    return;
 }
@@ -88,14 +90,6 @@ int64_t TimeMultiplierChangeHandler::calculate_base_time(
       // is not exact.
       updated_base_time = base_time * ( (double)new_time_multiplier / (double)time_multiplier );
    }
-
-   /*
-   std::cout << "***** TEMP TimeMultiplierChangeHandler::calculate_base_time()"
-             << " updated_base_time:" << updated_base_time
-             << ", base_time:" << base_time
-             << ", time_multiplier:" << time_multiplier
-             << ", new_time_multiplier:" << new_time_multiplier << std::endl;
-   */
 
    return updated_base_time;
 }

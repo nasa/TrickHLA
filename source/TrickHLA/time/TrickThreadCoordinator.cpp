@@ -1267,7 +1267,8 @@ bool TrickThreadCoordinator::verify_time_constraints(
                 << ( ( thread_id == 0 ) ? "main" : "child" )
                 << " thread (thread-id:" << thread_id << ", data_cycle:"
                 << setprecision( 18 ) << Int64BaseTime::to_seconds( data_cycle_base_time )
-                << " seconds) cannot be less than or equal zero (0)!\n";
+                << " seconds, " << data_cycle_base_time << " " << Int64BaseTime::get_base_unit()
+                << ") cannot be less than or equal zero (0)!\n";
          DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return false;
       }
@@ -1279,9 +1280,11 @@ bool TrickThreadCoordinator::verify_time_constraints(
                 << ( ( thread_id == 0 ) ? "main" : "child" )
                 << " thread (thread-id:" << thread_id << ", data_cycle:"
                 << setprecision( 18 ) << Int64BaseTime::to_seconds( data_cycle_base_time )
-                << " seconds) cannot be less than the lookahead time ("
+                << " seconds, " << data_cycle_base_time << " " << Int64BaseTime::get_base_unit()
+                << ") cannot be less than the lookahead time ("
                 << setprecision( 18 ) << Int64BaseTime::to_seconds( lookahead_base_time )
-                << " seconds)!\n";
+                << " seconds, " << lookahead_base_time << " " << Int64BaseTime::get_base_unit()
+                << ")!\n";
          DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return false;
       }
@@ -1294,10 +1297,12 @@ bool TrickThreadCoordinator::verify_time_constraints(
                 << ( ( thread_id == 0 ) ? "main" : "child" ) << " thread (thread-id:"
                 << thread_id << ", data_cycle:" << setprecision( 18 )
                 << Int64BaseTime::to_seconds( data_cycle_base_time )
-                << " seconds) cannot be less than the Trick main thread data cycle"
+                << " seconds, " << data_cycle_base_time << " " << Int64BaseTime::get_base_unit()
+                << ") cannot be less than the Trick main thread data cycle"
                 << " time (data_cycle:" << setprecision( 18 )
                 << Int64BaseTime::to_seconds( main_thread_data_cycle_base_time )
-                << " seconds)!\n";
+                << " seconds, " << main_thread_data_cycle_base_time << " "
+                << Int64BaseTime::get_base_unit() << ")!\n";
          DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return false;
       }
@@ -1310,10 +1315,12 @@ bool TrickThreadCoordinator::verify_time_constraints(
                 << ( ( thread_id == 0 ) ? "main" : "child" ) << " thread (thread-id:"
                 << thread_id << ", data_cycle:" << setprecision( 18 )
                 << Int64BaseTime::to_seconds( data_cycle_base_time )
-                << " seconds) must be an integer multiple of the Trick main"
+                << " seconds, " << data_cycle_base_time << " " << Int64BaseTime::get_base_unit()
+                << ") must be an integer multiple of the Trick main"
                 << " thread data cycle time (data_cycle:" << setprecision( 18 )
                 << Int64BaseTime::to_seconds( main_thread_data_cycle_base_time )
-                << " seconds)!\n";
+                << " seconds, " << main_thread_data_cycle_base_time << " "
+                << Int64BaseTime::get_base_unit() << ")!\n";
          DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return false;
       }
@@ -1328,12 +1335,13 @@ bool TrickThreadCoordinator::verify_time_constraints(
             ostringstream errmsg;
             errmsg << "The Least Common Time Step (LCTS:"
                    << setprecision( 18 ) << Int64BaseTime::to_seconds( lcts_base_time )
-                   << " seconds) must be greater or equal to the data cycle time"
+                   << " seconds, " << lcts_base_time << " " << Int64BaseTime::get_base_unit()
+                   << ") must be greater or equal to the data cycle time"
                    << " for the Trick " << ( ( thread_id == 0 ) ? "main" : "child" )
                    << " thread (thread-id:" << thread_id << ", data_cycle:"
                    << setprecision( 18 ) << Int64BaseTime::to_seconds( data_cycle_base_time )
-                   << " seconds)! Please adjust the LCTS set in your input file"
-                   << " as appropriate.\n";
+                   << " seconds, " << data_cycle_base_time << " " << Int64BaseTime::get_base_unit()
+                   << ")! Please adjust the LCTS set in your input file as appropriate.\n";
             DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             return false;
          }
@@ -1344,12 +1352,13 @@ bool TrickThreadCoordinator::verify_time_constraints(
             ostringstream errmsg;
             errmsg << "The Least Common Time Step (LCTS:"
                    << setprecision( 18 ) << Int64BaseTime::to_seconds( lcts_base_time )
-                   << " seconds) must be an integer multiple of the data cycle"
+                   << " seconds, " << lcts_base_time << " " << Int64BaseTime::get_base_unit()
+                   << ") must be an integer multiple of the data cycle"
                    << " time for the Trick " << ( ( thread_id == 0 ) ? "main" : "child" )
                    << " thread (thread-id:" << thread_id << ", data_cycle:"
                    << setprecision( 18 ) << Int64BaseTime::to_seconds( data_cycle_base_time )
-                   << " seconds)! Please adjust the LCTS set in your input"
-                   << " file as appropriate.\n";
+                   << " seconds, " << data_cycle_base_time << " " << Int64BaseTime::get_base_unit()
+                   << ")! Please adjust the LCTS set in your input file as appropriate.\n";
             DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             return false;
          }
@@ -1401,13 +1410,15 @@ bool TrickThreadCoordinator::verify_time_constraints(
             ostringstream errmsg;
             errmsg << "The Least Common Time Step (LCTS:"
                    << setprecision( 18 ) << Int64BaseTime::to_seconds( lcts_base_time )
-                   << " seconds) must be greater than or equal to the Trick"
+                   << " seconds, " << lcts_base_time << " " << Int64BaseTime::get_base_unit()
+                   << ") must be greater than or equal to the Trick"
                    << " software frame time (" << setprecision( 18 ) << RT_frame
                    << ( ( RT_frame == 1.0 ) ? " second)" : " seconds)" )
                    << " because Trick Real Time is enabled! One solution is to"
                    << " set the Trick software frame to the same time as the"
                    << " LCTS time of " << setprecision( 18 )
-                   << Int64BaseTime::to_seconds( lcts_base_time ) << " seconds.\n";
+                   << Int64BaseTime::to_seconds( lcts_base_time ) << " seconds ("
+                   << lcts_base_time << " " << Int64BaseTime::get_base_unit() << ").\n";
             DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             return false;
          }
@@ -1417,13 +1428,15 @@ bool TrickThreadCoordinator::verify_time_constraints(
             ostringstream errmsg;
             errmsg << "The Least Common Time Step (LCTS:"
                    << setprecision( 18 ) << Int64BaseTime::to_seconds( lcts_base_time )
-                   << " seconds) must be an integer multiple of the Trick"
+                   << " seconds, " << lcts_base_time << " " << Int64BaseTime::get_base_unit()
+                   << ") must be an integer multiple of the Trick"
                    << " software frame time (" << setprecision( 18 ) << RT_frame
                    << ( ( RT_frame == 1.0 ) ? " second)" : " seconds)" )
                    << " because Trick Real Time is enabled! One solution is to"
                    << " set the Trick software frame to the same time as the"
                    << " LCTS time of " << setprecision( 18 )
-                   << Int64BaseTime::to_seconds( lcts_base_time ) << " seconds.\n";
+                   << Int64BaseTime::to_seconds( lcts_base_time ) << " seconds ("
+                   << lcts_base_time << " " << Int64BaseTime::get_base_unit() << ").\n";
             DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             return false;
          }
@@ -1439,9 +1452,8 @@ bool TrickThreadCoordinator::verify_time_constraints(
          // Time Constraints: (LCTS > 0)
          if ( lcts_base_time <= 0 ) {
             ostringstream errmsg;
-            errmsg << "For this Master federate, the ExCO Least Common"
-                   << " Time Step (LCTS:" << lcts_base_time
-                   << " " << Int64BaseTime::get_base_unit()
+            errmsg << "For this Master federate, the ExCO Least Common Time Step (LCTS:"
+                   << lcts_base_time << " " << Int64BaseTime::get_base_unit()
                    << ") must be greater than zero!\n";
             DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             return false;

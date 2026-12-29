@@ -227,20 +227,20 @@ void ExecutionConfiguration2::pack()
 */
 void ExecutionConfiguration2::unpack()
 {
-   // TODO: Check if we are in freeze or init to do this!
+   // NOTE: The time multiplier specified in the ExCO may have changed,
+   // so disable the time multipler changed callback for the ExCO Int64
+   // time values. This is because the Int64 time values received are
+   // already using the logical_time_multiplier base time resolution and
+   // calling the handler would change the value to something invalid.
+   disable_time_multiplier_changed_handler();
 
-   // WARNING: Because the time multiplier specififed in the ExCO may have
-   // changed, make a copy of any Int64 times we received in the ExCO that
-   // are already in the new logical_time_multiplier base time. The time
-   // multiplier change callbacks will be called and will rescale the times,
-   // which will need to be restored after setting the new time multiplier.
-   int64_t const lcts = this->least_common_time_step;
+   // Set the multiplier and also scale the Trick tics multiplier.
+   federate->get_time_management_service()->set_HLA_base_time_multiplier(
+      get_exco_base_time_multiplier(),
+      true );
 
-   federate->get_time_management_service()->set_HLA_base_time_multiplier_and_scale_trick_tics( get_exco_base_time_multiplier() );
-
-   // Restore the LCTS value we received that is already using the
-   // logical_time_multiplier base time resolution.
-   this->least_common_time_step = lcts; // cppcheck-suppress [redundantAssignment]
+   // Enable the time multiplier changed callbacks for this class.
+   enable_time_multiplier_changed_handler();
 
    // Call the parent implementation.
    ExecutionConfiguration::unpack();

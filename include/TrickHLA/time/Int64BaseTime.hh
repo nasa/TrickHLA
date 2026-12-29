@@ -96,6 +96,11 @@ class Int64BaseTime
     *  @return A string representing the specified unit. */
    static std::string const get_base_unit_enum_string( HLABaseTimeEnum const unit );
 
+   /*! @brief Get the multiplier for the specififed unit enumeration value.
+    *  @param unit The base time unit.
+    *  @return The multipler integer representing the specified unit. */
+   static int64_t get_multiplier_for_unit_enum( HLABaseTimeEnum const unit );
+
    /*! @brief The base time multiplier.
     *  @return The base time multiplier. */
    static int64_t get_base_time_multiplier()

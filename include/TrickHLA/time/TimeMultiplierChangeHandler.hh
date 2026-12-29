@@ -70,6 +70,25 @@ class TimeMultiplierChangeHandler
       int64_t const prev_time_multiplier,
       int64_t const time_multiplier ) = 0;
 
+   /*! @brief Is the time multipler changed handler enabled.
+    *  @return True if enabled, false otherwise. */
+   bool is_time_multiplier_changed_handler_enabled()
+   {
+      return enable_handler;
+   }
+
+   /*! @brief Enable the time multipler changed handler. */
+   void enable_time_multiplier_changed_handler()
+   {
+      enable_handler = true;
+   }
+
+   /*! @brief Disable the time multipler changed handler. */
+   void disable_time_multiplier_changed_handler()
+   {
+      enable_handler = false;
+   }
+
   protected:
    /*! @brief Calculate the base time given the new time multiplier.
     *  @param base_time The base time for the given time multiplier.
@@ -80,6 +99,8 @@ class TimeMultiplierChangeHandler
       int64_t const base_time,
       int64_t const time_multiplier,
       int64_t const new_time_multiplier );
+
+   bool enable_handler; /**<  @trick_units{--} Flag to enable or disable this handler. */
 
   private:
    // Do not allow the copy constructor or assignment operator.

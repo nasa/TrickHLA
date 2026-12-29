@@ -493,7 +493,8 @@ class Federate : public CheckpointConversionBase
     *  @param base_time_unit HLA base time unit. */
    void set_HLA_base_time_unit_and_scale_trick_tics( HLABaseTimeEnum const base_time_unit )
    {
-      time_management_service.set_HLA_base_time_unit_and_scale_trick_tics( base_time_unit );
+      // Set the value and also scall the Trick tics multiplier.
+      time_management_service.set_HLA_base_time_unit( base_time_unit, true );
    }
 
    /*! @brief Wait for a HLA time-advance grant. */
