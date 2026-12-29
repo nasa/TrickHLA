@@ -419,7 +419,8 @@ void TimeManagementServices::set_HLA_base_time_multiplier(
    // if the following holds: Tgrant * Mnew / Mold > Tgrant
    // Simplifies to: Mnew > Mold
    if ( ( multiplier > Int64BaseTime::get_base_time_multiplier() )
-        || ( ( granted_time == 0LL ) && ( multiplier < Int64BaseTime::get_base_time_multiplier() ) ) ) {
+        || ( ( granted_time.get_base_time() == 0LL )
+             && ( multiplier < Int64BaseTime::get_base_time_multiplier() ) ) ) {
 
       set_time_multiplier( Int64BaseTime::get_base_time_multiplier(), multiplier );
 
@@ -435,7 +436,8 @@ void TimeManagementServices::set_HLA_base_time_multiplier(
       // Modify the lookahead value with the RTI-Ambassador.
       modify_lookahead_with_RTI();
 
-   } else if ( ( granted_time != 0LL ) && ( multiplier < Int64BaseTime::get_base_time_multiplier() ) ) {
+   } else if ( ( granted_time.get_base_time() != 0LL )
+               && ( multiplier < Int64BaseTime::get_base_time_multiplier() ) ) {
       ostringstream errmsg;
       errmsg << "The new time multiplier (" << multiplier
              << ") cannot be less than the current time multiplier ("
