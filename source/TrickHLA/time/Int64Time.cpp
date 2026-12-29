@@ -39,6 +39,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/HLAStandardSupport.hh"
 #include "TrickHLA/time/Int64BaseTime.hh"
 #include "TrickHLA/time/Int64Time.hh"
+#include "TrickHLA/time/TimeMultiplierChangeHandler.hh"
 
 // C++11 deprecated dynamic exception specifications for a function so we need
 // to silence the warnings coming from the IEEE 1516 declared functions.
@@ -105,9 +106,10 @@ Int64Time::Int64Time(
  */
 Int64Time::Int64Time(
    Int64Time const &value )
-   : hla_time( value.get_base_time() )
+   : TimeMultiplierChangeHandler(),
+     hla_time( value.get_base_time() )
 {
-   return;
+   this->enable_handler = value.enable_handler;
 }
 
 /*!
