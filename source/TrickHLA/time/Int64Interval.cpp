@@ -105,7 +105,8 @@ Int64Interval::Int64Interval(
  */
 Int64Interval::Int64Interval(
    Int64Interval const &value )
-   : hla_interval( value.get_base_time() )
+   : TimeMultiplierChangeHandler(),
+     hla_interval( value.get_base_time() )
 {
    this->enable_handler = value.enable_handler;
 }
