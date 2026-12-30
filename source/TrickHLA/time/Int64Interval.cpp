@@ -49,17 +49,16 @@ NASA, Johnson Space Center\n
 #   pragma GCC diagnostic ignored "-Wdeprecated"
 #endif
 
-// HLA include files.
+// HLA includes.
+#include "RTI/time/HLAinteger64Interval.h"
+
 #if defined( IEEE_1516_2025 )
 #   include "RTI/time/LogicalTimeInterval.h"
 #else
 #   include "RTI/LogicalTimeInterval.h"
-#endif // IEEE_1516_2025
-#include "RTI/time/HLAinteger64Interval.h"
 
-#if defined( IEEE_1516_2010 )
 #   pragma GCC diagnostic pop
-#endif
+#endif // IEEE_1516_2025
 
 using namespace RTI1516_NAMESPACE;
 using namespace std;

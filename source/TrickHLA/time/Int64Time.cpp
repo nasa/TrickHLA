@@ -49,6 +49,7 @@ NASA, Johnson Space Center\n
 #   pragma GCC diagnostic ignored "-Wdeprecated"
 #endif
 
+// HLA includes.
 #include "RTI/VariableLengthData.h"
 #include "RTI/time/HLAinteger64Time.h"
 
