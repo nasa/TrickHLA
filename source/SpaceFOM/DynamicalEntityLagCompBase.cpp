@@ -283,8 +283,8 @@ void DynamicalEntityLagCompBase::receive_lag_compensation()
       }
    }
    if ( inertia_attr->is_received() ) {
-      // Compute the inverse of the inertia matrix.  If this fails, the
-      // inverse matrix will be set to all zeros.  This will zero out any
+      // Compute the inverse of the inertia matrix. If this fails, the
+      // inverse matrix will be set to all zeros. This will zero out any
       // torque affects in the lag compensation dynamics.
       if ( dm_invert_symm( this->inertia_inv, this->inertia ) != TM_SUCCESS ) {
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Singular inertia matrix! Inversion failed!\n", MSG_WARNING );
@@ -308,7 +308,7 @@ void DynamicalEntityLagCompBase::receive_lag_compensation()
 void DynamicalEntityLagCompBase::bypass_send_lag_compensation()
 {
    // When lag compensation is present but disabled, we still need to copy
-   // the working data into the packing data.  This makes sure that the
+   // the working data into the packing data. This makes sure that the
    // current working state is packed.
    de_entity.pack_from_working_data();
    return;
@@ -320,7 +320,7 @@ void DynamicalEntityLagCompBase::bypass_send_lag_compensation()
 void DynamicalEntityLagCompBase::bypass_receive_lag_compensation()
 {
    // When lag compensation is present but disabled, we still need to copy
-   // the packing data back into the working data.  This makes sure that the
+   // the packing data back into the working data. This makes sure that the
    // working state is updated from the received packing data.
    de_entity.unpack_into_working_data();
    return;

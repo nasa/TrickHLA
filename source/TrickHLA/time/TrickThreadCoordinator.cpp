@@ -1410,7 +1410,7 @@ bool TrickThreadCoordinator::verify_time_constraints(
                    << ") because Trick Real Time is enabled! One solution is to"
                    << " set the Trick software frame to the same time as the"
                    << " LCTS time of " << StringUtilities::format_time( lcts_base_time )
-                   << ".\n";
+                   << "\n";
             DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             return false;
          }

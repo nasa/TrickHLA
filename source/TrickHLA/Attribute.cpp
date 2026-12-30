@@ -231,7 +231,7 @@ void Attribute::initialize(
       ostringstream errmsg;
       errmsg << "Unexpected nullptr encoder for Trick variable '"
              << get_trick_name() << "' with an 'rti_encoding' value of "
-             << encoding_enum_to_string( rti_encoding ) << ".\n";
+             << encoding_enum_to_string( rti_encoding ) << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 

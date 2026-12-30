@@ -1083,7 +1083,7 @@ void ExecutionControl::pre_multi_phase_init_processes()
       string restore_label;
       StringUtilities::to_string( restore_label, save_restore_service->restore_get_label() );
       ostringstream errmsg;
-      errmsg << "Only a Master federate can initiate an HLA Restore.  Restore label specified: "
+      errmsg << "Only a Master federate can initiate an HLA Restore. Restore label specified: "
              << restore_label << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
@@ -1872,7 +1872,7 @@ bool ExecutionControl::process_execution_control_updates()
                 << StringUtilities::format_time( Int64Interval( this->least_common_time_step ) )
                 << " to a new LCTS value of "
                 << StringUtilities::format_time( Int64Interval( ExCO->get_least_common_time_step() ) )
-                << ".\n";
+                << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
 

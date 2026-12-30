@@ -161,7 +161,7 @@ bool RefFrameTree::build_transform(
       return ( false );
    }
 
-   // Check for the degenerate case.  If the source frame is the express frame
+   // Check for the degenerate case. If the source frame is the express frame
    // then the transformation is an identity transformation.
    // NOTE: this case is captured below but we can handle it here trivially.
    if ( source_frame == express_frame ) {
@@ -177,7 +177,7 @@ bool RefFrameTree::build_transform(
    }
 
    // Check for the trivial case where the source frame's parent is already
-   // the desired express frame.  In this case, the source is the transform.
+   // the desired express frame. In this case, the source is the transform.
    // NOTE: this case is captured below but we can handle it here trivially.
    if ( source_frame->parent_frame == express_frame ) {
 
@@ -189,7 +189,7 @@ bool RefFrameTree::build_transform(
    }
 
    //------------------------------------------------------------------------
-   // This is not one of the above trivial cases.  So, proceed with the
+   // This is not one of the above trivial cases. So, proceed with the
    // general case by iterating through the transform path accumulating
    // the transformation data from the source to the express frame.
    //------------------------------------------------------------------------
@@ -212,7 +212,7 @@ bool RefFrameTree::build_transform(
    // Now iterate through the remainder of the path vector.
    for ( ++path_itr; path_itr < path.end(); ++path_itr ) {
 
-      // Copy the out data transformed into the in data.  This will effectively
+      // Copy the out data transformed into the in data. This will effectively
       // chain the transformations together by accumulation on each subsequent
       // loop.
       in_frame_data.copy( out_frame_data );

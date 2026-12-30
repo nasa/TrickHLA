@@ -5,11 +5,11 @@
 form of a Directed Acyclic Graph (DAG) called a Labeled Rooted Tree.
 
 This is the base implementation for specialized Directed Acyclic Graph (DAG)
-referred to as a Labeled Rooted Tree (LRTree).  In addition to the acyclic
+referred to as a Labeled Rooted Tree (LRTree). In addition to the acyclic
 characteristic of a DAG, the LRTree has a single defined root/top/bottom node
-that defines the 'start' of the tree.  The root node will not have a parent
+that defines the 'start' of the tree. The root node will not have a parent
 node; all other nodes will reference a single parent node that must also be in
-the LRTree.  The resulting hierarchical tree will insure that one and only
+the LRTree. The resulting hierarchical tree will insure that one and only
 one path exists through the LRTree connecting any two nodes.
 
 This construct will be use in the SpaceFOM as the basis for the node Tree.
@@ -107,7 +107,7 @@ bool LRTreeNodeBase::set_root(
          this->is_root_node = true;
          return ( true );
       } else {
-         // Parent frame is not null.  Automatic fail.
+         // Parent frame is not null. Automatic fail.
          // Note that we DO NOT change the is_root_node state.
          return ( false );
       }
@@ -124,7 +124,7 @@ bool LRTreeNodeBase::set_root(
 
       } else {
 
-         // Parent frame is nullptr.  Automatic fail.
+         // Parent frame is nullptr. Automatic fail.
          // Note that we DO NOT change the is_root_node state.
          return ( false );
       }

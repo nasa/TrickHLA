@@ -348,7 +348,7 @@ void ObjectServices::receive_init_data()
             if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJ_SERVICES ) ) {
                ostringstream msg;
                msg << "Waiting for '" << objects[n].get_name() << "', and marked as "
-                   << ( objects[n].is_required() ? "REQUIRED" : "not required" ) << ".\n";
+                   << ( objects[n].is_required() ? "REQUIRED" : "not required" ) << "\n";
                DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
 
@@ -386,7 +386,7 @@ void ObjectServices::receive_init_data()
                      print_timer.reset();
                      ostringstream msg;
                      msg << "Waiting for '" << objects[n].get_name() << "', and marked as "
-                         << ( objects[n].is_required() ? "REQUIRED" : "not required" ) << ".\n";
+                         << ( objects[n].is_required() ? "REQUIRED" : "not required" ) << "\n";
                      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
                   }
                }
@@ -407,7 +407,7 @@ void ObjectServices::receive_init_data()
             if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJ_SERVICES ) ) {
                ostringstream msg;
                msg << "Received nothing for '" << objects[n].get_name() << "', and marked as "
-                   << ( objects[n].is_required() ? "REQUIRED" : "not required" ) << ".\n";
+                   << ( objects[n].is_required() ? "REQUIRED" : "not required" ) << "\n";
                DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
          }
@@ -468,7 +468,7 @@ void ObjectServices::receive_init_data(
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJ_SERVICES ) ) {
             ostringstream msg;
             msg << "Waiting for '" << instance_name << "', and marked as "
-                << ( obj->is_required() ? "REQUIRED" : "not required" ) << ".\n";
+                << ( obj->is_required() ? "REQUIRED" : "not required" ) << "\n";
             DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
 
@@ -506,7 +506,7 @@ void ObjectServices::receive_init_data(
                   print_timer.reset();
                   ostringstream msg;
                   msg << "Waiting for '" << instance_name << "', and marked as "
-                      << ( obj->is_required() ? "REQUIRED" : "not required" ) << ".\n";
+                      << ( obj->is_required() ? "REQUIRED" : "not required" ) << "\n";
                   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
                }
             }
@@ -527,7 +527,7 @@ void ObjectServices::receive_init_data(
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJ_SERVICES ) ) {
             ostringstream msg;
             msg << "Received nothing for '" << instance_name << "', and marked as "
-                << ( obj->is_required() ? "REQUIRED" : "not required" ) << ".\n";
+                << ( obj->is_required() ? "REQUIRED" : "not required" ) << "\n";
             DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
       }
@@ -636,7 +636,7 @@ void ObjectServices::object_instance_name_reservation_failed(
    msg << "For Object '" << name_str << "', please check your input or modified data"
        << " files to make sure the  object instance name is unique, no duplicates,"
        << " within the Federation. For  example, try using fed_name.object_FOM_name"
-       << " for the object instance name.  Also, an object should be owned by only"
+       << " for the object instance name. Also, an object should be owned by only"
        << " one Federate so one common mistake is  to have the 'create_HLA_instance'"
        << " flag for the same object being set to true for more than one Federate.\n";
    DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );

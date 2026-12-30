@@ -157,7 +157,7 @@ void Parameter::initialize(
       ostringstream errmsg;
       errmsg << "Unexpected nullptr encoder for Trick variable '"
              << get_trick_name() << "' with an 'rti_encoding' value of "
-             << rti_encoding << ".\n";
+             << rti_encoding << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
@@ -211,7 +211,7 @@ void Parameter::initialize(
       ostringstream errmsg;
       errmsg << "Unexpected nullptr encoder for Trick variable '"
              << attr->name << "' with an 'rti_encoding' value of "
-             << rti_encoding << ".\n";
+             << rti_encoding << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 

@@ -249,7 +249,7 @@ bool DynamicalEntityConditionalBase::should_send(
    } else {
 
       // We did not find the attribute in the DynamicalEntity, so now check the
-      // PhysicalEntity.  This call will terminate with an error message if
+      // PhysicalEntity. This call will terminate with an error message if
       // the attribute still isn't found.
       if ( PhysicalEntityConditionalBase::should_send( attr ) ) {
 

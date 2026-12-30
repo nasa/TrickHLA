@@ -392,7 +392,7 @@ bool RefFrameBase::set_root(
             return ( false );
          }
 
-      } // Parent frame is not null.  Automatic fail.
+      } // Parent frame is not null. Automatic fail.
       else {
          // Note that we DO NOT change the is_root_node state.
          return ( false );
@@ -416,7 +416,7 @@ bool RefFrameBase::set_root(
          }
 
       } else {
-         // Parent frame is nullptr.  Automatic fail.
+         // Parent frame is nullptr. Automatic fail.
 
          // Note that we DO NOT change the is_root_node state.
          return ( false );

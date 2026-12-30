@@ -2,7 +2,7 @@
 @file SpaceFOM/DynamicalEntityData.cpp
 @ingroup SpaceFOM
 @brief A simple structure that contains the date fields required to encode
-and decode a SISO Space Reference FOM DynamicalEntity data type.  Note: this
+and decode a SISO Space Reference FOM DynamicalEntity data type. Note: this
 does not include the PhysicalEntity data.
 
 @copyright Copyright 2025 United States Government as represented by the

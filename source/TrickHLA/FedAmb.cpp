@@ -801,7 +801,7 @@ void FedAmb::reflectAttributeValues(
 
    // If the HLA Object Instance is found in the list of TrickHLA Object
    // Instances then this is to be processed as a federate recognized/defined
-   // object instance.  Queue the data and return.
+   // object instance. Queue the data and return.
    if ( trickhla_obj != nullptr ) {
       if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
@@ -818,8 +818,8 @@ void FedAmb::reflectAttributeValues(
    }
 
    // If we get here, then this isn't a federate recognized/defined object
-   // instance.  Now we check to see if it is a joined federate MOM object
-   // instance.  We use these to process joined federate data.
+   // instance. Now we check to see if it is a joined federate MOM object
+   // instance. We use these to process joined federate data.
    if ( ( federate != nullptr ) && federate->is_joined_federate_by_object_handle( objectInstance ) ) {
 
       if ( save_restore_service->restore_state == THLARestoreProcessEnum::RESTORE_CHECKPOINT

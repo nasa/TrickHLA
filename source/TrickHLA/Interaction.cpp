@@ -157,9 +157,9 @@ void Interaction::initialize(
    // Make sure we have a valid object FOM name.
    if ( FOM_name.empty() ) {
       ostringstream errmsg;
-      errmsg << "Missing Interaction FOM Name."
-             << " Please check your input or modified-data files to make sure the"
-             << " Interaction FOM name is correctly specified.\n";
+      errmsg << "Missing Interaction FOM Name. Please check your input"
+             << " or modified-data files to make sure the Interaction FOM"
+             << " name is correctly specified.\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 

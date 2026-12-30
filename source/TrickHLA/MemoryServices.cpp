@@ -140,7 +140,7 @@ wchar_t *MemoryServices::cwstrdup(
    std::size_t const len  = std::strlen( input ) + 1; // flawfinder: ignore
    std::size_t       size = ( len <= INT_MAX ) ? (int)len : INT_MAX;
 
-   /** @li Allocate the duplicate character string */
+   /** @li Allocate the duplicate character string. */
    wchar_t *destination = nullptr;
    destination          = MemoryServices::declare_var( destination, "", 0, "", 1, &size );
 
@@ -154,7 +154,7 @@ wchar_t *MemoryServices::cwstrdup(
       }
    }
 
-   /** @li Return the address of the new allocation.*/
+   /** @li Return the address of the new allocation. */
    return destination;
 }
 
@@ -164,13 +164,13 @@ wchar_t *MemoryServices::cwstrdup(
    std::size_t const len  = std::wcslen( input ) + 1; // flawfinder: ignore
    std::size_t       size = ( len <= INT_MAX ) ? (int)len : INT_MAX;
 
-   /** @li Allocate the duplicate character string */
+   /** @li Allocate the duplicate character string. */
    wchar_t *destination = nullptr;
    destination          = MemoryServices::declare_var( destination, "", 0, "", 1, &size );
 
    if ( destination != nullptr ) {
       /** @li Copy the contents of the original character string to the duplicate. */
-      /** @li Return the address of the new allocation.*/
+      /** @li Return the address of the new allocation. */
       /** Protect against possible buffer overflow. */
       std::wcsncpy( destination, input, size - 1 ); // flawfinder: ignore
       destination[size - 1] = L'\0';

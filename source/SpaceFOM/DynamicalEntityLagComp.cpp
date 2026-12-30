@@ -141,9 +141,9 @@ void DynamicalEntityLagComp::load()
 
    /*************************************************************************
     * Note: We are not accounting for the time rate of change of the mass
-    * properties in these equations.  We could add in the equations for both
+    * properties in these equations. We could add in the equations for both
     * mass and inertia but, with the exception of launch and ascent cases,
-    * they will probably contribute little to the dynamics.  If these are
+    * they will probably contribute little to the dynamics. If these are
     * needed, the state vector will have to be expanded by at least 7 for
     * the mass and the symmetric inertia terms, total of 20 (13+7).
     *************************************************************************/

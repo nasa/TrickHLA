@@ -203,24 +203,24 @@ void JEODPhysicalInterface::unpack_into_working_data()
 
    // If the HLA attribute has changed and is remotely owned (i.e. is
    // coming from another federate) then override our simulation state with the
-   // incoming value.  If we locally own the attribute then we do not want to
-   // override it's value.  If we did not do this check then we would be
+   // incoming value. If we locally own the attribute then we do not want to
+   // override it's value. If we did not do this check then we would be
    // overriding state of something we own and publish with whatever value
    // happen to be in the local variable, which would cause data corruption of
-   // the state.  We always need to do this check because ownership transfers
+   // the state. We always need to do this check because ownership transfers
    // could happen at any time or the data could be at a different rate.
 
    // Set the reference frame name and parent frame name.
    if ( name_attr->is_received() ) {
       // NOTE: We don't currently support renaming a MassPointState for JEOD
-      // based applications.  The changed name is updated in the
+      // based applications. The changed name is updated in the
       // PhysicalInterfaceBase name attribute but we do not do anything with
       // it now.
    }
 
    if ( parent_attr->is_received() ) {
       // NOTE: We don't currently support reparenting a MassPointState for JEOD
-      // based applications.  The changed parent name is updated in the
+      // based applications. The changed parent name is updated in the
       // PhysicalInterfaceBase but the MassPointState parent name is
       // ignored for now.
    }

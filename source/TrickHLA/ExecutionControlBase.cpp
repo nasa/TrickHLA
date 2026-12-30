@@ -111,8 +111,8 @@ using namespace RTI1516_NAMESPACE;
 using namespace std;
 using namespace TrickHLA;
 
-// Access the default time lines.  These are used to provide working initial
-// timelines by default.  These can be reassigned in either the S_define,
+// Access the default time lines. These are used to provide working initial
+// timelines by default. These can be reassigned in either the S_define,
 // default_data, or input file.
 namespace TrickHLA
 {
@@ -979,7 +979,7 @@ void ExecutionControlBase::set_master(
 /*!
  *  @job_class{scheduled}
  *  @details The default behavior is to use the current granted time as the
- *  Save label.  This can be overridden in any extending ExecutionControl
+ *  Save label. This can be overridden in any extending ExecutionControl
  *  class.
  */
 wstring ExecutionControlBase::generate_save_label()
@@ -1048,7 +1048,7 @@ void ExecutionControlBase::save_process()
    switch ( save_restore_service->save_state ) {
 
       case THLASaveProcessEnum::SAVE_NONE:
-         // Save has not been initiated.  So, just proceed without action.
+         // Save has not been initiated. So, just proceed without action.
          break;
 
       case THLASaveProcessEnum::SAVE_INITIATED:
@@ -1095,13 +1095,13 @@ void ExecutionControlBase::save_process()
          break;
 
       case THLASaveProcessEnum::SAVE_CHECKPOINT:
-         // THe save call initiates the Trick check point.  This routine will
+         // THe save call initiates the Trick check point. This routine will
          // check to see if the checkpoint succeeds of fails.
          save_restore_service->save_check_checkpoint();
          break;
 
       case THLASaveProcessEnum::SAVE_IN_PROGRESS:
-         // A Save is in progress.  This routine checks status while waiting for
+         // A Save is in progress. This routine checks status while waiting for
          // the save to complete.
          save_restore_service->save_in_progress_check();
          break;
@@ -1143,11 +1143,11 @@ void ExecutionControlBase::save_process()
          break;
 
       case THLASaveProcessEnum::SAVE_UNSUPPORTED:
-         // Save is not supported.  So, just proceed without action.
+         // Save is not supported. So, just proceed without action.
          break;
 
       default:
-         // Unknown Save state.  This is bad, so exit with error.
+         // Unknown Save state. This is bad, so exit with error.
          ostringstream errmsg;
          errmsg << "Unknown Save state ("
                 << static_cast< int >( save_restore_service->save_state ) << ")\n";
@@ -1321,7 +1321,7 @@ void ExecutionControlBase::restore_process()
    switch ( save_restore_service->restore_state ) {
 
       case THLARestoreProcessEnum::RESTORE_NONE:
-         // Restore process has not been activated.  So, just proceed without action.
+         // Restore process has not been activated. So, just proceed without action.
          break;
 
       case THLARestoreProcessEnum::RESTORE_ACTIVATE:
@@ -1354,13 +1354,13 @@ void ExecutionControlBase::restore_process()
          break;
 
       case THLARestoreProcessEnum::RESTORE_REQUEST_SUCCEEDED:
-         // The Restore request succeeded.  This is a transient phase as a
+         // The Restore request succeeded. This is a transient phase as a
          // FedAmb::federationRestoreBegun() callback should follow shortly.
          this->restore_waiting_for_begun();
          break;
 
       case THLARestoreProcessEnum::RESTORE_BEGUN:
-         // The Federation wide Restore has begun.  This is also a transient phase as
+         // The Federation wide Restore has begun. This is also a transient phase as
          // an FedAmb::initiateFederateRestore() callback should follow shortly.
          this->restore_waiting_for_initiated();
          break;
@@ -1378,8 +1378,8 @@ void ExecutionControlBase::restore_process()
          break;
 
       case THLARestoreProcessEnum::RESTORE_WAITING_COMPLETION:
-         // The federate Restore is in progress.  This routine checks status
-         // while waiting for the restore to complete.  This phase is entered
+         // The federate Restore is in progress. This routine checks status
+         // while waiting for the restore to complete. This phase is entered
          // upon receiveing the FedAmb::initiateFederateRestore() callback and
          // persists until we receive the FedAmb::federationRestored() callback.
          this->restore_waiting_for_completion();
@@ -1411,11 +1411,11 @@ void ExecutionControlBase::restore_process()
          break;
 
       case THLARestoreProcessEnum::RESTORE_UNSUPPORTED:
-         // Restore is not supported.  So, just proceed without action.
+         // Restore is not supported. So, just proceed without action.
          break;
 
       default:
-         // Unknown Restore state.  This is bad, so exit with error.
+         // Unknown Restore state. This is bad, so exit with error.
          ostringstream errmsg;
          errmsg << "Unknown Restore state = "
                 << static_cast< int >( save_restore_service->restore_state ) << "\n";
@@ -1771,7 +1771,7 @@ void ExecutionControlBase::checkpoint_preload()
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Preparing to load a checkpoint.\n" );
    }
 
-   // Free any resources allocated for a previous checkpoint.  We do this
+   // Free any resources allocated for a previous checkpoint. We do this
    // to help the Trick MemoryManager when resetting memory.
    federate->free_converted_data_for_checkpoint();
 
@@ -1786,7 +1786,7 @@ void ExecutionControlBase::checkpoint_preload()
  */
 void ExecutionControlBase::checkpoint_restart()
 {
-   // Make sure to reset the Save state.  Otherwise, the Freeze loop
+   // Make sure to reset the Save state. Otherwise, the Freeze loop
    // SaveRestoreServices::save_process routine will pickup wherever the Save
    // process was when the checkpoint file was generateed.
    if ( save_restore_service->save_state != THLASaveProcessEnum::SAVE_NONE ) {

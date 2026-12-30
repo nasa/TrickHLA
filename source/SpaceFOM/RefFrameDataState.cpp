@@ -166,7 +166,7 @@ bool RefFrameDataState::transform_to_parent(
 
    //**************************************************************************
    // Transform this frame expressed in its current native frame into another
-   // specified frame.  Here, it is assumed that 'to' frame is the parent of
+   // specified frame. Here, it is assumed that 'to' frame is the parent of
    // this frame.
    // See the Reference Frame Transformations section of the SpaceFOM
    // (Appendix E - E.4).
@@ -174,7 +174,7 @@ bool RefFrameDataState::transform_to_parent(
 
    //**************************************************************************
    // Note: All frames are rotationally expressed using a left transformation
-   // quaternion.  This transformation quaternion can be used to transform a
+   // quaternion. This transformation quaternion can be used to transform a
    // vector expressed in the native (child) frame into a vector expressed in
    // a frame's parent frame.
    //**************************************************************************
@@ -183,7 +183,7 @@ bool RefFrameDataState::transform_to_parent(
    // Position computations.
    //
    // Transform this frame's position vector expressed in its current native
-   // frame into the desired express frame.  This is still a vector
+   // frame into the desired express frame. This is still a vector
    // from the origin of the original parent frame to this frame's origin
    // but expressed in the express frame coordinates.
    frame_to.state.att.transform_vector( this->state.pos, r_frm_e );
@@ -193,7 +193,7 @@ bool RefFrameDataState::transform_to_parent(
 
    // Compute the attitude of this frame in the express frame.
    // Frame rotations and transformations can be accumulated through quaternion
-   // multiplication.  Note q_02 = q_12 * q_01
+   // multiplication. Note q_02 = q_12 * q_01
    frame_out->state.att.multiply( frame_to.state.att, this->state.att );
 
    //
@@ -214,7 +214,7 @@ bool RefFrameDataState::transform_to_parent(
 
    // Compute this frame's angular velocity wrt the express frame.
    // NOTE: Angular velocity is expressed in the 'body' frame, not the parent
-   // frame.  Transform the express frame's angular velocity into this 'body'
+   // frame. Transform the express frame's angular velocity into this 'body'
    // frame.
    state.att.conjugate_transform_vector( frame_to.state.ang_vel, w_e_t );
    // Add the rotational velocity of the this frame to the angular velocity
@@ -294,7 +294,7 @@ bool RefFrameDataState::transform_to_child(
 
    //**************************************************************************
    // Transform this frame expressed in its current native frame into another
-   // specified frame.  Here, it is assumed that 'to' frame is the child of
+   // specified frame. Here, it is assumed that 'to' frame is the child of
    // this frame.
    // See the Reference Frame Transformations section of the SpaceFOM
    // (Appendix E - E.4.2).
@@ -302,9 +302,9 @@ bool RefFrameDataState::transform_to_child(
 
    //**************************************************************************
    // Note: All frames are rotationally expressed using a left transformation
-   // quaternion.  This transformation quaternion can be used to transform a
+   // quaternion. This transformation quaternion can be used to transform a
    // vector expressed in the native (child) frame into a vector expressed in
-   // a frame's parent frame.  As a consequence of quaternion mathematics, the
+   // a frame's parent frame. As a consequence of quaternion mathematics, the
    // conjugate of the transformation quaternion can be used to transform a
    // vector expressed in the parent frame into a vector expressed in the
    // native (child) frame.
@@ -323,7 +323,7 @@ bool RefFrameDataState::transform_to_child(
 
    // Compute the conjugate of the express frame transformation quaternion.
    // Note that the express frame's parent is this frame or we would not be
-   // calling this function.  The conjugate of attitude quaternion of the
+   // calling this function. The conjugate of attitude quaternion of the
    // express frame with respect to its parent frame (this) is the same
    // as the attitude quaterion of this frame with respect to the express frame.
    QuaternionData q_c_p;
@@ -331,7 +331,7 @@ bool RefFrameDataState::transform_to_child(
 
    // Compute the attitude of the output frame in the express frame.
    // Frame rotations and transformations can be accumulated through quaternion
-   // multiplication.  Note q_02 = q_12 * q_01
+   // multiplication. Note q_02 = q_12 * q_01
    frame_out->state.att.multiply( q_c_p, this->state.att );
 
    //
@@ -352,7 +352,7 @@ bool RefFrameDataState::transform_to_child(
 
    // Compute output frame's angular velocity.
    // NOTE: Angular velocity is expressed in the 'body' frame, not the parent
-   // frame.  Transform the express frame's angular velocity into the output
+   // frame. Transform the express frame's angular velocity into the output
    // 'body' frame.
    frame_out->state.att.transform_vector( frame_to.state.ang_vel, w_e_bdy );
 
@@ -387,7 +387,7 @@ bool RefFrameDataState::transform_to_child(
 
    // Compute output frame's angular acceleration.
    // NOTE: Angular acceleration is expressed in the 'body' frame, not the
-   // parent frame.  Transform the express frame's angular acceleration into
+   // parent frame. Transform the express frame's angular acceleration into
    // the output 'body' frame.
    frame_out->state.att.transform_vector( frame_to.ang_accel, wdot_e_bdy );
 

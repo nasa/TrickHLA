@@ -42,6 +42,7 @@ NASA, Johnson Space Center\n
 namespace TrickHLA
 {
 
+// Forward declarations.
 class TimeManagementServices;
 
 class Int64BaseTime

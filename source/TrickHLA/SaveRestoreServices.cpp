@@ -519,7 +519,7 @@ void SaveRestoreServices::save(
       DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    }
 
-   // Write out the list of currently joined federates.  We do this so that we
+   // Write out the list of currently joined federates. We do this so that we
    // can enforce that only these federates exist when we restore.
    this->write_joined_federates_to_file( this->save_label );
 
@@ -1000,7 +1000,7 @@ bool SaveRestoreServices::read_known_federates_from_file(
       }
    }
 
-   // Sanity check.  There has to be at least 1 federate.
+   // Sanity check. There has to be at least 1 federate.
    if ( num_feds == 0 ) {
       file.close();
       ostringstream errmsg;
@@ -1105,7 +1105,7 @@ bool SaveRestoreServices::read_known_federates_from_file(
       federate->known_federates.push_back( known_federate );
    }
 
-   // We're done reading.  So, close the file.
+   // We're done reading. So, close the file.
    file.close();
 
    // Check for error while reading the known federates file.
@@ -1131,9 +1131,9 @@ bool SaveRestoreServices::read_known_federates_from_file(
              << fed_count << "!\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
 
-      // NOTE that we are NOT clearing the known federates file.  We are just
+      // NOTE that we are NOT clearing the known federates file. We are just
       // informing the user that there was a mismatch between the specified
-      // number of federates and the number read.  We also return false to
+      // number of federates and the number read. We also return false to
       // indicate a discrepency.
 
       return ( false );
@@ -1687,11 +1687,11 @@ void SaveRestoreServices::restore_initiated(
                                       .append( "'\n" ) );
    }
 
-   // Mark the Restore state as initiated.  We need to do this because the Trick checkpoint
-   // process is not thread safe.  This routine is triggered from the FedAmbassador call
-   // back on a separate thread.  Once the checkpoint file name is set below,  Trick will
+   // Mark the Restore state as initiated. We need to do this because the Trick checkpoint
+   // process is not thread safe. This routine is triggered from the FedAmbassador call
+   // back on a separate thread. Once the checkpoint file name is set below,  Trick will
    // automatically start the load checkpoint process at the top of the next Run or Freeze
-   // frame.  The checkpoint preload routine will transition the state to RESTORE_CHECKPOINT
+   // frame. The checkpoint preload routine will transition the state to RESTORE_CHECKPOINT
    // while Trick is loading the checkpoint file.
    restore_state = THLARestoreProcessEnum::RESTORE_INITIATED;
 
@@ -1702,7 +1702,7 @@ void SaveRestoreServices::restore_initiated(
    // 1. The “preload_checkpoint” jobs are called. These job-classes allow you to prepare
    // your sim for a checkpoint-restore, in whatever way you see fit.
    // 2. init_from_checkpoint( <filename> ) is called, which:
-   //    i.  Calls reset_memory to delete all dynamically allocated objects.
+   //    i. Calls reset_memory to delete all dynamically allocated objects.
    //    ii. Calls read_checkpoint( <filename> ) to read, parse, and restore
    //        the state described in the checkpoint file.
    //        • Read the definitions section of the checkpoint file, and allocate all of the
@@ -1713,14 +1713,14 @@ void SaveRestoreServices::restore_initiated(
    //    state. This is where the Federate::checkpoint_restart jobs are called.
    //
    // If this job where in the main Trick thread, we could call the the_cpr->load_checkpoint_job()
-   // directly.  However, that is not the case here.  So we mark the state above and leave
+   // directly. However, that is not the case here. So we mark the state above and leave
    // it to Trick to call.
    //
    // We need to do this because the Trick checkpoint process is not thread safe.
    // This routine is triggered from the FedAmbassador call back on a separate
-   // thread.  Once the checkpoint file name is set above,  Trick will
+   // thread. Once the checkpoint file name is set above,  Trick will
    // automatically start the load checkpoint process at the top of the next Run
-   // or Freeze frame.  The checkpoint preload routine will transition the state
+   // or Freeze frame. The checkpoint preload routine will transition the state
    // to RESTORE_CHECKPOINT while Trick is loading the checkpoint file.
 
    return;
@@ -2119,13 +2119,13 @@ void SaveRestoreServices::restore_failed()
 
    // We don't know what the state of memory is in the simulation.
    // As a result, we cannot count on the TrickHLA shutdown jobs
-   // working as expected.  In fact, they wil most likely generate
-   // a SIGSEGV.  So, we tell TrickHLA to bypass the shutdown jobs
+   // working as expected. In fact, they wil most likely generate
+   // a SIGSEGV. So, we tell TrickHLA to bypass the shutdown jobs
    // that it knows about.
    federate->shutdown_called = true;
 
    // Tell Trick NOT to generate a terminating checkpoint.
-   // This would call the TrickHLA checkpoint jobs.  We DO NOT
+   // This would call the TrickHLA checkpoint jobs. We DO NOT
    // want that.
    the_cpr->set_end_checkpoint( false );
 

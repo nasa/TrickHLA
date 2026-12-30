@@ -90,6 +90,7 @@ NASA, Johnson Space Center\n
 
 namespace TrickHLA
 {
+// Forward declarations.
 class ExecutionConfigurationBase;
 
 enum class THLAReportFormatEnum : uint16_t;
@@ -409,18 +410,18 @@ void Federate::initialize()
 
    /*
     * Set the HLA Save directory for HLA Save and Restore.
-    * This may look like an odd way to set that directory.  However, if the
+    * This may look like an odd way to set that directory. However, if the
     * directory is set in the input file, it will only test for the
-    * existence of the directory.  If it is not set in the input file, it
+    * existence of the directory. If it is not set in the input file, it
     * will pull the defaults from the Trick simulation execution.
     */
    save_restore_service.set_HLA_save_directory( save_restore_service.get_HLA_save_directory() );
 
    /*
     * Set the directory in which to generate the reports.
-    * This may look like an odd way to set that directory.  However, if the
+    * This may look like an odd way to set that directory. However, if the
     * directory is set in the input file, it will only test for the
-    * existence of the directory.  If it is not set in the input file, it
+    * existence of the directory. If it is not set in the input file, it
     * will pull the defaults from the Trick simulation execution.
     */
    reporting_service.set_reports_directory( reporting_service.get_reports_directory() );
@@ -1380,16 +1381,16 @@ bool Federate::is_joined_federate_by_name(
  *  @job_class{scheduled}
  *  @details This function will check the list of joined federates against
  *  the federates in the federates in Federation list received from the MOM
- *  Federation federatesInFederation interface.  It returns true
+ *  Federation federatesInFederation interface. It returns true
  *  if every joined federates has a match against an entry in the
- *  federatesInFederation list.  Otherwise, it will return false.
+ *  federatesInFederation list. Otherwise, it will return false.
  */
 bool Federate::check_joined_federates_match()
 {
    bool success = true;
 
    // The first trivial check is if the number of joined federates is larger
-   // than the federatesInFederation list.  This indicates that there is a
+   // than the federatesInFederation list. This indicates that there is a
    // mismatch between the MOM reported federatesInFederation and the number
    // of federates we have already discovered.
    if ( joined_federates_map.size() > federate_handles.size() ) {
@@ -1410,8 +1411,8 @@ bool Federate::check_joined_federates_match()
          // Get the known federate reference.
          KnownFederate const &joined_federate = map_entry.second;
 
-         // First trivial check for valid federate handle.  If it's not valid,
-         // this this joined federate is not complete.  That's a fail.
+         // First trivial check for valid federate handle. If it's not valid,
+         // this this joined federate is not complete. That's a fail.
          if ( !joined_federate.federate_handle.isValid() ) {
             success = false;
             break;
@@ -1472,9 +1473,9 @@ void Federate::add_known_federate(
  *  @job_class{scheduled}
  *  @details This function will check the list of federate in the Federation
  *  received from the MOM Federation federatesInFederation interface and
- *  compare it to the list of discovered joined federates.  It returns true
+ *  compare it to the list of discovered joined federates. It returns true
  *  if all the federates in the federatesInFederation list match exactly with
- *  discovered and completely filled out joined federates.  Otherwise, it
+ *  discovered and completely filled out joined federates. Otherwise, it
  *  will return false.
  */
 bool Federate::verify_joined_federates()
@@ -1597,14 +1598,14 @@ void Federate::update_joined_federates()
       return;
    }
 
-   // Just return if the joined federate update process has failed.  If the
+   // Just return if the joined federate update process has failed. If the
    // process failed, it needs to be reset before proceeding.
    if ( federate_update_state == THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_FAILED ) {
       return;
    }
 
    // Ask the MOM for the federate names if the the joined federate update
-   // process is active.  Subscribe to Federate names using MOM interface and
+   // process is active. Subscribe to Federate names using MOM interface and
    // request an update.
    if ( federate_update_state == THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_ACTIVATE ) {
 
@@ -1623,9 +1624,9 @@ void Federate::update_joined_federates()
       return;
    }
 
-   // The federatesInFederation list has been received.  Now we will check for
+   // The federatesInFederation list has been received. Now we will check for
    // compatibility between the federates in the federatesInFederation list
-   // against the joined federates.  Depending on the match status, we are
+   // against the joined federates. Depending on the match status, we are
    // either finished or need to wait for more updates.
    if ( federate_update_state == THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_RECEIVED ) {
 
@@ -1646,7 +1647,7 @@ void Federate::update_joined_federates()
       }
 
       // If we have more joined federates than the federatesInFederation list
-      // then something is wrong.  This indicates that there is a mismatch
+      // then something is wrong. This indicates that there is a mismatch
       // between the MOM reported federatesInFederation and the number of
       // federates we have already discovered.
       if ( joined_federates_map.size() > federate_handles.size() ) {
@@ -1661,7 +1662,7 @@ void Federate::update_joined_federates()
       }
 
       // Check if we may have discovered additional federates since the
-      // last update.  Then we need to reactivate the MOM federate interface
+      // last update. Then we need to reactivate the MOM federate interface
       // and wait for all the federates to update.
       if ( check_joined_federates_match() ) {
 
@@ -1751,7 +1752,7 @@ void Federate::update_joined_federates()
       unsubscribe_all_HLAfederate_class_attributes_from_MOM();
 
       // The MOM federate discovery process does not fill in the MOM object
-      // instance names.  We need to get them from the RTI and complete the
+      // instance names. We need to get them from the RTI and complete the
       // information in the joined federates list.
       determine_federate_MOM_object_instance_names();
    }
@@ -1945,7 +1946,7 @@ string Federate::wait_for_required_federates_to_join()
             KnownFederateMap::const_iterator map_iter;
             map_iter = joined_federates_map.find( fed_obj_instance_handle );
             if ( map_iter == joined_federates_map.end() ) {
-               // The matched federate is no longer joined.  Remove it.
+               // The matched federate is no longer joined. Remove it.
                matched_federates.erase( fed_obj_instance_handle );
                joined_federate_change = true;
             }
@@ -1985,9 +1986,9 @@ string Federate::wait_for_required_federates_to_join()
                // Only check against a completely determined joined federate.
                // Federate discovery is separate from the MOM interface that
                // is used to populate the information associated with a
-               // discovered federate.  This means that a federate may be in
+               // discovered federate. This means that a federate may be in
                // the joined federate list without having all it's federate
-               // information complete.  This protects against that.
+               // information complete. This protects against that.
                if ( joined_federate.is_complete() ) {
 
                   if ( is_required_federate( joined_federate.name ) ) {
@@ -2156,7 +2157,7 @@ string Federate::wait_for_required_federates_to_join()
    unsubscribe_all_HLAfederate_class_attributes_from_MOM();
 
    // The MOM federate discovery process does not fill in the MOM object
-   // instance names.  We need to get them from the RTI and complete the
+   // instance names. We need to get them from the RTI and complete the
    // information in the joined federates list.
    determine_federate_MOM_object_instance_names();
 
@@ -2304,7 +2305,7 @@ void Federate::get_joined_federate_handle_set(
    handle_set.clear();
 
    // Iterate through the joined federates map to construct a new set of
-   // joined federates.  This is a convenience function for some HLA calls.
+   // joined federates. This is a convenience function for some HLA calls.
    // nullptr string entries.
    KnownFederateMap::iterator map_iter;
    for ( map_iter = joined_federates_map.begin();

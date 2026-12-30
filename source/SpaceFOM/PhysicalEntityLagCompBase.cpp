@@ -290,7 +290,7 @@ void PhysicalEntityLagCompBase::receive_lag_compensation()
 void PhysicalEntityLagCompBase::bypass_send_lag_compensation()
 {
    // When lag compensation is present but disabled, we still need to copy
-   // the working data into the packing data.  This makes sure that the
+   // the working data into the packing data. This makes sure that the
    // current working state is packed.
    entity.pack_from_working_data();
    return;
@@ -302,7 +302,7 @@ void PhysicalEntityLagCompBase::bypass_send_lag_compensation()
 void PhysicalEntityLagCompBase::bypass_receive_lag_compensation()
 {
    // When lag compensation is present but disabled, we still need to copy
-   // the packing data back into the working data.  This makes sure that the
+   // the packing data back into the working data. This makes sure that the
    // working state is updated from the received packing data.
    entity.unpack_into_working_data();
    return;

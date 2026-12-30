@@ -246,7 +246,7 @@ bool RelStateBase::compute_state(
    // Position computations.
    //
    // Transform the entity position vector expressed in its current frame
-   // (subject) into the desired express frame (target).  This is still a vector
+   // (subject) into the desired express frame (target). This is still a vector
    // from the origin of the subject frame to the entity but expressed
    // in the new target frame coordinates.
    path_transform.state.att.conjugate_transform_vector( entity->state.pos, r_ent_s_t );
@@ -256,7 +256,7 @@ bool RelStateBase::compute_state(
 
    // Compute the entity attitude in the target frame.
    // Frame rotations and transformations can be accumulated through quaternion
-   // multiplication.  Note q_02 = q_12 * q_01
+   // multiplication. Note q_02 = q_12 * q_01
    state.att.multiply( entity->state.att, path_transform.state.att );
 
    //

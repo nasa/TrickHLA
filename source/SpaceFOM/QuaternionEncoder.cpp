@@ -123,7 +123,7 @@ void QuaternionEncoder::encode() // Return: -- Nothing.
 
       // Note that the encode operation above encodes into the encoded_data
       // VariableLengthData instance but into a different data area that the
-      // one set in the constructor above.  So, we have to copy the encoded
+      // one set in the constructor above. So, we have to copy the encoded
       // data into the transmission buffer.
       std::memcpy( buffer, encoded_data.data(), encoded_data.size() ); // flawfinder: ignore
 
@@ -145,7 +145,7 @@ void QuaternionEncoder::encode() // Return: -- Nothing.
 void QuaternionEncoder::decode() // Return: -- Nothing.
 {
 
-   // Decode the quaternion fixed record.  This will decode the incoming data
+   // Decode the quaternion fixed record. This will decode the incoming data
    // directly into the QuaternionData instance passed into the constructor.
    try {
       encoder.decode( encoded_data );

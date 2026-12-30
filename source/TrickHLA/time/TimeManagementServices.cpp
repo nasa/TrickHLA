@@ -143,14 +143,14 @@ TimeManagementServices::TimeManagementServices(
      tara_tag_stats( false )
 {
    // Register the default Simulation and Scenario Timelines with the
-   // Trick Memory Manager.  We need to do this for Trick checkpoint
+   // Trick Memory Manager. We need to do this for Trick checkpoint
    // and load checkpoint to work properly when using the default
-   // timelines.  These will be assigned to the ExecutionControlBase
-   // class in its constructors.  The ExecutionControl instance can
+   // timelines. These will be assigned to the ExecutionControlBase
+   // class in its constructors. The ExecutionControl instance can
    // override these if needed.
 
-   /* Ultimately Trick calls this routine.  It parses the type sepcification
-    * extracts the data that goes into this call.  This is left to show what
+   /* Ultimately Trick calls this routine. It parses the type sepcification
+    * extracts the data that goes into this call. This is left to show what
     * to do if we did not want Trick to parse the type specification.
    int cdims = 1;
    trick_MM->declare_extern_var( &TrickHLA::def_sim_timeline,
@@ -335,7 +335,7 @@ void TimeManagementServices::set_time_advance_granted(
          errmsg << "'" << federate->get_federate_name()
                 << "', IGNORING GRANTED TIME " << StringUtilities::format_time( int64_time )
                 << " because it is less than the requested time "
-                << StringUtilities::format_time( requested_time ) << ".\n";
+                << StringUtilities::format_time( requested_time ) << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
    }
@@ -491,7 +491,7 @@ void TimeManagementServices::scale_trick_tics_to_HLA_base_time_multiplier()
              << tic_value << " in order to support the HLA base unit of '"
              << Int64BaseTime::get_base_unit()
              << "' for the HLA base time multiplier of "
-             << Int64BaseTime::get_base_time_multiplier() << ".\n";
+             << Int64BaseTime::get_base_time_multiplier() << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 }

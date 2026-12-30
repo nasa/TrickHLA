@@ -130,14 +130,14 @@ bool RefFrameData::transform_to_parent(
 
    //**************************************************************************
    // Transform this frame expressed in its current frame (child) into a new
-   // desired frame (parent).  Note that the current frame must match the name
+   // desired frame (parent). Note that the current frame must match the name
    // of the child to parent frame transformation.
    // See the Reference Frame Transformations section of the SpaceFOM
    // (Appendix E).
    //**************************************************************************
 
-   // Check for frame compatibility.  The parent frame name for this frame
-   // must match the name of the transformation.  The parent frame name for
+   // Check for frame compatibility. The parent frame name for this frame
+   // must match the name of the transformation. The parent frame name for
    // the transformation will indicate the new parent frame for the transformed
    // frame.
    if ( this->name != frame_out->name ) {

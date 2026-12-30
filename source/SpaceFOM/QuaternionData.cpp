@@ -232,9 +232,9 @@ void QuaternionData::set_from_transfrom(
     * elements. The sign will be chosen such that the scalar part of the
     * quaternion is non-negative.
     * There are multiple methods to deriving the quaternion based on the
-    * matrix elements.  However, the base algorithm is susceptible to numerical
-    * inaccuracies.  To avoid precision loss, the forms best suited to the
-    * given matrix will be selected.  Method -1 is selected if the trace
+    * matrix elements. However, the base algorithm is susceptible to numerical
+    * inaccuracies. To avoid precision loss, the forms best suited to the
+    * given matrix will be selected. Method -1 is selected if the trace
     * dominates the diagonal elements of the matrix. Method 0 is selected if
     * the T_00 element dominates the trace and the other two elements. Methods
     * 1 and 2 are selected when T_11 or T_22 dominates.

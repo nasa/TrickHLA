@@ -740,7 +740,7 @@ void InteractionServices::convert_data_before_checkpoint()
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_INTER_SERVICES ) ) {
             ostringstream msg;
             msg << "Checkpointing into check_interactions[" << i
-                << "] from interaction index " << item->index << ".\n";
+                << "] from interaction index " << item->index << "\n";
             DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
          check_interactions[i].index            = item->index;
