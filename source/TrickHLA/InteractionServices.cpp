@@ -37,7 +37,6 @@ NASA, Johnson Space Center\n
 // System includes.
 #include <climits>
 #include <cstring>
-#include <iomanip>
 #include <sstream>
 #include <string>
 // IWYU pragma: no_include <_string.h>
@@ -674,7 +673,7 @@ void InteractionServices::receive_interaction(
                   _time.set( theTime );
                   ostringstream msg;
                   msg << "ID:" << handle << ", HLA-time:"
-                      << setprecision( 18 ) << _time.get_time_in_seconds() << "\n";
+                      << StringUtilities::format_time( _time ) << "\n";
                   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
                } else {
                   ostringstream msg;

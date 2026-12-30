@@ -39,6 +39,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/time/Int64BaseTime.hh"
 #include "TrickHLA/time/Int64Interval.hh"
 #include "TrickHLA/time/TimeMultiplierChangeHandler.hh"
+#include "TrickHLA/utils/StringUtilities.hh"
 
 // C++11 deprecated dynamic exception specifications for a function so we need
 // to silence the warnings coming from the IEEE 1516 declared functions.
@@ -140,7 +141,7 @@ bool Int64Interval::is_zero() const
 wstring Int64Interval::to_wstring() const
 {
    ostringstream msg;
-   msg << "Int64Interval<" << get_time_in_seconds() << ">";
+   msg << "Int64Interval<" << StringUtilities::format_time( hla_interval ) << ">";
    wstring wstr;
    wstr.assign( msg.str().begin(), msg.str().end() );
    return wstr;

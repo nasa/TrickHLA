@@ -50,7 +50,6 @@ NASA, Johnson Space Center\n
 #include <climits>
 #include <cstddef>
 #include <cstdint>
-#include <iomanip>
 #include <map>
 #include <sstream>
 #include <string>
@@ -1526,7 +1525,7 @@ void ObjectServices::send_cyclic_and_requested_data()
 
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_OBJ_SERVICES ) ) {
       ostringstream msg;
-      msg << "HLA-time:" << setprecision( 18 ) << update_time.get_time_in_seconds() << " seconds.\n";
+      msg << "HLA-time:" << StringUtilities::format_time( update_time ) << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 

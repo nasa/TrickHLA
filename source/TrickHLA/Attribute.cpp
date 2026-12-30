@@ -245,14 +245,14 @@ void Attribute::initialize(
       ostringstream msg;
       msg << "\n"
           << "========================================================\n"
-          << "  FOM_name:'" << get_FOM_name() << "'\n"
-          << "  trick_name:'" << get_trick_name() << "'\n"
-          << "  AttributeHandle:" << attr_handle_string << "\n"
-          << "  publish:" << publish << "\n"
-          << "  subscribe:" << subscribe << "\n"
+          << "       FOM_name:'" << get_FOM_name() << "'\n"
+          << "     trick_name:'" << get_trick_name() << "'\n"
+          << "AttributeHandle:" << attr_handle_string << "\n"
+          << "        publish:" << publish << "\n"
+          << "      subscribe:" << subscribe << "\n"
           << "  locally_owned:" << locally_owned << "\n"
-          << "  rti_encoding:" << rti_encoding << "\n"
-          << "  changed:" << ( is_changed() ? "Yes" : "No" ) << "\n";
+          << "   rti_encoding:" << rti_encoding << "\n"
+          << "        changed:" << ( is_changed() ? "Yes" : "No" ) << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;

@@ -46,7 +46,6 @@ NASA, Johnson Space Center\n
 // System include files.
 #include <cstddef>
 #include <cstdint>
-#include <iomanip>
 #include <limits>
 #include <memory>
 #include <sstream>
@@ -79,6 +78,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/utils/MutexLock.hh"
 #include "TrickHLA/utils/MutexProtection.hh"
 #include "TrickHLA/utils/SleepTimeout.hh"
+#include "TrickHLA/utils/StringUtilities.hh"
 #include "TrickHLA/utils/Utilities.hh"
 
 // C++11 deprecated dynamic exception specifications for a function so we need
@@ -205,7 +205,7 @@ void TimeManagementServices::initialize_thread_state(
    if ( DebugHandler::show( DEBUG_LEVEL_5_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
       ostringstream msg;
       msg << "Trick main thread (id:0, data_cycle:"
-          << setprecision( 18 ) << this->HLA_cycle_time << ")\n";
+          << StringUtilities::format_time( this->HLA_cycle_time ) << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
@@ -244,8 +244,8 @@ void TimeManagementServices::restart_initialization()
    if ( lookahead_time < 0.0 ) {
       ostringstream errmsg;
       errmsg << "Invalid HLA lookahead time!"
-             << " Lookahead time (" << setprecision( 18 ) << lookahead_time
-             << " seconds) must be greater than or equal to zero and not negative."
+             << " Lookahead time " << StringUtilities::format_time( lookahead_time )
+             << " must be greater than or equal to zero and not negative."
              << " Make sure 'lookahead_time' in your input.py or modified-data"
              << " file is not a negative number.\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
@@ -324,19 +324,18 @@ void TimeManagementServices::set_time_advance_granted(
 
       if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
          ostringstream msg;
-         msg << "Granted-time:" << setprecision( 18 ) << this->HLA_time
-             << ", Requested-time:" << setprecision( 18 )
-             << requested_time.get_time_in_seconds() << " seconds\n";
+         msg << "Granted-time:" << StringUtilities::format_time( this->HLA_time )
+             << ", Requested-time:" << StringUtilities::format_time( requested_time )
+             << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    } else {
       if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
          ostringstream errmsg;
          errmsg << "'" << federate->get_federate_name()
-                << "', IGNORING GRANTED TIME " << setprecision( 18 )
-                << int64_time.get_time_in_seconds()
-                << " seconds because it is less than the requested time "
-                << requested_time.get_time_in_seconds() << " seconds.\n";
+                << "', IGNORING GRANTED TIME " << StringUtilities::format_time( int64_time )
+                << " because it is less than the requested time "
+                << StringUtilities::format_time( requested_time ) << ".\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
    }
@@ -441,9 +440,8 @@ void TimeManagementServices::set_HLA_base_time_multiplier(
       ostringstream errmsg;
       errmsg << "The new time multiplier (" << multiplier
              << ") cannot be less than the current time multiplier ("
-             << Int64BaseTime::get_base_time_multiplier()
-             << ") once the granted time (" << granted_time.get_base_time()
-             << " " << Int64BaseTime::get_base_unit() << ") does not equal zero!\n";
+             << Int64BaseTime::get_base_time_multiplier() << ") once the granted time "
+             << StringUtilities::format_time( granted_time ) << " does not equal zero!\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 }
@@ -490,8 +488,7 @@ void TimeManagementServices::scale_trick_tics_to_HLA_base_time_multiplier()
    } else {
       ostringstream errmsg;
       errmsg << "Trick cannot represent the required time Tic value "
-             << setprecision( 18 ) << tic_value
-             << " in order to support the HLA base unit of '"
+             << tic_value << " in order to support the HLA base unit of '"
              << Int64BaseTime::get_base_unit()
              << "' for the HLA base time multiplier of "
              << Int64BaseTime::get_base_time_multiplier() << ".\n";
@@ -506,15 +503,14 @@ void TimeManagementServices::set_lookahead(
    // configured HLA base time.
    if ( Int64BaseTime::exceeds_base_time_resolution( value ) ) {
       ostringstream errmsg;
-      errmsg << "The lookahead time specified (" << setprecision( 18 ) << value
-             << " seconds) requires more resolution than whole "
+      errmsg << "The lookahead time specified (" << StringUtilities::format_time( value )
+             << ") requires more resolution than whole "
              << Int64BaseTime::get_base_unit()
-             << ". The HLA Logical Time is a 64-bit integer"
-             << " representing " << Int64BaseTime::get_base_unit()
+             << ". The HLA Logical Time is a 64-bit integer representing "
+             << Int64BaseTime::get_base_unit()
              << " and cannot represent a lookahead time of "
-             << setprecision( 18 ) << ( value * Int64BaseTime::get_base_time_multiplier() )
-             << " " << Int64BaseTime::get_base_unit() << ". You can adjust the"
-             << " base HLA Logical Time resolution by setting"
+             << StringUtilities::format_time( value )
+             << ". You can adjust the base HLA Logical Time resolution by setting"
              << "'federate.set_HLA_base_time_unit( "
              << Int64BaseTime::get_base_unit_enum_string( Int64BaseTime::best_base_time_resolution( value ) )
              << " )' in your input.py file. The current HLA base time resolution is "
@@ -530,10 +526,10 @@ void TimeManagementServices::set_lookahead(
    if ( Int64BaseTime::exceeds_base_time_resolution( value, exec_get_time_tic_value() ) ) {
       ostringstream errmsg;
       errmsg << "The Trick time tic value (" << exec_get_time_tic_value()
-             << ") does not have enough resolution to represent the HLA lookahead time ("
-             << setprecision( 18 ) << value
-             << " seconds). Please update the Trick time tic value in your"
-             << " input.py file (i.e. by calling 'trick.exec_set_time_tic_value()').\n";
+             << ") does not have enough resolution to represent the HLA lookahead time "
+             << StringUtilities::format_time( value )
+             << ". Please update the Trick time tic value in your input.py file"
+             << " (i.e. by calling 'trick.exec_set_time_tic_value()').\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
@@ -560,8 +556,7 @@ void TimeManagementServices::modify_lookahead_with_RTI()
       if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
          ostringstream msg;
          msg << "Modified the lookahead time interval set with the RTI to "
-             << lookahead.get_base_time() << " "
-             << Int64BaseTime::get_base_unit() << "\n";
+             << StringUtilities::format_time( lookahead ) << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    } catch ( RTI1516_NAMESPACE::InvalidLookahead const &e ) {
@@ -636,8 +631,7 @@ void TimeManagementServices::time_advance_request_to_GALT()
 
    if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
       ostringstream msg;
-      msg << "Requested-time:" << setprecision( 18 )
-          << requested_time.get_time_in_seconds() << " seconds\n";
+      msg << "Requested-time:" << StringUtilities::format_time( requested_time ) << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
@@ -695,8 +689,7 @@ void TimeManagementServices::time_advance_request_to_GALT_LCTS_multiple()
 
    if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
       ostringstream msg;
-      msg << "Requested-time:" << setprecision( 18 )
-          << requested_time.get_time_in_seconds() << " seconds\n";
+      msg << "Requested-time:" << StringUtilities::format_time( requested_time ) << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
@@ -781,8 +774,8 @@ void TimeManagementServices::set_time_constrained_enabled(
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
       ostringstream msg;
       msg << "'" << federate->get_federate_name()
-          << "', Time granted to: " << setprecision( 18 )
-          << get_granted_time().get_time_in_seconds() << " seconds\n";
+          << "', Time granted to: " << StringUtilities::format_time( get_granted_time() )
+          << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
@@ -917,8 +910,8 @@ void TimeManagementServices::set_time_regulation_enabled(
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
       ostringstream msg;
       msg << "'" << federate->get_federate_name()
-          << "', Time granted to: " << setprecision( 18 )
-          << get_granted_time().get_time_in_seconds() << " seconds\n";
+          << "', Time granted to: " << StringUtilities::format_time( get_granted_time() )
+          << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }
@@ -948,8 +941,7 @@ void TimeManagementServices::setup_time_regulation()
          ostringstream msg;
          msg << "'" << federate->get_federation_name()
              << "', ENABLING TIME REGULATION WITH LOOKAHEAD "
-             << setprecision( 18 ) << lookahead.get_time_in_seconds()
-             << " seconds\n";
+             << StringUtilities::format_time( lookahead ) << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
@@ -1009,8 +1001,8 @@ void TimeManagementServices::setup_time_regulation()
                ostringstream msg;
                msg << "'" << federate->get_federation_name()
                    << "', ENABLING TIME REGULATION WITH LOOKAHEAD = "
-                   << setprecision( 18 ) << lookahead.get_time_in_seconds()
-                   << " seconds, waiting...\n";
+                   << StringUtilities::format_time( lookahead )
+                   << ", waiting...\n";
                DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
          }
@@ -1108,9 +1100,7 @@ void TimeManagementServices::perform_time_advance_request()
       ostringstream msg;
       msg << ( zero_lookahead ? "Time Advance Request Available (TARA) to "
                               : "Time Advance Request (TAR) to " )
-          << setprecision( 18 ) << requested_time.get_time_in_seconds() << " seconds ("
-          << requested_time.get_base_time() << " " << Int64BaseTime::get_base_unit()
-          << ")\n";
+          << StringUtilities::format_time( requested_time ) << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
@@ -1412,10 +1402,8 @@ void TimeManagementServices::wait_for_time_advance_grant()
 
       if ( DebugHandler::show( DEBUG_LEVEL_5_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
          ostringstream msg;
-         msg << "Waiting for Time Advance Grant (TAG) to " << setprecision( 18 )
-             << requested_time.get_time_in_seconds() << " seconds ("
-             << requested_time.get_base_time() << " " << Int64BaseTime::get_base_unit()
-             << ")\n";
+         msg << "Waiting for Time Advance Grant (TAG) to "
+             << StringUtilities::format_time( requested_time ) << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
@@ -1471,10 +1459,8 @@ void TimeManagementServices::wait_for_time_advance_grant()
    // Add the line number for a higher trace level.
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_TIME_MGMT_SERVICES ) ) {
       ostringstream msg;
-      msg << "Time Advance Grant (TAG) to " << setprecision( 18 )
-          << granted_time.get_time_in_seconds() << " seconds ("
-          << granted_time.get_base_time() << " " << Int64BaseTime::get_base_unit()
-          << ")\n";
+      msg << "Time Advance Grant (TAG) to "
+          << StringUtilities::format_time( granted_time ) << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }

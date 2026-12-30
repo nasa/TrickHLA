@@ -21,6 +21,7 @@ NASA, Johnson Space Center\n
 @tldh
 @trick_link_dependency{../../../source/TrickHLA/MemoryServices.cpp}
 @trick_link_dependency{../../../source/TrickHLA/time/Int64BaseTime.cpp}
+@trick_link_dependency{../../../source/TrickHLA/time/Int64Interval.cpp}
 @trick_link_dependency{../../../source/TrickHLA/time/Int64Time.cpp}
 @trick_link_dependency{../../../source/TrickHLA/utils/StringUtilities.cpp}
 
@@ -51,6 +52,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/MemoryServices.hh"
 #include "TrickHLA/MemoryServices_impl.hh"
 #include "TrickHLA/time/Int64BaseTime.hh"
+#include "TrickHLA/time/Int64Interval.hh"
 #include "TrickHLA/time/Int64Time.hh"
 
 // C++11 deprecated dynamic exception specifications for a function so we need
@@ -191,15 +193,30 @@ class StringUtilities
 
    /*! @brief Formatted integer time string.
     *  @param time The integer time.
-    *  @return Formatted string of the time value or "None" if <= lowest double. */
+    *  @return Formatted string of the time value or "None" if <= lowest Int64. */
    static std::string format_time( Int64Time const &time )
    {
       if ( time.get_base_time() <= std::numeric_limits< long long >::lowest() ) {
          return "None";
       }
       std::ostringstream msg;
-      msg << std::setprecision( 18 ) << time.get_time_in_seconds() << " seconds ("
-          << time.get_base_time() << " "
+      msg << std::setprecision( 18 ) << time.get_time_in_seconds()
+          << " seconds (" << time.get_base_time() << " "
+          << Int64BaseTime::get_base_unit() << ")";
+      return msg.str();
+   }
+
+   /*! @brief Formatted integer time interval string.
+    *  @param interval The integer time interval.
+    *  @return Formatted string of the time interval value or "None" if <= lowest Int64. */
+   static std::string format_time( Int64Interval const &interval )
+   {
+      if ( interval.get_base_time() <= std::numeric_limits< long long >::lowest() ) {
+         return "None";
+      }
+      std::ostringstream msg;
+      msg << std::setprecision( 18 ) << interval.get_time_in_seconds()
+          << " seconds (" << interval.get_base_time() << " "
           << Int64BaseTime::get_base_unit() << ")";
       return msg.str();
    }

@@ -27,7 +27,6 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{Packing.cpp}
 @trick_link_dependency{Types.cpp}
 @trick_link_dependency{time/Int64BaseTime.cpp}
-@trick_link_dependency{time/Int64Interval.cpp}
 @trick_link_dependency{time/Int64Time.cpp}
 @trick_link_dependency{time/TimeManagementServices.cpp}
 @trick_link_dependency{utils/MutexLock.cpp}
@@ -46,7 +45,6 @@ NASA, Johnson Space Center\n
 // System includes.
 #include <cstdint>
 #include <cstdlib> // IWYU pragma: keep
-#include <iomanip>
 #include <map>
 #include <pthread.h>
 #include <sstream>
@@ -74,8 +72,6 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/OwnershipHandler.hh"
 #include "TrickHLA/Packing.hh"
 #include "TrickHLA/Types.hh"
-#include "TrickHLA/time/Int64BaseTime.hh"
-#include "TrickHLA/time/Int64Interval.hh"
 #include "TrickHLA/time/Int64Time.hh"
 #include "TrickHLA/time/TimeManagementServices.hh"
 #include "TrickHLA/utils/MutexLock.hh"
@@ -431,11 +427,9 @@ void Object::initialize(
       errmsg << "Object '" << name << "', detected Attributes"
              << " with a 'config' setting of CONFIG_ZERO_LOOKAHEAD but the"
              << " federate has been configured with a non-zero lookahead time of "
-             << federate->get_lookahead().get_time_in_seconds() << " seconds ("
-             << federate->get_lookahead().get_base_time() << " "
-             << Int64BaseTime::get_base_unit() << "). The lookahead time must be"
-             << " set to zero to support zero-lookahead data exchanges, which"
-             << " is what this object is configured for.\n";
+             << StringUtilities::format_time( federate->get_lookahead() )
+             << ". The lookahead time must be set to zero to support zero-lookahead"
+             << " data exchanges, which is what this object is configured for.\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
@@ -1588,8 +1582,7 @@ void Object::send_requested_data(
                ostringstream msg;
                msg << "Object '" << get_name()
                    << "', Timestamp Order (TSO) Attribute update, HLA Logical Time:"
-                   << setprecision( 18 ) << update_time.get_time_in_seconds()
-                   << " seconds.\n";
+                   << StringUtilities::format_time( update_time ) << "\n";
                DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
             // Send as Timestamp Order
@@ -1620,15 +1613,9 @@ void Object::send_requested_data(
       errmsg << "Exception: InvalidLogicalTime\n"
              << "       object:'" << get_name() << "'\n"
              << "  instance_id:" << id_str << "\n"
-             << "      granted:" << time_service->get_granted_time().get_time_in_seconds() << " ("
-             << time_service->get_granted_time().get_base_time() << " " << Int64BaseTime::get_base_unit()
-             << ")\n"
-             << "    lookahead:" << time_service->get_lookahead().get_time_in_seconds() << " ("
-             << time_service->get_lookahead().get_base_time() << " " << Int64BaseTime::get_base_unit()
-             << ")\n"
-             << "  update_time:" << update_time.get_time_in_seconds() << " ("
-             << update_time.get_base_time() << " " << Int64BaseTime::get_base_unit()
-             << ")\n";
+             << "      granted:" << StringUtilities::format_time( time_service->get_granted_time() ) << "\n"
+             << "    lookahead:" << StringUtilities::format_time( time_service->get_lookahead() ) << "\n"
+             << "  update_time:" << StringUtilities::format_time( update_time ) << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( AttributeNotOwned const &e ) {
@@ -1737,8 +1724,7 @@ void Object::send_cyclic_and_requested_data(
                   ostringstream msg;
                   msg << "Object '" << get_name()
                       << "', Timestamp Order (TSO) Attribute update, HLA Logical Time:"
-                      << setprecision( 18 ) << update_time.get_time_in_seconds()
-                      << " seconds.\n";
+                      << StringUtilities::format_time( update_time ) << "\n";
                   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
                }
 
@@ -1771,15 +1757,9 @@ void Object::send_cyclic_and_requested_data(
          errmsg << "Exception: InvalidLogicalTime\n"
                 << "       object:'" << get_name() << "'\n"
                 << "  instance_id:" << id_str << "\n"
-                << "      granted:" << time_service->get_granted_time().get_time_in_seconds() << " ("
-                << time_service->get_granted_time().get_base_time() << " " << Int64BaseTime::get_base_unit()
-                << ")\n"
-                << "    lookahead:" << time_service->get_lookahead().get_time_in_seconds() << " ("
-                << time_service->get_lookahead().get_base_time() << " " << Int64BaseTime::get_base_unit()
-                << ")\n"
-                << "  update_time:" << update_time.get_time_in_seconds() << " ("
-                << update_time.get_base_time() << " " << Int64BaseTime::get_base_unit()
-                << ")\n";
+                << "      granted:" << StringUtilities::format_time( time_service->get_granted_time() ) << "\n"
+                << "    lookahead:" << StringUtilities::format_time( time_service->get_lookahead() ) << "\n"
+                << "  update_time:" << StringUtilities::format_time( update_time ) << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
          DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( AttributeNotOwned const &e ) {
@@ -1904,8 +1884,7 @@ void Object::send_zero_lookahead_and_requested_data(
                   ostringstream msg;
                   msg << "Object '" << get_name()
                       << "', Timestamp Order (TSO) Attribute update, HLA Logical Time:"
-                      << setprecision( 18 ) << update_time.get_time_in_seconds()
-                      << " seconds.\n";
+                      << StringUtilities::format_time( update_time ) << "\n";
                   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
                }
 
@@ -1938,15 +1917,9 @@ void Object::send_zero_lookahead_and_requested_data(
                 << "       object:'" << get_name() << "'\n"
                 << "  instance_id:" << id_str << "\n"
                 << "send-with-timestamp:" << ( send_with_timestamp ? "True" : "False" ) << "\n"
-                << "      granted:" << time_service->get_granted_time().get_time_in_seconds() << " ("
-                << time_service->get_granted_time().get_base_time() << " " << Int64BaseTime::get_base_unit()
-                << ")\n"
-                << "    lookahead:" << time_service->get_lookahead().get_time_in_seconds() << " ("
-                << time_service->get_lookahead().get_base_time() << " " << Int64BaseTime::get_base_unit()
-                << ")\n"
-                << "  update_time:" << update_time.get_time_in_seconds() << " ("
-                << update_time.get_base_time() << " " << Int64BaseTime::get_base_unit()
-                << ")\n";
+                << "      granted:" << StringUtilities::format_time( time_service->get_granted_time() ) << "\n"
+                << "    lookahead:" << StringUtilities::format_time( time_service->get_lookahead() ) << "\n"
+                << "  update_time:" << StringUtilities::format_time( update_time ) << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
          DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( AttributeNotOwned const &e ) {
@@ -2078,12 +2051,8 @@ void Object::send_blocking_io_data()
          errmsg << "Exception: InvalidLogicalTime\n"
                 << "       object:'" << get_name() << "'\n"
                 << "  instance_id:" << id_str << "\n"
-                << "      granted:" << time_service->get_granted_time().get_time_in_seconds() << " ("
-                << time_service->get_granted_time().get_base_time() << " " << Int64BaseTime::get_base_unit()
-                << ")\n"
-                << "    lookahead:" << time_service->get_lookahead().get_time_in_seconds() << " ("
-                << time_service->get_lookahead().get_base_time() << " " << Int64BaseTime::get_base_unit()
-                << ")\n";
+                << "      granted:" << StringUtilities::format_time( time_service->get_granted_time() ) << "\n"
+                << "    lookahead:" << StringUtilities::format_time( time_service->get_lookahead() ) << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
          DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
       } catch ( AttributeNotOwned const &e ) {
@@ -2180,13 +2149,13 @@ void Object::receive_cyclic_data()
                ostringstream msg;
                msg << "Object '" << get_name()
                    << "', Received data at a timeout boundary at simulation-time "
-                   << setprecision( 18 ) << exec_get_sim_time() << ".\n";
+                   << StringUtilities::format_time( exec_get_sim_time() ) << "\n";
                DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
             } else {
                ostringstream msg;
                msg << "Object '" << get_name()
                    << "', Timed out waiting for data at simulation-time "
-                   << setprecision( 18 ) << exec_get_sim_time() << ".\n";
+                   << StringUtilities::format_time( exec_get_sim_time() ) << "\n";
                DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
             }
          }
@@ -2420,12 +2389,8 @@ void Object::send_init_data()
       errmsg << "Exception: InvalidLogicalTime\n"
              << "       object:'" << get_name() << "'\n"
              << "  instance_id:" << id_str << "\n"
-             << "      granted:" << time_service->get_granted_time().get_time_in_seconds() << " ("
-             << time_service->get_granted_time().get_base_time() << " " << Int64BaseTime::get_base_unit()
-             << ")\n"
-             << "    lookahead:" << time_service->get_lookahead().get_time_in_seconds() << " ("
-             << time_service->get_lookahead().get_base_time() << " " << Int64BaseTime::get_base_unit()
-             << ")\n";
+             << "      granted:" << StringUtilities::format_time( time_service->get_granted_time() ) << "\n"
+             << "    lookahead:" << StringUtilities::format_time( time_service->get_lookahead() ) << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
    } catch ( AttributeNotOwned const &e ) {
@@ -2915,7 +2880,7 @@ void Object::pull_ownership()
                         msg << "Object '" << get_name()
                             << "', can not pull ownership of Attribute '" << get_FOM_name()
                             << "'->'" << attr->get_FOM_name() << "' for time "
-                            << setprecision( 18 ) << pull_time
+                            << StringUtilities::format_time( pull_time )
                             << " because it is not configured to be published.\n";
                         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
                      }
@@ -2926,7 +2891,8 @@ void Object::pull_ownership()
                      msg << "Object '" << get_name()
                          << "', can not pull ownership of Attribute '" << get_FOM_name()
                          << "'->'" << attr->get_FOM_name() << "' for time "
-                         << setprecision( 18 ) << pull_time << " because it is already owned.\n";
+                         << StringUtilities::format_time( pull_time )
+                         << " because it is already owned.\n";
                      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
                   }
                }
@@ -3680,7 +3646,7 @@ void Object::push_ownership()
                      ostringstream msg;
                      msg << "Object '" << get_name() << "', Can not push Attribute '"
                          << get_FOM_name() << "'->'" << attr->get_FOM_name()
-                         << "' for time " << setprecision( 18 ) << push_time
+                         << "' for time " << StringUtilities::format_time( push_time )
                          << " because it is already owned.\n";
                      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
                   }

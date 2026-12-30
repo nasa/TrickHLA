@@ -24,6 +24,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{ObjectServices.cpp}
 @trick_link_dependency{Types.cpp}
 @trick_link_dependency{time/Int64BaseTime.cpp}
+@trick_link_dependency{time/Int64Interval.cpp}
 
 @revs_title
 @revs_begin
@@ -54,6 +55,8 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/ObjectServices.hh"
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/time/Int64BaseTime.hh"
+#include "TrickHLA/time/Int64Interval.hh"
+#include "TrickHLA/utils/StringUtilities.hh"
 
 #if defined( IEEE_1516_2010 )
 // C++11 deprecated dynamic exception specifications for a function so we need
@@ -499,8 +502,9 @@ void ExecutionControl::set_time_padding(
       errmsg << "Mode transition padding time (" << padding_base_time
              << " " << Int64BaseTime::get_base_unit()
              << ") is not a multiple of 3 or more of the ExCO"
-             << " Least Common Time Step (" << this->least_common_time_step
-             << " " << Int64BaseTime::get_base_unit() << ")!\n";
+             << " Least Common Time Step ("
+             << StringUtilities::format_time( Int64Interval( this->least_common_time_step ) )
+             << ")!\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
@@ -509,8 +513,8 @@ void ExecutionControl::set_time_padding(
       ostringstream errmsg;
       errmsg << "Time padding value (" << t
              << " seconds) must be an integer multiple of the Least Common Time Step ("
-             << this->least_common_time_step << " "
-             << Int64BaseTime::get_base_unit() << ")!\n";
+             << StringUtilities::format_time( Int64Interval( this->least_common_time_step ) )
+             << ")!\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
@@ -524,7 +528,7 @@ void ExecutionControl::set_time_padding(
              << padding_base_time << " " << Int64BaseTime::get_base_unit()
              << ") is not a multiple of 3 or more of the ExCO"
              << " Least Common Time Step (LCTS:"
-             << this->least_common_time_step << " " << Int64BaseTime::get_base_unit()
+             << StringUtilities::format_time( Int64Interval( this->least_common_time_step ) )
              << ") when the time padding is less than "
              << THLA_PADDING_DEFAULT << " seconds!\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );

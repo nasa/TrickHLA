@@ -45,7 +45,6 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstdlib>
-#include <iomanip>
 #include <set>
 #include <sstream>
 #include <string>
@@ -340,7 +339,7 @@ void FedAmb::initiateFederateSave(
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
       ostringstream msg;
       msg << "Label: '" << save_label_str << "', HLA-time:"
-          << setprecision( 18 ) << i64time.get_time_in_seconds() << " seconds.\n";
+          << StringUtilities::format_time( i64time ) << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
@@ -909,7 +908,7 @@ void FedAmb::reflectAttributeValues(
 
          ostringstream msg;
          msg << "'" << trickhla_obj->get_name() << "' HLA-time:"
-             << setprecision( 18 ) << i64time.get_time_in_seconds() << " seconds.\n";
+             << StringUtilities::format_time( i64time ) << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
@@ -970,7 +969,7 @@ void FedAmb::reflectAttributeValues(
 
          ostringstream msg;
          msg << "'" << trickhla_obj->get_name() << "' HLA-time:"
-             << setprecision( 18 ) << i64time.get_time_in_seconds() << " seconds.\n";
+             << StringUtilities::format_time( i64time ) << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
@@ -1046,8 +1045,7 @@ void FedAmb::receiveInteraction(
          i64time.set( time );
 
          ostringstream msg;
-         msg << " HLA-time:" << setprecision( 18 )
-             << i64time.get_time_in_seconds() << " seconds.\n";
+         msg << " HLA-time:" << StringUtilities::format_time( i64time ) << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
@@ -1092,8 +1090,7 @@ void FedAmb::receiveInteraction(
          i64time.set( time );
 
          ostringstream msg;
-         msg << " HLA-time:" << setprecision( 18 )
-             << i64time.get_time_in_seconds() << " seconds.\n";
+         msg << " HLA-time:" << StringUtilities::format_time( i64time ) << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
@@ -1200,13 +1197,15 @@ void FedAmb::removeObjectInstance(
          string tag;
          StringUtilities::to_printable_string( tag, userSuppliedTag );
          ostringstream msg;
-         msg << "User-supplied-tag:'" << tag << "' Instance-ID:" << id_str << " HLA-time:"
-             << setprecision( 18 ) << i64time.get_time_in_seconds() << " seconds.\n";
+         msg << "User-supplied-tag:'" << tag
+             << "' Instance-ID:" << id_str
+             << " HLA-time:" << StringUtilities::format_time( i64time )
+             << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       } else {
          ostringstream msg;
-         msg << "Instance-ID:" << id_str << " HLA-time:" << setprecision( 18 )
-             << i64time.get_time_in_seconds() << " seconds.\n";
+         msg << "Instance-ID:" << id_str
+             << " HLA-time:" << StringUtilities::format_time( i64time ) << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    }
@@ -1249,13 +1248,14 @@ void FedAmb::removeObjectInstance(
          string tag;
          StringUtilities::to_printable_string( tag, userSuppliedTag );
          ostringstream msg;
-         msg << "User-supplied-tag:'" << tag << "' Instance-ID:" << id_str << " HLA-time:"
-             << setprecision( 18 ) << i64time.get_time_in_seconds() << " seconds.\n";
+         msg << "User-supplied-tag:'" << tag
+             << "' Instance-ID:" << id_str
+             << " HLA-time:" << StringUtilities::format_time( i64time ) << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       } else {
          ostringstream msg;
-         msg << "Instance-ID:" << id_str << " HLA-time:" << setprecision( 18 )
-             << i64time.get_time_in_seconds() << " seconds.\n";
+         msg << "Instance-ID:" << id_str
+             << " HLA-time:" << StringUtilities::format_time( i64time ) << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    }
@@ -1979,10 +1979,9 @@ void FedAmb::timeConstrainedEnabled(
 {
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
       ostringstream msg;
-      msg << "Federate '" << federate->get_federate_name()
-          << "' time granted to " << setprecision( 18 )
-          << federate->time_management_service.get_granted_time().get_time_in_seconds()
-          << " seconds.\n";
+      msg << "Federate '" << federate->get_federate_name() << "' time granted to "
+          << StringUtilities::format_time( federate->time_management_service.get_granted_time() )
+          << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
    federate->time_management_service.set_time_constrained_enabled( time );

@@ -31,7 +31,6 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstdint>
-#include <iomanip>
 #include <sstream>
 #include <string>
 
@@ -40,6 +39,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/time/Int64BaseTime.hh"
 #include "TrickHLA/time/Int64Time.hh"
 #include "TrickHLA/time/TimeMultiplierChangeHandler.hh"
+#include "TrickHLA/utils/StringUtilities.hh"
 
 // C++11 deprecated dynamic exception specifications for a function so we need
 // to silence the warnings coming from the IEEE 1516 declared functions.
@@ -146,7 +146,7 @@ double Int64Time::get_time_in_seconds() const
 string Int64Time::to_string() const
 {
    ostringstream msg;
-   msg << "Int64Time<" << setprecision( 18 ) << get_time_in_seconds() << ">";
+   msg << "Int64Time<" << StringUtilities::format_time( hla_time ) << ">";
    return msg.str();
 }
 

@@ -1312,7 +1312,8 @@ bool ExecutionControl::receive_interaction(
                Int64Time _time;
                _time.set( theTime );
                ostringstream msg;
-               msg << "Handle:" << handle << ", HLA-time:" << _time.get_time_in_seconds() << " seconds\n";
+               msg << "Handle:" << handle << ", HLA-time:"
+                   << StringUtilities::format_time( _time ) << "\n";
                DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             } else {
                ostringstream msg;
@@ -1568,22 +1569,22 @@ bool ExecutionControl::process_mode_transition_request()
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
       ostringstream msg;
       msg << "\n"
-          << "\t current_scenario_time:     " << setprecision( 18 ) << scenario_timeline->get_time() << "\n"
-          << "\t scenario_time_epoch:       " << setprecision( 18 ) << scenario_timeline->get_epoch() << "\n"
-          << "\t scenario_time_epoch(ExCO): " << setprecision( 18 ) << scenario_time_epoch << "\n"
-          << "\t scenario_time_sim_offset:  " << setprecision( 18 ) << scenario_timeline->get_sim_offset() << "\n"
-          << "\t Current HLA grant time:    " << federate->get_granted_time().get_time_in_seconds() << "\n"
-          << "\t Current HLA request time:  " << federate->get_requested_time().get_time_in_seconds() << "\n"
-          << "\t current_sim_time:          " << setprecision( 18 ) << sim_timeline->get_time() << "\n"
-          << "\t simulation_time_epoch:     " << setprecision( 18 ) << sim_timeline->get_epoch() << "\n";
+          << "\t current_scenario_time:     " << StringUtilities::format_time( scenario_timeline->get_time() ) << "\n"
+          << "\t scenario_time_epoch:       " << StringUtilities::format_time( scenario_timeline->get_epoch() ) << "\n"
+          << "\t scenario_time_epoch(ExCO): " << StringUtilities::format_time( scenario_time_epoch ) << "\n"
+          << "\t scenario_time_sim_offset:  " << StringUtilities::format_time( scenario_timeline->get_sim_offset() ) << "\n"
+          << "\t Current HLA grant time:    " << StringUtilities::format_time( federate->get_granted_time() ) << "\n"
+          << "\t Current HLA request time:  " << StringUtilities::format_time( federate->get_requested_time() ) << "\n"
+          << "\t current_sim_time:          " << StringUtilities::format_time( sim_timeline->get_time() ) << "\n"
+          << "\t simulation_time_epoch:     " << StringUtilities::format_time( sim_timeline->get_epoch() ) << "\n";
       if ( does_cte_timeline_exist() ) {
-         msg << "\t current_CTE_time:          " << setprecision( 18 ) << cte_timeline->get_time() << "\n"
-             << "\t CTE_time_epoch:            " << setprecision( 18 ) << cte_timeline->get_epoch() << "\n";
+         msg << "\t current_CTE_time:          " << StringUtilities::format_time( cte_timeline->get_time() ) << "\n"
+             << "\t CTE_time_epoch:            " << StringUtilities::format_time( cte_timeline->get_epoch() ) << "\n";
       }
-      msg << "\t next_mode_scenario_time:   " << setprecision( 18 ) << next_mode_scenario_time << "\n"
-          << "\t next_mode_cte_time:        " << setprecision( 18 ) << next_mode_cte_time << "\n"
-          << "\t scenario_freeze_time:      " << setprecision( 18 ) << scenario_freeze_time << "\n"
-          << "\t simulation_freeze_time:    " << setprecision( 18 ) << simulation_freeze_time << "\n"
+      msg << "\t next_mode_scenario_time:   " << StringUtilities::format_time( next_mode_scenario_time ) << "\n"
+          << "\t next_mode_cte_time:        " << StringUtilities::format_time( next_mode_cte_time ) << "\n"
+          << "\t scenario_freeze_time:      " << StringUtilities::format_time( scenario_freeze_time ) << "\n"
+          << "\t simulation_freeze_time:    " << StringUtilities::format_time( simulation_freeze_time ) << "\n"
           << "=============================================================\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
@@ -1633,8 +1634,9 @@ bool ExecutionControl::process_mode_transition_request()
                if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
                   ostringstream errmsg;
                   errmsg << "IMSim::ExecutionControl::process_mode_transition_request():" << __LINE__
-                         << " The freeze time " << setprecision( 18 ) << get_simulation_freeze_time()
-                         << " seconds, is unexpectedly in the past!\n";
+                         << " The freeze time "
+                         << StringUtilities::format_time( get_simulation_freeze_time() )
+                         << ", is unexpectedly in the past!\n";
                   message_publish( MSG_WARNING, errmsg.str().c_str() );
                }
                the_exec->freeze();
@@ -1872,20 +1874,20 @@ bool ExecutionControl::process_execution_control_updates()
                if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
                   ostringstream msg;
                   msg << "\n"
-                      << "\t current_scenario_time:     " << setprecision( 18 ) << scenario_timeline->get_time() << "\n"
-                      << "\t scenario_time_epoch:       " << setprecision( 18 ) << scenario_timeline->get_epoch() << "\n"
-                      << "\t scenario_time_epoch(ExCO): " << setprecision( 18 ) << scenario_time_epoch << "\n"
-                      << "\t scenario_time_sim_offset:  " << setprecision( 18 ) << scenario_timeline->get_sim_offset() << "\n"
-                      << "\t current_sim_time:          " << setprecision( 18 ) << sim_timeline->get_time() << "\n"
-                      << "\t simulation_time_epoch:     " << setprecision( 18 ) << sim_timeline->get_epoch() << "\n";
+                      << "\t current_scenario_time:     " << StringUtilities::format_time( scenario_timeline->get_time() ) << "\n"
+                      << "\t scenario_time_epoch:       " << StringUtilities::format_time( scenario_timeline->get_epoch() ) << "\n"
+                      << "\t scenario_time_epoch(ExCO): " << StringUtilities::format_time( scenario_time_epoch ) << "\n"
+                      << "\t scenario_time_sim_offset:  " << StringUtilities::format_time( scenario_timeline->get_sim_offset() ) << "\n"
+                      << "\t current_sim_time:          " << StringUtilities::format_time( sim_timeline->get_time() ) << "\n"
+                      << "\t simulation_time_epoch:     " << StringUtilities::format_time( sim_timeline->get_epoch() ) << "\n";
                   if ( does_cte_timeline_exist() ) {
-                     msg << "\t current_CTE_time:          " << setprecision( 18 ) << cte_timeline->get_time() << "\n"
-                         << "\t CTE_time_epoch:            " << setprecision( 18 ) << cte_timeline->get_epoch() << "\n";
+                     msg << "\t current_CTE_time:          " << StringUtilities::format_time( cte_timeline->get_time() ) << "\n"
+                         << "\t CTE_time_epoch:            " << StringUtilities::format_time( cte_timeline->get_epoch() ) << "\n";
                   }
-                  msg << "\t next_mode_scenario_time:   " << setprecision( 18 ) << next_mode_scenario_time << "\n"
-                      << "\t next_mode_cte_time:        " << setprecision( 18 ) << next_mode_cte_time << "\n"
-                      << "\t scenario_freeze_time:      " << setprecision( 18 ) << scenario_freeze_time << "\n"
-                      << "\t simulation_freeze_time:    " << setprecision( 18 ) << simulation_freeze_time << "\n"
+                  msg << "\t next_mode_scenario_time:   " << StringUtilities::format_time( next_mode_scenario_time ) << "\n"
+                      << "\t next_mode_cte_time:        " << StringUtilities::format_time( next_mode_cte_time ) << "\n"
+                      << "\t scenario_freeze_time:      " << StringUtilities::format_time( scenario_freeze_time ) << "\n"
+                      << "\t simulation_freeze_time:    " << StringUtilities::format_time( simulation_freeze_time ) << "\n"
                       << "=============================================================\n";
                   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
                }
@@ -1901,8 +1903,9 @@ bool ExecutionControl::process_execution_control_updates()
                   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
                      ostringstream errmsg;
                      errmsg << "IMSim::ExecutionControl::process_execution_control_updates():" << __LINE__
-                            << " The freeze time " << setprecision( 18 ) << get_simulation_freeze_time()
-                            << " seconds, is unexpectedly in the past!\n";
+                            << " The freeze time "
+                            << StringUtilities::format_time( get_simulation_freeze_time() )
+                            << ", is unexpectedly in the past!\n";
                      message_publish( MSG_WARNING, errmsg.str().c_str() );
                   }
                   the_exec->freeze();
@@ -2404,7 +2407,7 @@ bool ExecutionControl::check_scenario_freeze_time()
                infomsg << " Going to Trick FREEZE mode immediately:\n";
                if ( federate->get_time_management_service()->is_time_management_enabled() ) {
                   infomsg << "  Granted HLA-time:"
-                          << federate->get_granted_time().get_time_in_seconds()
+                          << StringUtilities::format_time( federate->get_granted_time() )
                           << "\n";
                }
                infomsg << "  Trick sim-time:" << curr_sim_time << "\n"

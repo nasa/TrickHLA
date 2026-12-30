@@ -28,6 +28,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{../TrickHLA/Types.cpp}
 @trick_link_dependency{../TrickHLA/time/CTETimelineBase.cpp}
 @trick_link_dependency{../TrickHLA/time/Int64BaseTime.cpp}
+@trick_link_dependency{../TrickHLA/time/Int64Interval.cpp}
 @trick_link_dependency{../TrickHLA/time/Int64Time.cpp}
 @trick_link_dependency{../TrickHLA/utils/SleepTimeout.cpp}
 @trick_link_dependency{ExecutionConfiguration.cpp}
@@ -83,6 +84,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/time/CTETimelineBase.hh"
 #include "TrickHLA/time/Int64BaseTime.hh"
+#include "TrickHLA/time/Int64Interval.hh"
 #include "TrickHLA/time/Int64Time.hh"
 #include "TrickHLA/time/ScenarioTimeline.hh"
 #include "TrickHLA/time/SimTimeline.hh"
@@ -596,7 +598,7 @@ bool ExecutionControl::receive_interaction(
             _time.set( theTime );
             ostringstream msg;
             msg << "Interaction-Handle:" << handle << ", HLA-time:"
-                << setprecision( 18 ) << _time.get_time_in_seconds() << " seconds\n";
+                << StringUtilities::format_time( _time ) << "\n";
             DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          } else {
             ostringstream msg;
@@ -1112,9 +1114,9 @@ void ExecutionControl::pre_multi_phase_init_processes()
       if ( this->least_common_time_step != ExCO->get_least_common_time_step() ) {
          ostringstream errmsg;
          errmsg << "Least-Common-Time-Step (LCTS) time ("
-                << this->least_common_time_step << " " << Int64BaseTime::get_base_unit()
+                << StringUtilities::format_time( Int64Interval( this->least_common_time_step ) )
                 << ") is not equal to ExCO LCTS ("
-                << ExCO->get_least_common_time_step() << " " << Int64BaseTime::get_base_unit()
+                << StringUtilities::format_time( Int64Interval( ExCO->get_least_common_time_step() ) )
                 << ")!\n";
          DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       }
@@ -1631,7 +1633,7 @@ void ExecutionControl::set_next_execution_control_mode(
                 << "       Requested-Mode: EXECUTION_CONTROL_FREEZE\n"
                 << "        Scenario-time: " << StringUtilities::format_time( get_scenario_time() ) << "\n"
                 << "         Time-padding: " << StringUtilities::format_time( get_time_padding() ) << "\n"
-                << "                 LCTS: " << StringUtilities::format_time( Int64BaseTime::to_seconds( this->least_common_time_step ) ) << "\n"
+                << "                 LCTS: " << StringUtilities::format_time( Int64Interval( this->least_common_time_step ) ) << "\n"
                 << " Scenario-Freeze-Time: " << StringUtilities::format_time( this->scenario_freeze_time ) << "\n"
                 << "      Sim-Freeze-Time: " << StringUtilities::format_time( this->simulation_freeze_time ) << "\n";
             DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
@@ -1785,8 +1787,9 @@ bool ExecutionControl::process_mode_transition_request()
             } else {
                if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
                   ostringstream errmsg;
-                  errmsg << "The freeze time " << setprecision( 18 ) << get_simulation_freeze_time()
-                         << " seconds, is unexpectedly in the past!\n";
+                  errmsg << "The freeze time "
+                         << StringUtilities::format_time( get_simulation_freeze_time() )
+                         << ", is unexpectedly in the past!\n";
                   DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
                }
                the_exec->freeze();
@@ -1866,9 +1869,10 @@ bool ExecutionControl::process_execution_control_updates()
            && DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
          ostringstream errmsg;
          errmsg << "Updating existing Least Common Time Step (LCTS) value of "
-                << this->least_common_time_step << " " << Int64BaseTime::get_base_unit()
-                << " to a new LCTS value of " << ExCO->get_least_common_time_step()
-                << " " << Int64BaseTime::get_base_unit() << ".\n";
+                << StringUtilities::format_time( Int64Interval( this->least_common_time_step ) )
+                << " to a new LCTS value of "
+                << StringUtilities::format_time( Int64Interval( ExCO->get_least_common_time_step() ) )
+                << ".\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
 
@@ -2099,8 +2103,9 @@ bool ExecutionControl::process_execution_control_updates()
                } else {
                   if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
                      ostringstream errmsg;
-                     errmsg << "The freeze time " << setprecision( 18 ) << get_simulation_freeze_time()
-                            << " seconds, is unexpectedly in the past!\n";
+                     errmsg << "The freeze time "
+                            << StringUtilities::format_time( get_simulation_freeze_time() )
+                            << ", is unexpectedly in the past!\n";
                      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
                   }
                   the_exec->freeze();
@@ -2301,7 +2306,7 @@ bool ExecutionControl::run_mode_transition()
          msg << "\n"
              << " Go to RUN at CTE time: " << StringUtilities::format_time( go_to_run_time ) << "\n"
              << "      Current CTE time: " << StringUtilities::format_time( cte_time ) << "\n"
-             << "            Difference: " << setprecision( 9 ) << cte_time_diff << " seconds\n";
+             << "            Difference: " << StringUtilities::format_time( cte_time_diff ) << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
 
@@ -2527,10 +2532,10 @@ void ExecutionControl::enter_freeze()
       msg << "\n"
           << "     Master-federate: " << ( is_master() ? "Yes" : "No" ) << "\n"
           << " Requested-ExCO-mode: " << execution_mode_enum_to_string( from_execution_control_enum( get_requested_execution_control_mode() ) ) << "\n"
-          << "      Trick-sim-time: " << StringUtilities::format_time( exec_get_sim_time() )
+          << "      Trick-sim-time: " << StringUtilities::format_time( exec_get_sim_time() ) << "\n"
           << "  Trick-exec-command: " << exec_cmd_str << "\n"
-          << "     Sim-freeze-time: " << StringUtilities::format_time( get_simulation_freeze_time() )
-          << "    Freeze-announced: " << ( is_freeze_announced() ? "Yes" : "No" )
+          << "     Sim-freeze-time: " << StringUtilities::format_time( get_simulation_freeze_time() ) << "\n"
+          << "    Freeze-announced: " << ( is_freeze_announced() ? "Yes" : "No" ) << "\n"
           << "      Freeze-pending: " << ( is_freeze_pending() ? "Yes" : "No" ) << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
@@ -2598,8 +2603,9 @@ void ExecutionControl::enter_freeze()
       } else {
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
             ostringstream errmsg;
-            errmsg << "The freeze time " << setprecision( 18 ) << get_simulation_freeze_time()
-                   << " seconds, is unexpectedly in the past!\n";
+            errmsg << "The freeze time "
+                   << StringUtilities::format_time( get_simulation_freeze_time() )
+                   << ", is unexpectedly in the past!\n";
             DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
          }
          the_exec->freeze();
@@ -3117,7 +3123,7 @@ void ExecutionControl::set_time_padding(
       errmsg << "Mode transition padding time ("
              << padding_base_time << " " << Int64BaseTime::get_base_unit()
              << ") can not be less than the ExCO Least Common Time Step (LCTS:"
-             << this->least_common_time_step << " " << Int64BaseTime::get_base_unit()
+             << StringUtilities::format_time( Int64Interval( this->least_common_time_step ) )
              << ")!\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
@@ -3128,7 +3134,7 @@ void ExecutionControl::set_time_padding(
       errmsg << "Time padding value ("
              << padding_base_time << " " << Int64BaseTime::get_base_unit()
              << ") must be an integer multiple of the Least Common Time Step (LCTS:"
-             << this->least_common_time_step << " " << Int64BaseTime::get_base_unit()
+             << StringUtilities::format_time( Int64Interval( this->least_common_time_step ) )
              << ")!\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
@@ -3143,7 +3149,7 @@ void ExecutionControl::set_time_padding(
              << padding_base_time << " " << Int64BaseTime::get_base_unit()
              << ") is not a multiple of 3 or more of the ExCO"
              << " Least Common Time Step (LCTS:"
-             << this->least_common_time_step << " " << Int64BaseTime::get_base_unit()
+             << StringUtilities::format_time( Int64Interval( this->least_common_time_step ) )
              << ") when the time padding is less than "
              << THLA_PADDING_DEFAULT << " seconds!\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
@@ -3192,7 +3198,7 @@ void ExecutionControl::print_clock_summary(
        << "      global-clock-name: '" << the_clock->get_name() << "'\n";
    if ( does_cte_timeline_exist() ) {
       msg << "         CTE-clock-name: '" << cte_timeline->get_name() << "'\n"
-          << "      CTE-clock-min-res: " << setprecision( 10 ) << cte_timeline->get_min_resolution() << " seconds\n";
+          << "      CTE-clock-min-res: " << StringUtilities::format_time( cte_timeline->get_min_resolution() ) << "\n";
    } else {
       msg << "         CTE-clock-name: Not Enabled\n"
           << "      CTE-clock-min-res: Not Enabled\n";

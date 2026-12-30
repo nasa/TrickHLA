@@ -298,10 +298,10 @@ void ExecutionConfiguration::pack()
    if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONFIG ) ) {
       ostringstream msg;
       msg << "\n"
-          << "\t Current Scenario Time:   " << setprecision( 18 ) << execution_control->scenario_timeline->get_time() << "\n"
-          << "\t Current Simulation Time: " << the_exec->get_sim_time() << "\n"
-          << "\t Current HLA grant time:  " << federate->get_granted_time().get_time_in_seconds() << "\n"
-          << "\t Current HLA request time:" << federate->get_requested_time().get_time_in_seconds() << "\n"
+          << "\t Current Scenario Time:   " << StringUtilities::format_time( execution_control->scenario_timeline->get_time() ) << "\n"
+          << "\t Current Simulation Time: " << StringUtilities::format_time( the_exec->get_sim_time() ) << "\n"
+          << "\t Current HLA grant time:  " << StringUtilities::format_time( federate->get_granted_time() ) << "\n"
+          << "\t Current HLA request time:" << StringUtilities::format_time( federate->get_requested_time() ) << "\n"
           << ".............................................................\n";
       print_simconfig( msg );
       msg << "=============================================================\n";
@@ -317,10 +317,10 @@ void ExecutionConfiguration::unpack()
    if ( DebugHandler::show( DEBUG_LEVEL_1_TRACE, DEBUG_SOURCE_EXECUTION_CONFIG ) ) {
       ostringstream msg;
       msg << "\n"
-          << "\t Current Scenario Time:   " << setprecision( 18 ) << execution_control->scenario_timeline->get_time() << "\n"
-          << "\t Current Simulation Time: " << the_exec->get_sim_time() << "\n"
-          << "\t Current HLA grant time:  " << federate->get_granted_time().get_time_in_seconds() << "\n"
-          << "\t Current HLA request time:" << federate->get_requested_time().get_time_in_seconds() << "\n"
+          << "\t Current Scenario Time:   " << StringUtilities::format_time( execution_control->scenario_timeline->get_time() ) << "\n"
+          << "\t Current Simulation Time: " << StringUtilities::format_time( the_exec->get_sim_time() ) << "\n"
+          << "\t Current HLA grant time:  " << StringUtilities::format_time( federate->get_granted_time() ) << "\n"
+          << "\t Current HLA request time:" << StringUtilities::format_time( federate->get_requested_time() ) << "\n"
           << ".............................................................\n";
       print_simconfig( msg );
       msg << "=============================================================\n";

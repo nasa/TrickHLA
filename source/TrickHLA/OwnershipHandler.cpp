@@ -39,7 +39,6 @@ NASA, Johnson Space Center\n
 */
 
 // System includes.
-#include <iomanip>
 #include <limits>
 #include <map>
 #include <sstream>
@@ -60,9 +59,15 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/OwnershipHandler.hh"
 #include "TrickHLA/OwnershipItem.hh"
 #include "TrickHLA/Types.hh"
-#include "TrickHLA/time/Int64Interval.hh"
-#include "TrickHLA/time/Int64Time.hh"
 #include "TrickHLA/utils/MutexProtection.hh"
+#include "TrickHLA/utils/StringUtilities.hh"
+
+// TrickHLA forward declarations.
+namespace TrickHLA
+{
+class Int64Interval;
+class Int64Time;
+} // namespace TrickHLA
 
 using namespace std;
 using namespace TrickHLA;
@@ -344,10 +349,10 @@ void OwnershipHandler::pull_ownership(
    if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OWNERSHIP ) ) {
       ostringstream msg;
       msg << "(Object:'" << object->get_name()
-          << "', Pull at time:" << setprecision( 18 ) << time
-          << ") scenario-time:" << setprecision( 18 ) << get_scenario_time()
-          << ", granted_time:" << setprecision( 18 ) << get_granted_time().get_time_in_seconds()
-          << ", lookahead:" << setprecision( 18 ) << get_lookahead().get_time_in_seconds() << "\n";
+          << "', Pull at time:" << StringUtilities::format_time( time )
+          << ", scenario-time:" << StringUtilities::format_time( get_scenario_time() )
+          << ", granted_time:" << StringUtilities::format_time( get_granted_time() )
+          << ", lookahead:" << StringUtilities::format_time( get_lookahead() ) << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
@@ -406,10 +411,11 @@ void OwnershipHandler::pull_ownership(
       ostringstream msg;
       msg << "(Object:'" << ( ( object != nullptr ) ? object->get_name() : "NULL" )
           << "', Attribute:'" << attribute_FOM_name
-          << "', Pull at time:" << setprecision( 18 ) << time
-          << ") scenario-time:" << setprecision( 18 ) << get_scenario_time()
-          << ", granted_time:" << setprecision( 18 ) << get_granted_time().get_time_in_seconds()
-          << ", lookahead:" << setprecision( 18 ) << get_lookahead().get_time_in_seconds() << "\n";
+          << "', Pull at time:" << StringUtilities::format_time( time )
+          << ", scenario-time:" << StringUtilities::format_time( get_scenario_time() )
+          << ", granted_time:" << StringUtilities::format_time( get_granted_time() )
+          << ", lookahead:" << StringUtilities::format_time( get_lookahead() )
+          << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
@@ -454,10 +460,11 @@ void OwnershipHandler::push_ownership(
    if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_OWNERSHIP ) ) {
       ostringstream msg;
       msg << "(Object:'" << object->get_name()
-          << "', Push at time:" << setprecision( 18 ) << time
-          << ") scenario-time:" << setprecision( 18 ) << get_scenario_time()
-          << ", granted_time:" << setprecision( 18 ) << get_granted_time().get_time_in_seconds()
-          << ", lookahead:" << setprecision( 18 ) << get_lookahead().get_time_in_seconds() << "\n";
+          << "', Push at time:" << StringUtilities::format_time( time )
+          << ", scenario-time:" << StringUtilities::format_time( get_scenario_time() )
+          << ", granted_time:" << StringUtilities::format_time( get_granted_time() )
+          << ", lookahead:" << StringUtilities::format_time( get_lookahead() )
+          << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
@@ -516,10 +523,11 @@ void OwnershipHandler::push_ownership(
       ostringstream msg;
       msg << "(Object:'" << ( ( object != nullptr ) ? object->get_name() : "NULL" )
           << "', Attribute:'" << attribute_FOM_name
-          << "', Push at time:" << setprecision( 18 ) << time
-          << ") scenario-time:" << setprecision( 18 ) << get_scenario_time()
-          << ", granted_time:" << setprecision( 18 ) << get_granted_time().get_time_in_seconds()
-          << ", lookahead:" << setprecision( 18 ) << get_lookahead().get_time_in_seconds() << "\n";
+          << "', Push at time:" << StringUtilities::format_time( time )
+          << ", scenario-time:" << StringUtilities::format_time( get_scenario_time() )
+          << ", granted_time:" << StringUtilities::format_time( get_granted_time() )
+          << ", lookahead:" << StringUtilities::format_time( get_lookahead() )
+          << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 

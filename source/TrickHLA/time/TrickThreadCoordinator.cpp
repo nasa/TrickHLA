@@ -157,16 +157,14 @@ void TrickThreadCoordinator::initialize_thread_coordinator(
    if ( Int64BaseTime::exceeds_base_time_resolution( main_thread_data_cycle_time ) ) {
       ostringstream errmsg;
       errmsg << "The main_thread_data_cycle_time specified (thread-id:0, "
-             << setprecision( 18 ) << main_thread_data_cycle_time
-             << " seconds) requires more resolution"
-             << " than whole " << Int64BaseTime::get_base_unit()
-             << ". The HLA Logical Time is a 64-bit integer"
-             << " representing " << Int64BaseTime::get_base_unit()
+             << StringUtilities::format_time( main_thread_data_cycle_time )
+             << ") requires more resolution than whole "
+             << Int64BaseTime::get_base_unit()
+             << ". The HLA Logical Time is a 64-bit integer representing "
+             << Int64BaseTime::get_base_unit()
              << " and cannot represent the Trick main thread data-cycle time of "
-             << setprecision( 18 )
-             << ( main_thread_data_cycle_time * Int64BaseTime::get_base_time_multiplier() )
-             << " " << Int64BaseTime::get_base_unit() << ". You can adjust the"
-             << " base HLA Logical Time resolution by setting"
+             << StringUtilities::format_time( main_thread_data_cycle_time )
+             << ". You can adjust the base HLA Logical Time resolution by setting"
              << " 'federate.set_HLA_base_time_unit( "
              << Int64BaseTime::get_base_unit_enum_string(
                    Int64BaseTime::best_base_time_resolution( main_thread_data_cycle_time ) )
@@ -183,9 +181,9 @@ void TrickThreadCoordinator::initialize_thread_coordinator(
    if ( Int64BaseTime::exceeds_base_time_resolution( main_thread_data_cycle_time, exec_get_time_tic_value() ) ) {
       ostringstream errmsg;
       errmsg << "The main_thread_data_cycle_time specified (thread-id:0, "
-             << setprecision( 18 ) << main_thread_data_cycle_time
-             << " seconds) requires more resolution"
-             << " than the Trick time Tic value (" << exec_get_time_tic_value()
+             << StringUtilities::format_time( main_thread_data_cycle_time )
+             << ") requires more resolution than the Trick time Tic value ("
+             << exec_get_time_tic_value()
              << "). Please update the Trick time tic value in your input.py"
              << " file (i.e. by calling 'trick.exec_set_time_tic_value()').\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
@@ -209,9 +207,9 @@ void TrickThreadCoordinator::initialize_thread_coordinator(
    // Verify the thread state data cycle time.
    if ( main_thread_data_cycle_base_time <= 0 ) {
       ostringstream errmsg;
-      errmsg << "main_thread_data_cycle_time time ("
-             << setprecision( 18 ) << main_thread_data_cycle_time
-             << ") must be > 0.0!\n";
+      errmsg << "main_thread_data_cycle_time time of "
+             << StringUtilities::format_time( main_thread_data_cycle_time )
+             << " must be > 0.0!\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
@@ -334,7 +332,7 @@ void TrickThreadCoordinator::initialize_thread_coordinator(
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_THREAD_COORDINATOR ) ) {
       ostringstream msg;
       msg << "Trick main thread (id:0, data_cycle:"
-          << setprecision( 18 ) << main_thread_data_cycle_time << ")\n";
+          << StringUtilities::format_time( main_thread_data_cycle_time ) << ")\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 
@@ -345,9 +343,9 @@ void TrickThreadCoordinator::initialize_thread_coordinator(
 
    if ( !verify_time_constraints( 0, main_thread_data_cycle_base_time ) ) {
       ostringstream errmsg;
-      errmsg << "Invalid HLA cycle time ("
-             << setprecision( 18 ) << main_thread_data_cycle_time
-             << " seconds)!\n";
+      errmsg << "Invalid HLA cycle time of "
+             << StringUtilities::format_time( main_thread_data_cycle_time )
+             << "!\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 }
@@ -429,16 +427,14 @@ void TrickThreadCoordinator::associate_to_trick_child_thread(
    if ( Int64BaseTime::exceeds_base_time_resolution( data_cycle ) ) {
       ostringstream errmsg;
       errmsg << "The data_cycle time specified (thread-id:" << thread_id
-             << ", data_cycle:" << setprecision( 18 ) << data_cycle
-             << " seconds) requires more resolution than whole "
+             << ", data_cycle:" << StringUtilities::format_time( data_cycle )
+             << ") requires more resolution than whole "
              << Int64BaseTime::get_base_unit()
              << ". The HLA Logical Time is a 64-bit integer representing "
              << Int64BaseTime::get_base_unit()
              << " and cannot represent the Trick child thread data-cycle time of "
-             << setprecision( 18 )
-             << ( data_cycle * Int64BaseTime::get_base_time_multiplier() )
-             << " " << Int64BaseTime::get_base_unit() << ". You can adjust the"
-             << " base HLA Logical Time resolution by setting"
+             << StringUtilities::format_time( data_cycle )
+             << ". You can adjust the base HLA Logical Time resolution by setting"
              << " 'federate.set_HLA_base_time_unit( "
              << Int64BaseTime::get_base_unit_enum_string(
                    Int64BaseTime::best_base_time_resolution( data_cycle ) )
@@ -455,9 +451,9 @@ void TrickThreadCoordinator::associate_to_trick_child_thread(
    if ( Int64BaseTime::exceeds_base_time_resolution( data_cycle, exec_get_time_tic_value() ) ) {
       ostringstream errmsg;
       errmsg << "The data_cycle time specified (thread-id:" << thread_id
-             << ", data_cycle:" << setprecision( 18 ) << data_cycle
-             << " seconds) requires more resolution than the Trick time Tic value ("
-             << setprecision( 18 ) << exec_get_time_tic_value()
+             << ", data_cycle:" << StringUtilities::format_time( data_cycle )
+             << ") requires more resolution than the Trick time Tic value ("
+             << exec_get_time_tic_value()
              << "). Please update the Trick time tic value in your input"
              << " file (i.e. by calling 'trick.exec_set_time_tic_value()').\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
@@ -469,9 +465,9 @@ void TrickThreadCoordinator::associate_to_trick_child_thread(
    if ( !verify_time_constraints( thread_id, data_cycle_base_time ) ) {
       ostringstream errmsg;
       errmsg << "The data_cycle time specified (thread-id:" << thread_id
-             << ", data_cycle:" << setprecision( 18 ) << data_cycle
-             << " seconds) requires more resolution than the Trick time Tic value ("
-             << setprecision( 18 ) << exec_get_time_tic_value()
+             << ", data_cycle:" << StringUtilities::format_time( data_cycle )
+             << ") requires more resolution than the Trick time Tic value ("
+             << exec_get_time_tic_value()
              << "). Please update the Trick time tic value in your input"
              << " file (i.e. by calling 'trick.exec_set_time_tic_value()').\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
@@ -496,10 +492,9 @@ void TrickThreadCoordinator::associate_to_trick_child_thread(
                    << object_service->objects[obj_index].get_name() << "', the Trick "
                    << ( ( thread_id == 0 ) ? "main" : "child" )
                    << " thread (thread-id:" << thread_id << ", data_cycle:"
-                   << setprecision( 18 )
-                   << Int64BaseTime::to_seconds( data_cycle_base_time_per_thread[thread_id] )
+                   << StringUtilities::format_time( data_cycle_base_time_per_thread[thread_id] )
                    << ") does not match the data cycle time specified:"
-                   << setprecision( 18 ) << data_cycle << ". A Trick "
+                   << StringUtilities::format_time( data_cycle ) << ". A Trick "
                    << ( ( thread_id == 0 ) ? "" : "child" )
                    << " thread must use the same data cycle time across all"
                    << " associated objects so that TrickHLA can properly"
@@ -513,8 +508,7 @@ void TrickThreadCoordinator::associate_to_trick_child_thread(
                    << object_service->objects[obj_index].get_name()
                    << "', an existing entry for this"
                    << " object (thread-id:" << thread_id << ", data_cycle:"
-                   << setprecision( 18 )
-                   << Int64BaseTime::to_seconds( data_cycle_base_time_per_thread[thread_id] )
+                   << StringUtilities::format_time( data_cycle_base_time_per_thread[thread_id] )
                    << ") has a data cycle time that does not match the"
                    << " data cycle time specified:" << data_cycle
                    << ". An object instance must use the same data cycle"
@@ -524,7 +518,7 @@ void TrickThreadCoordinator::associate_to_trick_child_thread(
 
          } else {
             summary << "  thread-id:" << thread_id
-                    << "  data_cycle:" << setprecision( 18 ) << data_cycle
+                    << "  data_cycle:" << StringUtilities::format_time( data_cycle )
                     << "  obj-instance:'" << object_service->objects[obj_index].get_name()
                     << "'\n";
 
@@ -556,11 +550,9 @@ void TrickThreadCoordinator::associate_to_trick_child_thread(
       errmsg << "For the Trick " << ( ( thread_id == 0 ) ? "main" : "child" )
              << " thread (thread-id:" << thread_id
              << ") specified, you have specified a data cycle time ("
-             << setprecision( 18 ) << data_cycle
-             << ") that differs from the Trick main thread data"
-             << " cycle time ("
-             << setprecision( 18 )
-             << Int64BaseTime::to_seconds( main_thread_data_cycle_base_time )
+             << StringUtilities::format_time( data_cycle )
+             << ") that differs from the Trick main thread data cycle time ("
+             << StringUtilities::format_time( main_thread_data_cycle_base_time )
              << "). This requires you to specify all the HLA object instance"
              << " names associated with this Trick "
              << ( ( thread_id == 0 ) ? "main" : "child" )
@@ -608,7 +600,7 @@ void TrickThreadCoordinator::associate_to_trick_child_thread(
                    << "trick.exec_set_thread_process_type( " << thread_id
                    << ", trick.PROCESS_TYPE_AMF_CHILD )\n"
                    << "trick.exec_set_thread_amf_cycle_time( " << thread_id << ", "
-                   << setprecision( 18 ) << data_cycle << " )\n";
+                   << StringUtilities::format_time( data_cycle ) << " )\n";
             DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             break;
          }
@@ -620,11 +612,11 @@ void TrickThreadCoordinator::associate_to_trick_child_thread(
                errmsg << "The Trick child thread (thread-id:" << thread_id
                       << ") specified is configured as Asynchronous Must Finish"
                       << " (AMF) with an AMF cycle time of "
-                      << setprecision( 18 ) << child_thread->amf_cycle
-                      << " seconds. However, this Trick child thread was"
+                      << StringUtilities::format_time( child_thread->amf_cycle )
+                      << ". However, this Trick child thread was"
                       << " associated to TrickHLA with a data cycle time of "
-                      << setprecision( 18 ) << data_cycle
-                      << " seconds. Please add or update directives like the"
+                      << StringUtilities::format_time( data_cycle )
+                      << ". Please add or update directives like the"
                       << " following in your input.py file to configure the"
                       << " Trick child thread with an AMF process-type and an"
                       << " AMF cycle time that matches the data cycle time"
@@ -1250,8 +1242,8 @@ bool TrickThreadCoordinator::verify_time_constraints(
    if ( lookahead_base_time < 0 ) {
       ostringstream errmsg;
       errmsg << "Lookahead time must be greater than or equal zero (lookahead:"
-             << setprecision( 18 ) << Int64BaseTime::to_seconds( lookahead_base_time )
-             << " seconds)!\n";
+             << StringUtilities::format_time( lookahead_base_time )
+             << ")!\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return false;
    }
@@ -1266,8 +1258,7 @@ bool TrickThreadCoordinator::verify_time_constraints(
          errmsg << "The data cycle time for the Trick "
                 << ( ( thread_id == 0 ) ? "main" : "child" )
                 << " thread (thread-id:" << thread_id << ", data_cycle:"
-                << setprecision( 18 ) << Int64BaseTime::to_seconds( data_cycle_base_time )
-                << " seconds, " << data_cycle_base_time << " " << Int64BaseTime::get_base_unit()
+                << StringUtilities::format_time( data_cycle_base_time )
                 << ") cannot be less than or equal zero (0)!\n";
          DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return false;
@@ -1279,11 +1270,9 @@ bool TrickThreadCoordinator::verify_time_constraints(
          errmsg << "The data cycle time for the Trick "
                 << ( ( thread_id == 0 ) ? "main" : "child" )
                 << " thread (thread-id:" << thread_id << ", data_cycle:"
-                << setprecision( 18 ) << Int64BaseTime::to_seconds( data_cycle_base_time )
-                << " seconds, " << data_cycle_base_time << " " << Int64BaseTime::get_base_unit()
+                << StringUtilities::format_time( data_cycle_base_time )
                 << ") cannot be less than the lookahead time ("
-                << setprecision( 18 ) << Int64BaseTime::to_seconds( lookahead_base_time )
-                << " seconds, " << lookahead_base_time << " " << Int64BaseTime::get_base_unit()
+                << StringUtilities::format_time( lookahead_base_time )
                 << ")!\n";
          DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return false;
@@ -1295,14 +1284,12 @@ bool TrickThreadCoordinator::verify_time_constraints(
          ostringstream errmsg;
          errmsg << "The data cycle time for the Trick "
                 << ( ( thread_id == 0 ) ? "main" : "child" ) << " thread (thread-id:"
-                << thread_id << ", data_cycle:" << setprecision( 18 )
-                << Int64BaseTime::to_seconds( data_cycle_base_time )
-                << " seconds, " << data_cycle_base_time << " " << Int64BaseTime::get_base_unit()
+                << thread_id << ", data_cycle:"
+                << StringUtilities::format_time( data_cycle_base_time )
                 << ") cannot be less than the Trick main thread data cycle"
-                << " time (data_cycle:" << setprecision( 18 )
-                << Int64BaseTime::to_seconds( main_thread_data_cycle_base_time )
-                << " seconds, " << main_thread_data_cycle_base_time << " "
-                << Int64BaseTime::get_base_unit() << ")!\n";
+                << " time (data_cycle:"
+                << StringUtilities::format_time( main_thread_data_cycle_base_time )
+                << ")!\n";
          DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return false;
       }
@@ -1313,14 +1300,12 @@ bool TrickThreadCoordinator::verify_time_constraints(
          ostringstream errmsg;
          errmsg << "The data cycle time for the Trick "
                 << ( ( thread_id == 0 ) ? "main" : "child" ) << " thread (thread-id:"
-                << thread_id << ", data_cycle:" << setprecision( 18 )
-                << Int64BaseTime::to_seconds( data_cycle_base_time )
-                << " seconds, " << data_cycle_base_time << " " << Int64BaseTime::get_base_unit()
+                << thread_id << ", data_cycle:"
+                << StringUtilities::format_time( data_cycle_base_time )
                 << ") must be an integer multiple of the Trick main"
-                << " thread data cycle time (data_cycle:" << setprecision( 18 )
-                << Int64BaseTime::to_seconds( main_thread_data_cycle_base_time )
-                << " seconds, " << main_thread_data_cycle_base_time << " "
-                << Int64BaseTime::get_base_unit() << ")!\n";
+                << " thread data cycle time (data_cycle:"
+                << StringUtilities::format_time( main_thread_data_cycle_base_time )
+                << ")!\n";
          DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return false;
       }
@@ -1334,13 +1319,11 @@ bool TrickThreadCoordinator::verify_time_constraints(
          if ( lcts_base_time < data_cycle_base_time ) {
             ostringstream errmsg;
             errmsg << "The Least Common Time Step (LCTS:"
-                   << setprecision( 18 ) << Int64BaseTime::to_seconds( lcts_base_time )
-                   << " seconds, " << lcts_base_time << " " << Int64BaseTime::get_base_unit()
+                   << StringUtilities::format_time( lcts_base_time )
                    << ") must be greater or equal to the data cycle time"
                    << " for the Trick " << ( ( thread_id == 0 ) ? "main" : "child" )
                    << " thread (thread-id:" << thread_id << ", data_cycle:"
-                   << setprecision( 18 ) << Int64BaseTime::to_seconds( data_cycle_base_time )
-                   << " seconds, " << data_cycle_base_time << " " << Int64BaseTime::get_base_unit()
+                   << StringUtilities::format_time( data_cycle_base_time )
                    << ")! Please adjust the LCTS set in your input file as appropriate.\n";
             DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             return false;
@@ -1351,13 +1334,11 @@ bool TrickThreadCoordinator::verify_time_constraints(
          if ( lcts_base_time % data_cycle_base_time != 0 ) {
             ostringstream errmsg;
             errmsg << "The Least Common Time Step (LCTS:"
-                   << setprecision( 18 ) << Int64BaseTime::to_seconds( lcts_base_time )
-                   << " seconds, " << lcts_base_time << " " << Int64BaseTime::get_base_unit()
+                   << StringUtilities::format_time( lcts_base_time )
                    << ") must be an integer multiple of the data cycle"
                    << " time for the Trick " << ( ( thread_id == 0 ) ? "main" : "child" )
                    << " thread (thread-id:" << thread_id << ", data_cycle:"
-                   << setprecision( 18 ) << Int64BaseTime::to_seconds( data_cycle_base_time )
-                   << " seconds, " << data_cycle_base_time << " " << Int64BaseTime::get_base_unit()
+                   << StringUtilities::format_time( data_cycle_base_time )
                    << ")! Please adjust the LCTS set in your input file as appropriate.\n";
             DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             return false;
@@ -1383,8 +1364,7 @@ bool TrickThreadCoordinator::verify_time_constraints(
          if ( RT_frame <= 0.0 ) {
             ostringstream errmsg;
             errmsg << "The Trick software frame ("
-                   << setprecision( 18 ) << RT_frame
-                   << ( ( RT_frame == 1.0 ) ? " second)" : " seconds)" )
+                   << StringUtilities::format_time( RT_frame )
                    << " cannot be less than or equal to zero!\n";
             DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             return false;
@@ -1394,8 +1374,7 @@ bool TrickThreadCoordinator::verify_time_constraints(
          if ( Int64BaseTime::exceeds_base_time_resolution( RT_frame ) ) {
             ostringstream errmsg;
             errmsg << " The Trick software frame ("
-                   << setprecision( 18 ) << RT_frame
-                   << ( ( RT_frame == 1.0 ) ? " second)" : " seconds)" )
+                   << StringUtilities::format_time( RT_frame )
                    << " cannot be represented in base-time because it"
                    << " exceeds the base-time resolution of "
                    << Int64BaseTime::get_base_unit() << "!\n";
@@ -1409,16 +1388,14 @@ bool TrickThreadCoordinator::verify_time_constraints(
          if ( lcts_base_time < RT_base_time ) {
             ostringstream errmsg;
             errmsg << "The Least Common Time Step (LCTS:"
-                   << setprecision( 18 ) << Int64BaseTime::to_seconds( lcts_base_time )
-                   << " seconds, " << lcts_base_time << " " << Int64BaseTime::get_base_unit()
+                   << StringUtilities::format_time( lcts_base_time )
                    << ") must be greater than or equal to the Trick"
-                   << " software frame time (" << setprecision( 18 ) << RT_frame
-                   << ( ( RT_frame == 1.0 ) ? " second)" : " seconds)" )
-                   << " because Trick Real Time is enabled! One solution is to"
+                   << " software frame time ("
+                   << StringUtilities::format_time( RT_frame )
+                   << ") because Trick Real Time is enabled! One solution is to"
                    << " set the Trick software frame to the same time as the"
-                   << " LCTS time of " << setprecision( 18 )
-                   << Int64BaseTime::to_seconds( lcts_base_time ) << " seconds ("
-                   << lcts_base_time << " " << Int64BaseTime::get_base_unit() << ").\n";
+                   << " LCTS time of " << StringUtilities::format_time( lcts_base_time )
+                   << " (" << StringUtilities::format_time( lcts_base_time ) << ").\n";
             DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             return false;
          }
@@ -1427,16 +1404,13 @@ bool TrickThreadCoordinator::verify_time_constraints(
          if ( ( lcts_base_time % RT_base_time ) != 0 ) {
             ostringstream errmsg;
             errmsg << "The Least Common Time Step (LCTS:"
-                   << setprecision( 18 ) << Int64BaseTime::to_seconds( lcts_base_time )
-                   << " seconds, " << lcts_base_time << " " << Int64BaseTime::get_base_unit()
-                   << ") must be an integer multiple of the Trick"
-                   << " software frame time (" << setprecision( 18 ) << RT_frame
-                   << ( ( RT_frame == 1.0 ) ? " second)" : " seconds)" )
-                   << " because Trick Real Time is enabled! One solution is to"
+                   << StringUtilities::format_time( lcts_base_time )
+                   << ") must be an integer multiple of the Trick software frame time ("
+                   << StringUtilities::format_time( RT_frame )
+                   << ") because Trick Real Time is enabled! One solution is to"
                    << " set the Trick software frame to the same time as the"
-                   << " LCTS time of " << setprecision( 18 )
-                   << Int64BaseTime::to_seconds( lcts_base_time ) << " seconds ("
-                   << lcts_base_time << " " << Int64BaseTime::get_base_unit() << ").\n";
+                   << " LCTS time of " << StringUtilities::format_time( lcts_base_time )
+                   << ".\n";
             DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
             return false;
          }

@@ -55,6 +55,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/time/Int64BaseTime.hh"
 #include "TrickHLA/time/Int64Interval.hh"
 #include "TrickHLA/time/Int64Time.hh"
+#include "TrickHLA/utils/StringUtilities.hh"
 
 // IMSim includes.
 #include "IMSim/ExecutionControl.hh"
@@ -180,7 +181,7 @@ void FreezeInteractionHandler::send_scenario_freeze_interaction(
       if ( DebugHandler::show( DEBUG_LEVEL_5_TRACE, DEBUG_SOURCE_INTERACTION ) ) {
          ostringstream msg;
          msg << "Late joining federate, Freeze Interaction will now be sent for HLA time:"
-             << interaction_hla_time.get_time_in_seconds() << " seconds.\n";
+             << StringUtilities::format_time( interaction_hla_time ) << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    }
@@ -207,8 +208,10 @@ void FreezeInteractionHandler::send_scenario_freeze_interaction(
              << "  Current scenario time:" << curr_scenario_time << "\n"
              << "  Updated Freeze scenario time:" << freeze_scenario_time << "\n"
              << "  Freeze federation at HLA time:" << freeze_hla_time << "\n"
-             << "  Freeze Interaction sent for HLA time:" << interaction_hla_time.get_time_in_seconds() << "\n"
-             << "  Current granted HLA time:" << granted.get_time_in_seconds() << "\n";
+             << "  Freeze Interaction sent for HLA time:"
+             << StringUtilities::format_time( interaction_hla_time ) << "\n"
+             << "  Current granted HLA time:"
+             << StringUtilities::format_time( granted ) << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    }
@@ -222,8 +225,9 @@ void FreezeInteractionHandler::send_scenario_freeze_interaction(
          if ( DebugHandler::show( DEBUG_LEVEL_5_TRACE, DEBUG_SOURCE_INTERACTION ) ) {
             ostringstream msg;
             msg << "Freeze HLA time is not an integer multiple of the lookahead time:"
-                << lookahead.get_time_in_seconds() << " seconds, using new freeze HLA time:"
-                << freeze_hla_time << " seconds.\n";
+                << StringUtilities::format_time( lookahead.git() )
+                << ", using new freeze HLA time:"
+                << StringUtilities::format_time( freeze_hla_time ) << "\n";
             DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
          }
       }
@@ -244,15 +248,10 @@ void FreezeInteractionHandler::send_scenario_freeze_interaction(
    if ( InteractionHandler::send_interaction( interaction_hla_time.get_time_in_seconds() ) ) {
       ostringstream msg;
       msg << "\n"
-          << "  Freeze Interaction sent TSO at HLA time:" << interaction_hla_time.get_time_in_seconds() << " ("
-          << interaction_hla_time.get_base_time() << " " << Int64BaseTime::get_base_unit()
-          << ")\n"
-          << "  Federation Freeze scenario time:" << time << " ("
-          << Int64BaseTime::to_base_time( time ) << " " << Int64BaseTime::get_base_unit()
-          << ")\n"
-          << "  Federation Freeze HLA time:" << freeze_hla_time << " ("
-          << freeze_hla_time << " " << Int64BaseTime::get_base_unit()
-          << ")\n";
+          << "  Freeze Interaction sent TSO at HLA time:"
+          << StringUtilities::format_time( interaction_hla_time ) << "\n"
+          << "  Federation Freeze scenario time:" << StringUtilities::format_time( time ) << "\n"
+          << "  Federation Freeze HLA time:" << StringUtilities::format_time( freeze_hla_time ) << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
 
       // Inform the Federate the scenario time to freeze the simulation on.
@@ -267,12 +266,10 @@ void FreezeInteractionHandler::send_scenario_freeze_interaction(
       // The interaction was Not sent.
       ostringstream msg;
       msg << "Freeze Interaction Not Sent\n"
-          << "  Freeze Interaction sent TSO at HLA time:" << interaction_hla_time.get_time_in_seconds() << " ("
-          << interaction_hla_time.get_base_time() << " " << Int64BaseTime::get_base_unit() << ")\n"
-          << "  Federation Freeze scenario time:" << time << " ("
-          << Int64BaseTime::to_base_time( time ) << " " << Int64BaseTime::get_base_unit() << ")\n"
-          << "  Federation Freeze HLA time:" << freeze_hla_time << " ("
-          << freeze_hla_time << " " << Int64BaseTime::get_base_unit() << ")\n";
+          << "  Freeze Interaction sent TSO at HLA time:"
+          << StringUtilities::format_time( interaction_hla_time ) << "\n"
+          << "  Federation Freeze scenario time:" << StringUtilities::format_time( time ) << "\n"
+          << "  Federation Freeze HLA time:" << StringUtilities::format_time( freeze_hla_time ) << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
 }

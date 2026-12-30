@@ -30,6 +30,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{../TrickHLA/Packing.cpp}
 @trick_link_dependency{../TrickHLA/Types.cpp}
 @trick_link_dependency{../TrickHLA/time/Int64BaseTime.cpp}
+@trick_link_dependency{../TrickHLA/time/Int64Interval.cpp}
 @trick_link_dependency{../TrickHLA/utils/SleepTimeout.cpp}
 @trick_link_dependency{ExecutionConfiguration.cpp}
 @trick_link_dependency{ExecutionControl.cpp}
@@ -72,6 +73,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/time/CTETimelineBase.hh"
 #include "TrickHLA/time/Int64BaseTime.hh"
+#include "TrickHLA/time/Int64Interval.hh"
 #include "TrickHLA/time/ScenarioTimeline.hh"
 #include "TrickHLA/time/TimeManagementServices.hh"
 #include "TrickHLA/utils/SleepTimeout.hh"
@@ -260,7 +262,7 @@ void ExecutionConfiguration::pack()
       }
       msg << "     current_execution_mode: " << execution_mode_enum_to_string( execution_mode_int16_to_enum( current_execution_mode ) ) << "\n"
           << "        next_execution_mode: " << execution_mode_enum_to_string( execution_mode_int16_to_enum( next_execution_mode ) ) << "\n"
-          << "     least_common_time_step: " << least_common_time_step << " " << Int64BaseTime::get_base_unit() << "\n";
+          << "     least_common_time_step: " << StringUtilities::format_time( Int64Interval( least_common_time_step ) ) << "\n";
       if ( this->next_execution_mode == EXECUTION_MODE_FREEZE ) {
          msg << "     simulation_freeze_time: " << execution_control->get_simulation_freeze_time() << " seconds\n";
       }
@@ -298,7 +300,7 @@ void ExecutionConfiguration::unpack()
       }
       msg << "     current_execution_mode: " << execution_mode_enum_to_string( execution_mode_int16_to_enum( current_execution_mode ) ) << "\n"
           << "        next_execution_mode: " << execution_mode_enum_to_string( execution_mode_int16_to_enum( next_execution_mode ) ) << "\n"
-          << "     least_common_time_step: " << least_common_time_step << " " << Int64BaseTime::get_base_unit() << "\n"
+          << "     least_common_time_step: " << StringUtilities::format_time( Int64Interval( least_common_time_step ) ) << "\n"
           << "=============================================================\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
@@ -445,7 +447,7 @@ void ExecutionConfiguration::print_execution_configuration() const
       }
       msg << "  current_execution_mode: " << SpaceFOM::execution_mode_enum_to_string( SpaceFOM::execution_mode_int16_to_enum( current_execution_mode ) ) << "\n"
           << "     next_execution_mode: " << SpaceFOM::execution_mode_enum_to_string( SpaceFOM::execution_mode_int16_to_enum( next_execution_mode ) ) << "\n"
-          << "  least_common_time_step: " << least_common_time_step << " " << Int64BaseTime::get_base_unit() << "\n"
+          << "  least_common_time_step: " << StringUtilities::format_time( Int64Interval( least_common_time_step ) ) << "\n"
           << "=============================================================\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }

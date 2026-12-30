@@ -23,7 +23,6 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{Parameter.cpp}
 @trick_link_dependency{ParameterItem.cpp}
 @trick_link_dependency{Types.cpp}
-@trick_link_dependency{time/Int64BaseTime.cpp}
 @trick_link_dependency{time/Int64Interval.cpp}
 @trick_link_dependency{time/Int64Time.cpp}
 @trick_link_dependency{utils/MutexLock.cpp}
@@ -40,7 +39,6 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstring>
-#include <iomanip>
 #include <sstream>
 #include <string>
 // IWYU pragma: no_include <_string.h>
@@ -61,7 +59,6 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/Parameter.hh"
 #include "TrickHLA/ParameterItem.hh"
 #include "TrickHLA/Types.hh"
-#include "TrickHLA/time/Int64BaseTime.hh"
 #include "TrickHLA/time/Int64Time.hh"
 #include "TrickHLA/time/TimeManagementServices.hh"
 #include "TrickHLA/utils/MutexLock.hh"
@@ -735,8 +732,8 @@ bool Interaction::send(
 
             if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_INTERACTION ) ) {
                ostringstream msg;
-               msg << "Sending as Timestamp-Order, Interaction '" << get_FOM_name() << "' sent for time "
-                   << setprecision( 18 ) << time.get_time_in_seconds() << " seconds.\n";
+               msg << "Sending as Timestamp-Order, Interaction '" << get_FOM_name()
+                   << "' sent for time " << StringUtilities::format_time( time ) << "\n";
                DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
 
@@ -775,8 +772,7 @@ bool Interaction::send(
       ostringstream errmsg;
       errmsg << " As " << ( send_with_timestamp ? "Timestamp Order" : "Receive Order" )
              << ", InvalidLogicalTime exception for " << get_FOM_name()
-             << "  time:" << setprecision( 18 ) << time.get_time_in_seconds() << " ("
-             << time.get_base_time() << " " << Int64BaseTime::get_base_unit()
+             << " at time:" << StringUtilities::format_time( time )
              << " error message:'" << rti_err_msg << "'\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    } catch ( RTI1516_NAMESPACE::Exception const &e ) {
@@ -824,8 +820,8 @@ void Interaction::process_interaction()
          ostringstream msg;
          msg << "Handle-ID:" << handle_str << ", FOM_name:'" << get_FOM_name();
          if ( received_as_TSO ) {
-            msg << "', HLA time:" << setprecision( 18 ) << time.get_time_in_seconds()
-                << " seconds, Timestamp-Order\n";
+            msg << "', HLA time:" << StringUtilities::format_time( time )
+                << ", Timestamp-Order\n";
          } else {
             msg << "', Receive-Order\n";
          }

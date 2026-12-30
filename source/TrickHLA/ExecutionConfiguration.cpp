@@ -42,7 +42,6 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstddef>
-#include <iomanip>
 #include <sstream>
 #include <string>
 
@@ -258,12 +257,12 @@ void ExecutionConfiguration::pack()
       string required_feds_str;
       StringUtilities::to_string( required_feds_str, required_federates );
       msg << "\n"
-          << "\tObject-Name:'" << object->get_name() << "'\n"
-          << "\towner:'" << owner_str << "'\n"
-          << "\trun_duration:" << run_duration << " seconds\n"
-          << "\trun_duration_base_time:" << run_duration_base_time << " " << Int64BaseTime::get_base_unit() << "\n"
-          << "\tnum_federates:" << num_federates << "\n"
-          << "\trequired_federates:'" << required_feds_str << "'\n"
+          << "           Object-Name:'" << object->get_name() << "'\n"
+          << "                 owner:'" << owner_str << "'\n"
+          << "          run_duration:" << run_duration << " seconds\n"
+          << "run_duration_base_time:" << run_duration_base_time << " " << Int64BaseTime::get_base_unit() << "\n"
+          << "         num_federates:" << num_federates << "\n"
+          << "    required_federates:'" << required_feds_str << "'\n"
           << "===================================================\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
@@ -297,12 +296,12 @@ void ExecutionConfiguration::unpack()
       string required_feds_str;
       StringUtilities::to_string( required_feds_str, required_federates );
       msg << "\n"
-          << "\tObject-Name:'" << object->get_name() << "'\n"
-          << "\towner:'" << owner_str << "'\n"
-          << "\trun_duration:" << run_duration << " seconds\n"
-          << "\run_duration_base_time:" << run_duration_base_time << " " << Int64BaseTime::get_base_unit() << "\n"
-          << "\tnum_federates:" << num_federates << "\n"
-          << "\trequired_federates:'" << required_feds_str << "'\n"
+          << "           Object-Name:'" << object->get_name() << "'\n"
+          << "                 owner:'" << owner_str << "'\n"
+          << "          run_duration:" << run_duration << " seconds\n"
+          << "run_duration_base_time:" << run_duration_base_time << " " << Int64BaseTime::get_base_unit() << "\n"
+          << "         num_federates:" << num_federates << "\n"
+          << "    required_federates:'" << required_feds_str << "'\n"
           << "===================================================\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
@@ -321,12 +320,12 @@ void ExecutionConfiguration::print_execution_configuration() const
       ostringstream msg;
       msg << "\n"
           << "=============================================================\n"
-          << "\t Object-Name:           '" << get_name() << "'\n"
-          << "\t run_duration:          " << setprecision( 18 ) << run_duration << " seconds\n"
-          << "\t run_duration_base_time:" << setprecision( 18 ) << run_duration_base_time << " " << Int64BaseTime::get_base_unit() << "\n"
-          << "\t num_federates:         " << setprecision( 18 ) << num_federates << "\n"
-          << "\t required_federates:    '" << required_feds_str << "'\n"
-          << "\t owner:                 '" << owner_str << "'\n"
+          << "\t            Object-Name:'" << get_name() << "'\n"
+          << "\t           run_duration:" << StringUtilities::format_time( run_duration ) << "\n"
+          << "\t run_duration_base_time:" << StringUtilities::format_time( run_duration_base_time ) << "\n"
+          << "\t          num_federates:" << num_federates << "\n"
+          << "\t     required_federates:'" << required_feds_str << "'\n"
+          << "\t                  owner:'" << owner_str << "'\n"
           << "=============================================================\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }

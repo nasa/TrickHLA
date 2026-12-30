@@ -30,6 +30,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{../TrickHLA/Packing.cpp}
 @trick_link_dependency{../TrickHLA/Types.cpp}
 @trick_link_dependency{../TrickHLA/time/Int64BaseTime.cpp}
+@trick_link_dependency{../TrickHLA/time/Int64Interval.cpp}
 @trick_link_dependency{ExecutionConfiguration2.cpp}
 @trick_link_dependency{ExecutionConfiguration.cpp}
 @trick_link_dependency{ExecutionControl.cpp}
@@ -68,6 +69,7 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/Types.hh"
 #include "TrickHLA/time/CTETimelineBase.hh"
 #include "TrickHLA/time/Int64BaseTime.hh"
+#include "TrickHLA/time/Int64Interval.hh"
 #include "TrickHLA/time/TimeManagementServices.hh"
 #include "TrickHLA/utils/StringUtilities.hh"
 
@@ -280,7 +282,7 @@ void ExecutionConfiguration2::print_execution_configuration() const
       }
       msg << "   current_execution_mode: " << SpaceFOM::execution_mode_enum_to_string( SpaceFOM::execution_mode_int16_to_enum( current_execution_mode ) ) << "\n"
           << "      next_execution_mode: " << SpaceFOM::execution_mode_enum_to_string( SpaceFOM::execution_mode_int16_to_enum( next_execution_mode ) ) << "\n"
-          << "   least_common_time_step: " << least_common_time_step << " " << Int64BaseTime::get_base_unit() << "\n"
+          << "   least_common_time_step: " << StringUtilities::format_time( Int64Interval( least_common_time_step ) ) << "\n"
           << "-- Extended ExCO Attributes --\n"
           << "  logical_time_multiplier: " << logical_time_multiplier << " " << Int64BaseTime::get_base_unit() << "\n"
           << "=============================================================\n";
