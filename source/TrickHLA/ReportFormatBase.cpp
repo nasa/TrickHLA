@@ -85,7 +85,6 @@ ReportFormatBase::ReportFormatBase(
      topics( static_cast< uint16_t >( THLAReportTopicsEnum::REPORT_TOPICS_ALL ) )
 {
    reporting_service = &service;
-   return;
 };
 
 /*!
@@ -107,7 +106,6 @@ void ReportFormatBase::set_detail(
    THLAReportDetailEnum report_detail )
 {
    detail = report_detail;
-   return;
 }
 
 /*!
@@ -116,7 +114,6 @@ void ReportFormatBase::set_detail(
 void ReportFormatBase::set_topics( uint16_t report_topics )
 {
    topics = report_topics;
-   return;
 }
 
 /*!
@@ -127,7 +124,6 @@ void ReportFormatBase::add_topic(
 {
    // Add the topic to the reporting topics bit field.
    topics |= static_cast< uint16_t >( topic );
-   return;
 }
 
 /*!
@@ -138,7 +134,6 @@ void ReportFormatBase::remove_topic(
 {
    // Remove the topic to the reporting topics bit field.
    topics &= ~( static_cast< uint16_t >( topic ) );
-   return;
 }
 
 /*!

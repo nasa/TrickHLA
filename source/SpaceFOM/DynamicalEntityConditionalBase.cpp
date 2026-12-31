@@ -87,9 +87,6 @@ void DynamicalEntityConditionalBase::initialize()
 {
    // Call base class.
    SpaceFOM::PhysicalEntityConditionalBase::initialize();
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -117,8 +114,6 @@ void DynamicalEntityConditionalBase::initialize_callback(
 
    // We must call the original function so that the callback is initialized.
    PhysicalEntityConditionalBase::initialize_callback( obj );
-
-   return;
 }
 
 /*!

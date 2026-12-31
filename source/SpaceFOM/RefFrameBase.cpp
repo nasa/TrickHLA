@@ -190,8 +190,6 @@ void RefFrameBase::base_config(
       subscribe_item,
       create );
 #endif
-
-   return;
 }
 
 /*!
@@ -272,9 +270,6 @@ void RefFrameBase::initialize()
 
    // Mark this as initialized.
    Packing::initialize();
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -301,8 +296,6 @@ void RefFrameBase::initialize_callback(
    name_attr        = get_attribute_and_validate( "name" );
    parent_name_attr = get_attribute_and_validate( "parent_name" );
    state_attr       = get_attribute_and_validate( "state" );
-
-   return;
 }
 
 /*!
@@ -319,8 +312,6 @@ void RefFrameBase::set_name(
    // Set the names.
    this->packing_data.name = new_name;
    this->name              = new_name;
-
-   return;
 }
 
 /*!
@@ -341,8 +332,6 @@ void RefFrameBase::set_parent_name(
    } else {
       this->is_root_node = false;
    }
-
-   return;
 }
 
 /*!
@@ -366,8 +355,6 @@ void RefFrameBase::set_parent_frame(
    } else {
       set_parent_name( "" );
    }
-
-   return;
 }
 
 /*!
@@ -461,8 +448,6 @@ void RefFrameBase::publish()
          object->attributes[i].locally_owned = true;
       }
    }
-
-   return;
 }
 
 /*!
@@ -500,8 +485,6 @@ void RefFrameBase::subscribe()
          object->attributes[i].locally_owned = false;
       }
    }
-
-   return;
 }
 
 /*!
@@ -536,8 +519,6 @@ void RefFrameBase::pack()
    // Encode the data into the buffer.
    stc_encoder.encode();
 #endif
-
-   return;
 }
 
 /*!
@@ -569,8 +550,6 @@ void RefFrameBase::unpack()
       print_data( msg );
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
-
-   return;
 }
 
 /*!
@@ -586,6 +565,4 @@ void RefFrameBase::print_data(
    stream << "                time: " << packing_data.state.time << "\n";
    packing_data.print_data( stream );
    stream << "\n";
-
-   return;
 }

@@ -81,9 +81,6 @@ void RefFrameLagCompBase::initialize()
 {
    // Call the base class.
    TrickHLA::LagCompensation::initialize();
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -108,8 +105,6 @@ void RefFrameLagCompBase::initialize_callback(
    // We do this here so that we only do the attribute lookup once instead of
    // looking it up every time the unpack function is called.
    state_attr = ref_frame.state_attr;
-
-   return;
 }
 
 /*! @brief Initialization integration states. */
@@ -118,9 +113,6 @@ void RefFrameLagCompBase::initialize_states()
    // Copy the current RefFrameLag state over to the lag compensated state.
    this->lag_comp_data = ref_frame.packing_data.state;
    Q_dot.derivative_first( lag_comp_data.att, lag_comp_data.ang_vel );
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -132,7 +124,6 @@ void RefFrameLagCompBase::bypass_send_lag_compensation()
    // the working data into the packing data. This makes sure that the
    // current working state is packed.
    ref_frame.pack_from_working_data();
-   return;
 }
 
 /*!
@@ -144,7 +135,6 @@ void RefFrameLagCompBase::bypass_receive_lag_compensation()
    // the packing data back into the working data. This makes sure that the
    // working state is updated from the received packing data.
    ref_frame.unpack_into_working_data();
-   return;
 }
 
 /*!
@@ -154,8 +144,6 @@ void RefFrameLagCompBase::unload_lag_comp_data()
 {
    // Copy the current RefFrameLag state over to the lag compensated state.
    ref_frame.packing_data.state = this->lag_comp_data;
-
-   return;
 }
 
 /*!
@@ -165,8 +153,6 @@ void RefFrameLagCompBase::load_lag_comp_data()
 {
    // Copy the current RefFrameLag state over to the lag compensated state.
    this->lag_comp_data = ref_frame.packing_data.state;
-
-   return;
 }
 
 /*!
@@ -216,7 +202,4 @@ void RefFrameLagCompBase::print_lag_comp_data(
           << "\t\t" << this->Q_dot.vector[0] << ", "
           << "\t\t" << this->Q_dot.vector[1] << ", "
           << "\t\t" << this->Q_dot.vector[2] << "\n";
-
-   // Return to the calling routine.
-   return;
 }

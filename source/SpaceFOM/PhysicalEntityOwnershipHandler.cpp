@@ -71,6 +71,4 @@ void PhysicalEntityOwnershipHandler::initialize_callback(
 {
    // Make sure we call the original function so that the callback is initialized.
    OwnershipHandler::initialize_callback( obj );
-
-   return;
 }

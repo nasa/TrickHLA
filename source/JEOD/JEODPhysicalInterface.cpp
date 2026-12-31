@@ -290,8 +290,6 @@ void JEODPhysicalInterface::set_data(
              << vehicle_point_id << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
-
-   return;
 }
 
 /*!
@@ -308,8 +306,6 @@ void JEODPhysicalInterface::set_data(
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
    this->vehicle_point_data = vehicle_point_ptr;
-
-   return;
 }
 
 /*!
@@ -338,6 +334,4 @@ void JEODPhysicalInterface::set_data(
    } else {
       this->vehicle_point_data = vehicle_point_ptr;
    }
-
-   return;
 }

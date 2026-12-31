@@ -112,9 +112,6 @@ void PhysicalEntityLagComp::initialize()
 
    // Call the base class initialize function.l
    PhysicalEntityLagCompInteg::initialize();
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -123,7 +120,6 @@ void PhysicalEntityLagComp::initialize()
 void PhysicalEntityLagComp::update_time()
 {
    this->lag_comp_data.time = this->integ_t;
-   return;
 }
 
 /*!
@@ -156,9 +152,6 @@ void PhysicalEntityLagComp::load()
    this->integrator->deriv[istep][10] = this->ang_accel[0];
    this->integrator->deriv[istep][11] = this->ang_accel[1];
    this->integrator->deriv[istep][12] = this->ang_accel[2];
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -177,9 +170,6 @@ void PhysicalEntityLagComp::unload()
    // Compute the derivative of the attitude quaternion from the
    // angular velocity vector.
    Q_dot.derivative_first( this->lag_comp_data.att, this->lag_comp_data.ang_vel );
-
-   // Return to calling routine.
-   return;
 }
 
 /*! @job_class{derivative} */
@@ -191,7 +181,5 @@ void PhysicalEntityLagComp::derivative_first(
    // Compute the derivative of the attitude quaternion from the
    // angular velocity vector.
    Q_dot.derivative_first( this->lag_comp_data.att, this->lag_comp_data.ang_vel );
-
-   return;
 }
 #pragma GCC diagnostic pop

@@ -113,9 +113,6 @@ void DynamicalEntityLagComp::initialize()
 
    // Call the base class initialize function.
    DynamicalEntityLagCompInteg::initialize();
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -124,7 +121,6 @@ void DynamicalEntityLagComp::initialize()
 void DynamicalEntityLagComp::update_time()
 {
    this->lag_comp_data.time = this->integ_t;
-   return;
 }
 
 /*!
@@ -166,9 +162,6 @@ void DynamicalEntityLagComp::load()
    this->integrator->deriv[istep][10] = this->ang_accel[0];
    this->integrator->deriv[istep][11] = this->ang_accel[1];
    this->integrator->deriv[istep][12] = this->ang_accel[2];
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -187,9 +180,6 @@ void DynamicalEntityLagComp::unload()
    // Compute the derivative of the attitude quaternion from the
    // angular velocity vector.
    Q_dot.derivative_first( this->lag_comp_data.att, this->lag_comp_data.ang_vel );
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -250,7 +240,5 @@ void DynamicalEntityLagComp::derivative_first(
    this->ang_accel[0] = this->ang_accel_env[0] + ang_accel_torque_bdy[0] + omega_X_I_omega[0];
    this->ang_accel[1] = this->ang_accel_env[1] + ang_accel_torque_bdy[1] + omega_X_I_omega[1];
    this->ang_accel[2] = this->ang_accel_env[2] + ang_accel_torque_bdy[2] + omega_X_I_omega[2];
-
-   return;
 }
 #pragma GCC diagnostic pop

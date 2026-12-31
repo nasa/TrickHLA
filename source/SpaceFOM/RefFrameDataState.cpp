@@ -103,8 +103,6 @@ void RefFrameDataState::copy(
       this->accel[iinc]     = source.accel[iinc];
       this->ang_accel[iinc] = source.ang_accel[iinc];
    }
-
-   return;
 }
 
 /*!
@@ -115,7 +113,6 @@ void RefFrameDataState::initialize()
    state.initialize();
    V_INIT( this->accel );
    V_INIT( this->ang_accel );
-   return;
 }
 
 /*!
@@ -431,6 +428,4 @@ void RefFrameDataState::print_data(
           << "\t" << ang_accel[0] << ", "
           << "\t\t" << ang_accel[1] << ", "
           << "\t\t" << ang_accel[2] << "\n";
-
-   return;
 }

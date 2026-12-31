@@ -101,8 +101,6 @@ QuaternionEncoder::QuaternionEncoder(
 
    // Initialize the variable length data to point to the buffer.
    encoded_data.setDataPointer( buffer, capacity );
-
-   return;
 }
 
 /**
@@ -135,8 +133,6 @@ void QuaternionEncoder::encode() // Return: -- Nothing.
              << encoded_data.size() << " but Expected size: " << get_capacity();
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    }
-
-   return;
 }
 
 /**
@@ -152,8 +148,6 @@ void QuaternionEncoder::decode() // Return: -- Nothing.
    } catch ( RTI1516_NAMESPACE::EncoderException &e ) {
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    }
-
-   return;
 }
 
 #endif // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS

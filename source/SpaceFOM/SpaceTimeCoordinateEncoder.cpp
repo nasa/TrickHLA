@@ -149,8 +149,6 @@ SpaceTimeCoordinateEncoder::SpaceTimeCoordinateEncoder(
 
    // Initialize the variable length data to point to the buffer.
    encoded_data.setDataPointer( buffer, capacity );
-
-   return;
 }
 
 /**
@@ -182,8 +180,6 @@ void SpaceTimeCoordinateEncoder::encode()
              << encoded_data.size() << " but Expected size: " << get_capacity() << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
    }
-
-   return;
 }
 
 /**
@@ -199,8 +195,6 @@ void SpaceTimeCoordinateEncoder::decode()
    } catch ( RTI1516_NAMESPACE::EncoderException &e ) {
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, e );
    }
-
-   return;
 }
 
 #endif // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS

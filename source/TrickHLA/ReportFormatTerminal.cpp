@@ -65,7 +65,6 @@ ReportFormatTerminal::ReportFormatTerminal(
    : ReportFormatBase( service )
 {
    format = THLAReportFormatEnum::REPORT_FORMAT_TERMINAL;
-   return;
 }
 
 /*!
@@ -216,6 +215,4 @@ void ReportFormatTerminal::generate_report()
       msg.str( "" );
       msg.clear();
    }
-
-   return;
 }

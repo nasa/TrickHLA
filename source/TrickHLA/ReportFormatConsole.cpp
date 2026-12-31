@@ -68,7 +68,6 @@ ReportFormatConsole::ReportFormatConsole(
    : ReportFormatBase( service )
 {
    format = THLAReportFormatEnum::REPORT_FORMAT_CONSOLE;
-   return;
 }
 
 /*!
@@ -219,6 +218,4 @@ void ReportFormatConsole::generate_report()
       msg.str( "" );
       msg.clear();
    }
-
-   return;
 }

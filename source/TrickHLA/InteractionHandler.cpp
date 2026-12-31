@@ -104,8 +104,6 @@ void InteractionHandler::set_interaction(
 
    // Assign the object.
    this->interaction = inter;
-
-   return;
 }
 
 bool InteractionHandler::send_interaction()

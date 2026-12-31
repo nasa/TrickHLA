@@ -80,8 +80,6 @@ LRTreeNodeBase::LRTreeNodeBase(
    } else {
       is_root_node = false;
    }
-
-   return;
 }
 
 /*!
@@ -152,6 +150,4 @@ void LRTreeNodeBase::print_node(
    } else {
       stream << "\tIs Root: False\n";
    }
-
-   return;
 }

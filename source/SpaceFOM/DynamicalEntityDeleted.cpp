@@ -68,6 +68,4 @@ void DynamicalEntityDeleted::deleted()
 
    // Call the PhysicalEntityDeleted base class method.
    PhysicalEntityDeleted::deleted();
-
-   return;
 }

@@ -193,8 +193,6 @@ void PhysicalInterfaceBase::base_config(
       subscribe_attr,
       create );
 #endif // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
-
-   return;
 }
 
 /*!
@@ -222,9 +220,6 @@ void PhysicalInterfaceBase::initialize()
 
    // Mark this as initialized.
    Packing::initialize();
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -252,8 +247,6 @@ void PhysicalInterfaceBase::initialize_callback(
    parent_attr   = get_attribute_and_validate( "parent_name" );
    position_attr = get_attribute_and_validate( "position" );
    attitude_attr = get_attribute_and_validate( "attitude" );
-
-   return;
 }
 
 /*!
@@ -266,7 +259,6 @@ void PhysicalInterfaceBase::set_name(
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected empty interface name!\n", MSG_WARNING );
    }
    this->packing_data.name = new_name;
-   return;
 }
 
 /*!
@@ -281,8 +273,6 @@ void PhysicalInterfaceBase::set_parent(
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected empty parent name!\n", MSG_WARNING );
    }
    this->packing_data.parent_name = new_parent_name;
-
-   return;
 }
 
 void PhysicalInterfaceBase::pack()
@@ -314,8 +304,6 @@ void PhysicalInterfaceBase::pack()
    // Encode the data into the buffer.
    quat_encoder.encode();
 #endif
-
-   return;
 }
 
 void PhysicalInterfaceBase::unpack()
@@ -344,8 +332,6 @@ void PhysicalInterfaceBase::unpack()
       print_data( msg );
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
-
-   return;
 }
 
 /*!
@@ -379,5 +365,4 @@ void PhysicalInterfaceBase::print_data(
           << "\t\t" << euler_angles[1] << ", "
           << "\t\t" << euler_angles[2] << "\n"
           << "\n";
-   return;
 }

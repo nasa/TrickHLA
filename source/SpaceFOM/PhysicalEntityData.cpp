@@ -113,8 +113,6 @@ void PhysicalEntityData::copy(
 
    // Copy the body attitude quaternion.
    this->body_wrt_struct = source.body_wrt_struct;
-
-   return;
 }
 
 /*!
@@ -150,6 +148,4 @@ void PhysicalEntityData::print_data(
 
    stream << "Body frame orientation:\n";
    body_wrt_struct.print_data( stream );
-
-   return;
 }

@@ -220,8 +220,6 @@ void ExecutionControl::setup(
 {
    // Call the ExecutionControlBase method first.
    ExecutionControlBase::setup( fed );
-
-   return;
 }
 
 /*!
@@ -1197,8 +1195,6 @@ void ExecutionControl::sync_point_federation_synchronized(
    if ( label.compare( IMSim::FEDSAVE_SYNC_POINT ) == 0 ) {
       save_sync_point = true;
    }
-
-   return;
 }
 
 void ExecutionControl::publish()
@@ -2297,8 +2293,6 @@ void ExecutionControl::start_federation_save_at_SST(
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    }
-
-   return;
 }
 
 void ExecutionControl::add_freeze_scenario_time(

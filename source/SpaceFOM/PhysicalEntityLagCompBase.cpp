@@ -100,9 +100,6 @@ void PhysicalEntityLagCompBase::initialize()
 {
    // Make sure to call the base class initialize.
    LagCompensation::initialize();
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -135,8 +132,6 @@ void PhysicalEntityLagCompBase::initialize_callback(
    ang_accel_attr    = entity.ang_accel_attr;
    cm_attr           = entity.cm_attr;
    body_frame_attr   = entity.body_frame_attr;
-
-   return;
 }
 
 /*! @brief Initialization integration states. */
@@ -151,9 +146,6 @@ void PhysicalEntityLagCompBase::initialize_states()
       this->cm[iinc]        = entity.pe_packing_data.cm[iinc];
    }
    Q_dot.derivative_first( lag_comp_data.att, lag_comp_data.ang_vel );
-
-   // Return to calling routine.
-   return;
 }
 
 /*! @brief Sending side latency compensation callback interface from the
@@ -211,9 +203,6 @@ void PhysicalEntityLagCompBase::send_lag_compensation()
 
    // Copy the compensated state to the packing data.
    unload_lag_comp_data();
-
-   // Return to calling routine.
-   return;
 }
 
 /*! @brief Receive side latency compensation callback interface from the
@@ -279,9 +268,6 @@ void PhysicalEntityLagCompBase::receive_lag_compensation()
 
    // Move the unpacked data into the working data.
    entity.unpack_into_working_data();
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -293,7 +279,6 @@ void PhysicalEntityLagCompBase::bypass_send_lag_compensation()
    // the working data into the packing data. This makes sure that the
    // current working state is packed.
    entity.pack_from_working_data();
-   return;
 }
 
 /*!
@@ -305,7 +290,6 @@ void PhysicalEntityLagCompBase::bypass_receive_lag_compensation()
    // the packing data back into the working data. This makes sure that the
    // working state is updated from the received packing data.
    entity.unpack_into_working_data();
-   return;
 }
 
 /*!
@@ -321,8 +305,6 @@ void PhysicalEntityLagCompBase::unload_lag_comp_data()
       entity.pe_packing_data.ang_accel[iinc] = this->ang_accel[iinc];
       entity.pe_packing_data.cm[iinc]        = this->cm[iinc];
    }
-
-   return;
 }
 
 /*!
@@ -338,8 +320,6 @@ void PhysicalEntityLagCompBase::load_lag_comp_data()
       this->ang_accel[iinc] = entity.pe_packing_data.ang_accel[iinc];
       this->cm[iinc]        = entity.pe_packing_data.cm[iinc];
    }
-
-   return;
 }
 
 /*!
@@ -401,7 +381,4 @@ void PhysicalEntityLagCompBase::print_lag_comp_data(
           << "\t\t" << this->body_wrt_struct.vector[0] << ", "
           << "\t\t" << this->body_wrt_struct.vector[1] << ", "
           << "\t\t" << this->body_wrt_struct.vector[2] << "\n";
-
-   // Return to the calling routine.
-   return;
 }

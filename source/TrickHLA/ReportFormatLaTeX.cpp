@@ -70,7 +70,6 @@ ReportFormatLaTeX::ReportFormatLaTeX(
    : ReportFormatBase( service )
 {
    format = THLAReportFormatEnum::REPORT_FORMAT_LATEX;
-   return;
 }
 
 /*!
@@ -206,8 +205,6 @@ void ReportFormatLaTeX::generate_report()
 
    // Close the report files.
    close_report_files();
-
-   return;
 }
 
 /*!
@@ -242,7 +239,6 @@ void ReportFormatLaTeX::open_report_files()
       interactions_file.open( inter_file_name );
       interactions_file_name = inter_file_name;
    }
-   return;
 }
 
 /*!
@@ -253,5 +249,4 @@ void ReportFormatLaTeX::close_report_files()
    federates_file.close();
    objects_file.close();
    interactions_file.close();
-   return;
 }

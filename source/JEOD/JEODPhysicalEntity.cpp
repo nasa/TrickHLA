@@ -250,6 +250,4 @@ void JEODPhysicalEntity::set_data(
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
    this->dyn_body_data = dyn_body_data_ptr;
-
-   return;
 }

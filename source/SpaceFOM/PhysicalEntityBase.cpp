@@ -110,8 +110,6 @@ PhysicalEntityBase::PhysicalEntityBase() // RETURN: -- None.
    // The body to structural orientation quaternion.
    pe_packing_data.body_wrt_struct.scalar = 1.0;
    V_INIT( pe_packing_data.body_wrt_struct.vector );
-
-   return;
 }
 
 /*!
@@ -123,8 +121,6 @@ PhysicalEntityBase::~PhysicalEntityBase() // RETURN: -- None.
    name_attr       = nullptr;
    state_attr      = nullptr;
    body_frame_attr = nullptr;
-
-   return;
 }
 
 /*!
@@ -287,7 +283,6 @@ void PhysicalEntityBase::base_config(
       subscribe_attr,
       create );
 #endif // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
-   return;
 }
 
 /*!
@@ -310,9 +305,6 @@ void PhysicalEntityBase::initialize()
 
    // Mark this as initialized.
    TrickHLA::Packing::initialize();
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -348,8 +340,6 @@ void PhysicalEntityBase::initialize_callback(
 
    // Initialize with the working data in the packing data.
    pack_from_working_data();
-
-   return;
 }
 
 /*!
@@ -359,7 +349,6 @@ void PhysicalEntityBase::set_name(
    std::string const &new_name )
 {
    pe_packing_data.set_name( new_name );
-   return;
 }
 
 /*!
@@ -369,7 +358,6 @@ void PhysicalEntityBase::set_type(
    std::string const &new_type )
 {
    pe_packing_data.set_type( new_type );
-   return;
 }
 
 /*!
@@ -379,7 +367,6 @@ void PhysicalEntityBase::set_status(
    std::string const &new_status )
 {
    pe_packing_data.set_status( new_status );
-   return;
 }
 
 /*!
@@ -389,7 +376,6 @@ void PhysicalEntityBase::set_parent_frame(
    std::string const &new_frame )
 {
    pe_packing_data.set_parent_frame( new_frame );
-   return;
 }
 
 /*!
@@ -425,8 +411,6 @@ void PhysicalEntityBase::pack()
    stc_encoder.encode();
    quat_encoder.encode();
 #endif // USE_SPACEFOM_OPAQUE_BUFFER_ENCODERS
-
-   return;
 }
 
 /*!
@@ -461,8 +445,6 @@ void PhysicalEntityBase::unpack()
       debug_print( msg );
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
-
-   return;
 }
 
 /*!
@@ -480,6 +462,4 @@ void PhysicalEntityBase::debug_print(
    stream << "        Object-Name: '" << object->get_name() << "'\n";
 
    pe_packing_data.print_data( stream );
-
-   return;
 }

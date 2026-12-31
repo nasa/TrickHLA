@@ -95,9 +95,6 @@ void RefFrameState::set_data(
       return;
    }
    this->ref_frame_data = ref_frame_data_ptr;
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -116,9 +113,6 @@ void RefFrameState::initialize()
 
    // Mark this as initialized.
    RefFrameBase::initialize();
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -150,8 +144,6 @@ void RefFrameState::pack_from_working_data()
    }
    // Time tag for this state data.
    packing_data.state.time = ref_frame_data->state.time = get_scenario_time();
-
-   return;
 }
 
 /*!
@@ -207,6 +199,4 @@ void RefFrameState::unpack_into_working_data()
    //    ref_frame_data->ang_accel[iinc] = packing_data.ang_accel[iinc];
    //   }
    //}
-
-   return;
 }

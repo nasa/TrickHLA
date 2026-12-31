@@ -167,8 +167,6 @@ void ReportingServices::add_report(
 {
    // Add the format to the reporting formats bit field.
    report_formats |= static_cast< uint16_t >( format );
-
-   return;
 }
 
 /*!
@@ -179,8 +177,6 @@ void ReportingServices::remove_report(
 {
    // Remove the format to the reporting formats bit field.
    report_formats &= ~( static_cast< uint16_t >( format ) );
-
-   return;
 }
 
 /*!
@@ -278,8 +274,6 @@ void ReportingServices::generate_reports()
       report_msg << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, report_msg.str(), MSG_NORMAL );
    }
-
-   return;
 }
 
 //-------------------------------------------------------------------------
@@ -297,7 +291,6 @@ void ReportingServices::convert_data_before_checkpoint()
    format_md.convert_data_before_checkpoint();
    format_latex.convert_data_before_checkpoint();
    format_csv.convert_data_before_checkpoint();
-   return;
 }
 
 /*!
@@ -311,7 +304,6 @@ void ReportingServices::restore_data_after_checkpoint()
    format_md.restore_data_after_checkpoint();
    format_latex.restore_data_after_checkpoint();
    format_csv.restore_data_after_checkpoint();
-   return;
 }
 
 /*!
@@ -325,5 +317,4 @@ void ReportingServices::free_converted_data_for_checkpoint()
    format_md.free_converted_data_for_checkpoint();
    format_latex.free_converted_data_for_checkpoint();
    format_csv.free_converted_data_for_checkpoint();
-   return;
 }

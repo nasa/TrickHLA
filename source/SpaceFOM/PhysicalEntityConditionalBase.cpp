@@ -91,9 +91,6 @@ void PhysicalEntityConditionalBase::initialize()
 {
    // Call the base class.
    TrickHLA::Conditional::initialize();
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -126,8 +123,6 @@ void PhysicalEntityConditionalBase::initialize_callback(
 
    // Mark this Conditional instance as initialized.
    this->initialized = true;
-
-   return;
 }
 
 /*!

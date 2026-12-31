@@ -83,9 +83,6 @@ void RefFrameConditionalBase::initialize()
 {
    // Call the base class function.
    Conditional::initialize();
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -113,8 +110,6 @@ void RefFrameConditionalBase::initialize_callback(
 
    // Mark this Conditional instance as initialized.
    this->initialized = true;
-
-   return;
 }
 
 /*!

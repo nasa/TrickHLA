@@ -192,8 +192,6 @@ void ExecutionControl::setup(
 {
    // Call the ExecutionControlBase method first.
    ExecutionControlBase::setup( fed );
-
-   return;
 }
 
 /*!

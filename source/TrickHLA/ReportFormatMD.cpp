@@ -65,7 +65,6 @@ ReportFormatMD::ReportFormatMD(
    : ReportFormatBase( service )
 {
    format = THLAReportFormatEnum::REPORT_FORMAT_MD;
-   return;
 }
 
 /*!
@@ -224,8 +223,6 @@ void ReportFormatMD::generate_report()
    // Close the report files.
    md_file << "\n";
    close_report_files();
-
-   return;
 }
 
 /*!
@@ -239,8 +236,6 @@ void ReportFormatMD::open_report_files()
                   + federate->get_federation_name() + "__"
                   + federate->get_federate_name() + ".md";
    md_file.open( md_file_name );
-
-   return;
 }
 
 /*!
@@ -249,5 +244,4 @@ void ReportFormatMD::open_report_files()
 void ReportFormatMD::close_report_files()
 {
    md_file.close();
-   return;
 }

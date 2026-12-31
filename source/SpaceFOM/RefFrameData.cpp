@@ -100,8 +100,6 @@ void RefFrameData::copy(
 
    // Copy the reference frame data state.
    RefFrameDataState::copy( source );
-
-   return;
 }
 
 /*!
@@ -111,8 +109,6 @@ void RefFrameData::initialize()
 {
    // Initialize the reference frame data state.
    RefFrameDataState::initialize();
-
-   return;
 }
 
 /*!
@@ -219,6 +215,4 @@ void RefFrameData::print_data(
    stream << "                name: '" << name << "'\n"
           << "              parent: '" << parent_name << "'\n";
    RefFrameDataState::print_data( stream );
-
-   return;
 }

@@ -83,7 +83,4 @@ void PhysicalEntityLagCompInteg::initialize()
 
    // Call the base class initialize routine.
    PhysicalEntityLagCompBase::initialize();
-
-   // Return to calling routine.
-   return;
 }

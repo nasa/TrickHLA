@@ -112,9 +112,6 @@ void DynamicalEntityLagCompBase::initialize()
 {
    // Call the base class.
    PhysicalEntityLagCompBase::initialize();
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -144,8 +141,6 @@ void DynamicalEntityLagCompBase::initialize_callback(
    mass_rate_attr    = this->de_entity.mass_rate_attr;
    inertia_attr      = this->de_entity.inertia_attr;
    inertia_rate_attr = this->de_entity.inertia_rate_attr;
-
-   return;
 }
 
 /*! @brief Initialization integration states. */
@@ -153,9 +148,6 @@ void DynamicalEntityLagCompBase::initialize_states()
 {
    // Call the base class implementation.
    PhysicalEntityLagCompBase::initialize_states();
-
-   // Return to calling routine.
-   return;
 }
 
 /*! @brief Sending side latency compensation callback interface from the
@@ -212,9 +204,6 @@ void DynamicalEntityLagCompBase::send_lag_compensation()
 
    // Copy the compensated state to the packing data.
    unload_lag_comp_data();
-
-   // Return to calling routine.
-   return;
 }
 
 /*! @brief Receive side latency compensation callback interface from the
@@ -297,9 +286,6 @@ void DynamicalEntityLagCompBase::receive_lag_compensation()
 
    // Move the unpacked data into the working data.
    entity.unpack_into_working_data();
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -311,7 +297,6 @@ void DynamicalEntityLagCompBase::bypass_send_lag_compensation()
    // the working data into the packing data. This makes sure that the
    // current working state is packed.
    de_entity.pack_from_working_data();
-   return;
 }
 
 /*!
@@ -323,7 +308,6 @@ void DynamicalEntityLagCompBase::bypass_receive_lag_compensation()
    // the packing data back into the working data. This makes sure that the
    // working state is updated from the received packing data.
    de_entity.unpack_into_working_data();
-   return;
 }
 
 /*!
@@ -345,7 +329,6 @@ void DynamicalEntityLagCompBase::unload_lag_comp_data()
          this->de_entity.de_packing_data.inertia_rate[iinc][jinc] = this->inertia_rate[iinc][jinc];
       }
    }
-   return;
 }
 
 /*!
@@ -403,8 +386,6 @@ void DynamicalEntityLagCompBase::load_lag_comp_data()
    this->ang_accel_env[0] = this->ang_accel[0] - ang_accel_torque_bdy[0] - this->ang_accel_inertial[0];
    this->ang_accel_env[1] = this->ang_accel[1] - ang_accel_torque_bdy[1] - this->ang_accel_inertial[1];
    this->ang_accel_env[2] = this->ang_accel[2] - ang_accel_torque_bdy[2] - this->ang_accel_inertial[2];
-
-   return;
 }
 
 /*!
@@ -449,7 +430,4 @@ void DynamicalEntityLagCompBase::print_lag_comp_data(
           << this->torque[0] << ", "
           << this->torque[1] << ", "
           << this->torque[2] << "\n";
-
-   // Return to the calling routine.
-   return;
 }

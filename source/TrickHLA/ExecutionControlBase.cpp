@@ -914,8 +914,6 @@ void ExecutionControlBase::freeze_init()
 
    // Wait while we get an updated joined federate list.
    federate->wait_for_joined_federates_update();
-
-   return;
 }
 
 void ExecutionControlBase::enter_freeze()
@@ -1154,8 +1152,6 @@ void ExecutionControlBase::save_process()
          DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
    }
-
-   return;
 }
 
 /*!
@@ -1247,8 +1243,6 @@ void ExecutionControlBase::save_at_SET(
    }
 
    // FIXME: Start the Save process here.
-
-   return;
 }
 
 /*!
@@ -1273,8 +1267,6 @@ void ExecutionControlBase::save_at_SST(
    }
 
    // FIXME: Start the Save process here.
-
-   return;
 }
 
 /*!
@@ -1301,8 +1293,6 @@ void ExecutionControlBase::save_at_HLT(
    }
 
    // FIXME: Start the Save process here.
-
-   return;
 }
 
 /*!
@@ -1422,8 +1412,6 @@ void ExecutionControlBase::restore_process()
          DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
    }
-
-   return;
 }
 
 /*!
@@ -1432,7 +1420,6 @@ void ExecutionControlBase::restore_process()
 void ExecutionControlBase::restore_request_status()
 {
    save_restore_service->restore_request_status();
-   return;
 }
 
 /*!
@@ -1451,7 +1438,6 @@ void ExecutionControlBase::restore_request(
    std::wstring const &label )
 {
    save_restore_service->restore_request( label );
-   return;
 }
 
 /*!
@@ -1460,7 +1446,6 @@ void ExecutionControlBase::restore_request(
 void ExecutionControlBase::restore_waiting_for_request()
 {
    save_restore_service->restore_waiting_for_request();
-   return;
 }
 
 /*!
@@ -1469,7 +1454,6 @@ void ExecutionControlBase::restore_waiting_for_request()
 void ExecutionControlBase::restore_request_failed()
 {
    save_restore_service->restore_request_failed();
-   return;
 }
 
 /*!
@@ -1478,7 +1462,6 @@ void ExecutionControlBase::restore_request_failed()
 void ExecutionControlBase::restore_waiting_for_begun()
 {
    save_restore_service->restore_waiting_for_begun();
-   return;
 }
 
 /*!
@@ -1487,7 +1470,6 @@ void ExecutionControlBase::restore_waiting_for_begun()
 void ExecutionControlBase::restore_begun()
 {
    save_restore_service->restore_begun();
-   return;
 }
 
 /*!
@@ -1496,7 +1478,6 @@ void ExecutionControlBase::restore_begun()
 void ExecutionControlBase::restore_waiting_for_initiated()
 {
    save_restore_service->restore_waiting_for_initiated();
-   return;
 }
 
 /*!
@@ -1508,7 +1489,6 @@ void ExecutionControlBase::restore_initiated(
    FederateHandle const &new_federate_handle )
 {
    save_restore_service->restore_initiated( label, federate_name, new_federate_handle );
-   return;
 }
 
 /*!
@@ -1517,7 +1497,6 @@ void ExecutionControlBase::restore_initiated(
 void ExecutionControlBase::restore_waiting_for_checkpoint_load()
 {
    save_restore_service->restore_waiting_for_checkpoint_load();
-   return;
 }
 
 /*!
@@ -1526,7 +1505,6 @@ void ExecutionControlBase::restore_waiting_for_checkpoint_load()
 void ExecutionControlBase::restore_after_checkpoint_load()
 {
    save_restore_service->restore_after_checkpoint_load();
-   return;
 }
 
 /*!
@@ -1535,7 +1513,6 @@ void ExecutionControlBase::restore_after_checkpoint_load()
 void ExecutionControlBase::restore_waiting_for_completion()
 {
    save_restore_service->restore_waiting_for_completion();
-   return;
 }
 
 /*!
@@ -1544,7 +1521,6 @@ void ExecutionControlBase::restore_waiting_for_completion()
 void ExecutionControlBase::restore_succeeded()
 {
    save_restore_service->restore_succeeded();
-   return;
 }
 
 /*!
@@ -1553,7 +1529,6 @@ void ExecutionControlBase::restore_succeeded()
 void ExecutionControlBase::restore_failed()
 {
    save_restore_service->restore_failed();
-   return;
 }
 
 /*!
@@ -1660,8 +1635,6 @@ void ExecutionControlBase::convert_data_before_checkpoint()
    if ( execution_configuration != nullptr ) {
       execution_configuration->convert_data_before_checkpoint();
    }
-
-   return;
 }
 
 void ExecutionControlBase::restore_data_after_checkpoint()
@@ -1686,8 +1659,6 @@ void ExecutionControlBase::restore_data_after_checkpoint()
    if ( execution_configuration != nullptr ) {
       execution_configuration->restore_data_after_checkpoint();
    }
-
-   return;
 }
 
 void ExecutionControlBase::free_converted_data_for_checkpoint()
@@ -1712,8 +1683,6 @@ void ExecutionControlBase::free_converted_data_for_checkpoint()
    if ( execution_configuration != nullptr ) {
       execution_configuration->free_converted_data_for_checkpoint();
    }
-
-   return;
 }
 
 /*
@@ -1732,8 +1701,6 @@ void ExecutionControlBase::checkpoint_before()
 
    // Convert data using the top level Federate interface.
    federate->convert_data_before_checkpoint();
-
-   return;
 }
 
 /*!
@@ -1746,8 +1713,6 @@ void ExecutionControlBase::checkpoint_after()
    }
 
    // Normally there's nothing to do after dropping a checkpoint.
-
-   return;
 }
 
 /*!
@@ -1777,8 +1742,6 @@ void ExecutionControlBase::checkpoint_preload()
 
    // Move the Restore state to indicate that the checkpoint has started.
    save_restore_service->restore_state = THLARestoreProcessEnum::RESTORE_CHECKPOINT;
-
-   return;
 }
 
 /*!
@@ -1838,8 +1801,6 @@ void ExecutionControlBase::checkpoint_restart()
 
    // Call the SyncpointManagerBase function.
    SyncPointManagerBase::checkpoint_restart();
-
-   return;
 }
 
 /*!

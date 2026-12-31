@@ -310,8 +310,6 @@ void FedAmb::initiateFederateSave(
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
                                    string( "Label:'" ).append( save_label_str ).append( "'\n" ) );
    }
-
-   return;
 }
 
 void FedAmb::initiateFederateSave(
@@ -342,8 +340,6 @@ void FedAmb::initiateFederateSave(
           << StringUtilities::format_time( i64time ) << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
-
-   return;
 }
 
 void FedAmb::federationSaved()
@@ -357,8 +353,6 @@ void FedAmb::federationSaved()
 
    // Mark the Save process as completed.
    save_restore_service->save_set_state( THLASaveProcessEnum::SAVE_COMPLETE );
-
-   return;
 }
 
 void FedAmb::federationNotSaved(
@@ -381,8 +375,6 @@ void FedAmb::federationNotSaved(
 
    // Print out the reason for the failed save.
    save_restore_service->print_save_failure_reason( reason );
-
-   return;
 }
 
 void FedAmb::federationSaveStatusResponse(
@@ -394,8 +386,6 @@ void FedAmb::federationSaveStatusResponse(
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
-
-   return;
 }
 
 void FedAmb::requestFederationRestoreSucceeded(
@@ -408,8 +398,6 @@ void FedAmb::requestFederationRestoreSucceeded(
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
    save_restore_service->restore_set_state( THLARestoreProcessEnum::RESTORE_REQUEST_SUCCEEDED );
-
-   return;
 }
 
 void FedAmb::requestFederationRestoreFailed(
@@ -422,8 +410,6 @@ void FedAmb::requestFederationRestoreFailed(
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "\n" );
    }
    save_restore_service->restore_set_state( THLARestoreProcessEnum::RESTORE_REQUEST_FAILED );
-
-   return;
 }
 
 void FedAmb::federationRestoreBegun()
@@ -441,8 +427,6 @@ void FedAmb::federationRestoreBegun()
    // Tell ExecutionControl that the Restore has begun.
    save_restore_service->restore_set_state( THLARestoreProcessEnum::RESTORE_BEGUN );
    execution_control->restore_begun();
-
-   return;
 }
 
 void FedAmb::initiateFederateRestore(
@@ -489,8 +473,6 @@ void FedAmb::initiateFederateRestore(
 
    // Tell ExecutionControl that restore has been initiated.
    execution_control->restore_initiated( label, federateName, postRestoreFederateHandle );
-
-   return;
 }
 
 void FedAmb::federationRestored()
@@ -503,8 +485,6 @@ void FedAmb::federationRestored()
    }
 
    save_restore_service->restore_set_state( THLARestoreProcessEnum::RESTORE_COMPLETE );
-
-   return;
 }
 
 void FedAmb::federationNotRestored(
@@ -518,8 +498,6 @@ void FedAmb::federationNotRestored(
    }
    save_restore_service->restore_set_state( THLARestoreProcessEnum::RESTORE_FAILED );
    save_restore_service->restore_failed_print_reason( reason );
-
-   return;
 }
 
 void FedAmb::federationRestoreStatusResponse(
@@ -537,8 +515,6 @@ void FedAmb::federationRestoreStatusResponse(
    for ( auto const &status : response ) {
       save_restore_service->restore_status_response.push_back( status );
    }
-
-   return;
 }
 
 /////////////////////////////////////
@@ -880,8 +856,6 @@ void FedAmb::reflectAttributeValues(
 
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
    }
-
-   return;
 }
 
 #if defined( IEEE_1516_2010 )

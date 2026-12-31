@@ -72,6 +72,4 @@ void DynamicalEntityOwnershipHandler::initialize_callback(
 {
    // Make sure we call the original function so that the callback is initialized.
    PhysicalEntityOwnershipHandler::initialize_callback( obj );
-
-   return;
 }

@@ -233,8 +233,6 @@ void SaveRestoreServices::save_set_label(
 
    // Copy the label.
    save_label = label;
-
-   return;
 }
 
 //----------------------------------------------------------------------------
@@ -371,8 +369,6 @@ void SaveRestoreServices::save_set_time(
 
    // Set the Save time.
    save_time = time;
-
-   return;
 }
 
 /*!
@@ -452,8 +448,6 @@ void SaveRestoreServices::save_request(
 
    // Set the current Save state.
    save_state = THLASaveProcessEnum::SAVE_INITIATED;
-
-   return;
 }
 
 /*!
@@ -534,8 +528,6 @@ void SaveRestoreServices::save(
 
    // Mark that the Save state is SAVE_CHECKPOINT
    save_state = THLASaveProcessEnum::SAVE_CHECKPOINT;
-
-   return;
 }
 
 /*!
@@ -656,8 +648,6 @@ void SaveRestoreServices::save_succeeded()
    // Restore the base Save state.
    this->save_label = L"";
    this->save_state = THLASaveProcessEnum::SAVE_NONE;
-
-   return;
 }
 
 /*!
@@ -710,8 +700,6 @@ void SaveRestoreServices::save_failed()
    // Restore the base Save state.
    this->save_label = L"";
    this->save_state = THLASaveProcessEnum::SAVE_NONE;
-
-   return;
 }
 
 /*!
@@ -750,8 +738,6 @@ void SaveRestoreServices::save_success_notification()
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-   return;
 }
 
 /*!
@@ -791,8 +777,6 @@ void SaveRestoreServices::save_failed_notification()
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-   return;
 }
 
 /*!
@@ -909,8 +893,6 @@ void SaveRestoreServices::request_federation_save_status() // cppcheck-suppress 
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-   return;
 }
 
 //----------------------------------------------------------------------------
@@ -927,8 +909,6 @@ void SaveRestoreServices::restore_set_label(
 
    // Copy the label.
    restore_label = label;
-
-   return;
 }
 
 bool SaveRestoreServices::read_known_federates_from_file(
@@ -1217,8 +1197,6 @@ void SaveRestoreServices::restore_request_status()
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-   return;
 }
 
 /*!
@@ -1291,8 +1269,6 @@ void SaveRestoreServices::restore_waiting_for_request_status()
                                       "Restore status response complete.\n" );
       }
    }
-
-   return;
 }
 
 /*!
@@ -1366,8 +1342,6 @@ void SaveRestoreServices::restore_request(
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-   return;
 }
 
 std::string SaveRestoreServices::to_string(
@@ -1466,8 +1440,6 @@ void SaveRestoreServices::restore_waiting_for_request()
                                       "Waiting for Restore request callback...\n" );
       }
    }
-
-   return;
 }
 
 /*!
@@ -1504,8 +1476,6 @@ void SaveRestoreServices::restore_waiting_for_begun()
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    }
-
-   return;
 }
 
 /*!
@@ -1513,7 +1483,6 @@ void SaveRestoreServices::restore_waiting_for_begun()
  */
 void SaveRestoreServices::restore_request_failed()
 {
-
    // Reset the Restore state.
    restore_state = THLARestoreProcessEnum::RESTORE_NONE;
 
@@ -1523,8 +1492,6 @@ void SaveRestoreServices::restore_request_failed()
    ostringstream errmsg;
    errmsg << "Restore failed for Label: '" << label_str << "'\n";
    DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
-
-   return;
 }
 
 /*!
@@ -1549,8 +1516,6 @@ void SaveRestoreServices::restore_begun()
 
    // Now we wait for the FedAmb::initiateFederateRestore callback to actually
    // perform the federate Restore.
-
-   return;
 }
 
 /*! @brief Function called after Restore begun while waiting for initiation. */
@@ -1582,8 +1547,6 @@ void SaveRestoreServices::restore_waiting_for_initiated()
                                       "Waiting for Restore initiated callback...\n" );
       }
    }
-
-   return;
 }
 
 /*!
@@ -1722,8 +1685,6 @@ void SaveRestoreServices::restore_initiated(
    // automatically start the load checkpoint process at the top of the next Run
    // or Freeze frame. The checkpoint preload routine will transition the state
    // to RESTORE_CHECKPOINT while Trick is loading the checkpoint file.
-
-   return;
 }
 
 /*!
@@ -1787,8 +1748,6 @@ void SaveRestoreServices::restore_waiting_for_checkpoint_load()
 
    // NOTE: The Restore state will transition from RESTORE_INITIATED to
    // RESTORE_CHECKPOINT once the Federate::checkpoint_preload job is called.
-
-   return;
 }
 
 /*!
@@ -1850,8 +1809,6 @@ void SaveRestoreServices::restore_after_checkpoint_load()
 
    // Set the Restore state to RESTORE_WAITING_COMPLETION.
    restore_state = THLARestoreProcessEnum::RESTORE_WAITING_COMPLETION;
-
-   return;
 }
 
 /*!
@@ -1890,8 +1847,6 @@ void SaveRestoreServices::restore_success_notification()
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-   return;
 }
 
 /*!
@@ -1931,8 +1886,6 @@ void SaveRestoreServices::restore_failed_notification()
    // Macro to restore the saved FPU Control Word register value.
    TRICKHLA_RESTORE_FPU_CONTROL_WORD;
    TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
-
-   return;
 }
 
 /*!
@@ -2080,8 +2033,6 @@ void SaveRestoreServices::restore_succeeded()
 
    // The Restore is successfully completed!  So, return to nominal state.
    restore_state = THLARestoreProcessEnum::RESTORE_NONE;
-
-   return;
 }
 
 /*!
@@ -2132,8 +2083,6 @@ void SaveRestoreServices::restore_failed()
    // Print out message and terminate.
    errmsg << "Restore failed for label: " << restore_label_str << "\n";
    DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
-
-   return;
 }
 
 /*!
@@ -2168,8 +2117,6 @@ void SaveRestoreServices::restore_joined_federates()
       TRICKHLA_RESTORE_FPU_CONTROL_WORD;
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
    }
-
-   return;
 }
 
 void SaveRestoreServices::restore_failed_print_reason(

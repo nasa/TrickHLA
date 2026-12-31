@@ -74,8 +74,6 @@ RelStateBase::RelStateBase(
    this->cm[0] = 0.0;
    this->cm[1] = 0.0;
    this->cm[2] = 0.0;
-
-   return;
 }
 
 /*!
@@ -85,8 +83,6 @@ RelStateBase::~RelStateBase()
 {
    this->express_frame = nullptr;
    this->frame_tree    = nullptr;
-
-   return;
 }
 
 /*!
@@ -387,6 +383,4 @@ void RelStateBase::print_path_transform(
 {
    // Call the path transformation print function.
    path_transform.print_data( stream );
-
-   return;
 }

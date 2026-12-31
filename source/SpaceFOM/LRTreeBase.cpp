@@ -85,8 +85,6 @@ LRTreeBase::~LRTreeBase()
 {
    // Free the paths matrix.
    this->free_paths(); // NOLINT
-
-   return;
 }
 
 /*!
@@ -404,7 +402,6 @@ void LRTreeBase::print_nodes(
    for ( size_t iinc = 0; iinc < nodes.size(); ++iinc ) {
       nodes[iinc]->print_node( stream );
    }
-   return;
 }
 
 /*!
@@ -421,7 +418,6 @@ void LRTreeBase::print_path(
    } else {
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "No path matrix allocated.\n" );
    }
-   return;
 }
 
 /*!
@@ -472,7 +468,6 @@ void LRTreeBase::print_path(
    } else {
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "No path matrix allocated.\n", MSG_WARNING );
    }
-   return;
 }
 
 /*!
@@ -532,7 +527,6 @@ void LRTreeBase::print_paths(
    } else {
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "No path matrix allocated.\n", MSG_WARNING );
    }
-   return;
 }
 
 /*!
@@ -615,7 +609,6 @@ void LRTreeBase::free_paths()
       // Mark as nullptr.
       paths = nullptr;
    }
-   return;
 }
 
 /*

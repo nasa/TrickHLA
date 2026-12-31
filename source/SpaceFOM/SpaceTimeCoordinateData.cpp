@@ -75,7 +75,6 @@ void SpaceTimeCoordinateData::initialize()
    att.initialize();
    V_INIT( ang_vel );
    time = 0.0;
-   return;
 }
 
 /*!
@@ -89,7 +88,6 @@ void SpaceTimeCoordinateData::copy(
    att.copy( stc_data.att );
    V_COPY( this->ang_vel, stc_data.ang_vel );
    time = stc_data.time;
-   return;
 }
 
 /*!
@@ -183,6 +181,4 @@ void SpaceTimeCoordinateData::print_data(
           << "\t" << ang_vel[0] << ", "
           << "\t\t" << ang_vel[1] << ", "
           << "\t\t" << ang_vel[2] << "\n";
-
-   return;
 }

@@ -594,7 +594,6 @@ void ObjectServices::request_data_update(
 void ObjectServices::object_instance_name_reservation_succeeded(
    wstring const &obj_instance_name )
 {
-
    // If the object instance isn't recognized by ExecutionControl, then
    // handle it here.
    if ( !federate->execution_control->object_instance_name_reservation_succeeded( obj_instance_name ) ) {
@@ -618,7 +617,6 @@ void ObjectServices::object_instance_name_reservation_succeeded(
 void ObjectServices::object_instance_name_reservation_failed(
    wstring const &obj_instance_name )
 {
-
    // Different ExecutionControl mechanisms will handle object instance name
    // failure differently. So, check with the ExecutionControl to perform
    // any specialized failure handling. If the method returns 'true' then
@@ -1801,7 +1799,6 @@ void ObjectServices::process_ownership()
 void ObjectServices::mark_object_as_deleted_from_federation(
    ObjectInstanceHandle const &instance_id )
 {
-
    // First check if this is associated with ExecutionControl.
    // If so, then perform any ExecutionControl specific actions.
    // If not, then just remove the object instance.

@@ -329,7 +329,9 @@ void Int64BaseTime::update_unit_for_multiplier()
       }
       default: {
          base_unit        = HLA_BASE_TIME_NOT_DEFINED;
-         base_unit_string = std::to_string( base_time_multiplier ) + " Tics/second";
+         base_unit_string = std::string( "(" )
+                               .append( std::to_string( base_time_multiplier ) )
+                               .append( " Tics/second)" );
          break;
       }
    }
@@ -495,13 +497,13 @@ int64_t Int64BaseTime::get_multiplier_for_unit_enum(
          multiplier = 1000000000000000000LL;
          break;
       }
-      case HLA_BASE_TIME_NOT_DEFINED: { // Not a pre-defined enum value.
+      case HLA_BASE_TIME_NOT_DEFINED: {
          ostringstream errmsg;
-         errmsg << "Unit not defined:" << unit << "\n";
+         errmsg << "Unit not defined:HLA_BASE_TIME_NOT_DEFINED\n";
          DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          break;
       }
-      default: {
+      default: { // Not a known enum value.
          ostringstream errmsg;
          errmsg << "Unknown unit:" << unit << "\n";
          DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );

@@ -292,8 +292,6 @@ void DynamicalEntityBase::base_config(
    object->attributes[14].subscribe     = subscribe_attr;
    object->attributes[14].locally_owned = create;
    object->attributes[14].rti_encoding  = TrickHLA::ENCODING_LITTLE_ENDIAN;
-
-   return;
 }
 
 /*!
@@ -303,8 +301,6 @@ void DynamicalEntityBase::initialize()
 {
    // Only need to call the PhysicalEntityBase initialization function.
    PhysicalEntityBase::initialize();
-
-   return;
 }
 
 /*!
@@ -334,8 +330,6 @@ void DynamicalEntityBase::initialize_callback(
    mass_rate_attr    = get_attribute_and_validate( "mass_rate" );
    inertia_attr      = get_attribute_and_validate( "inertia" );
    inertia_rate_attr = get_attribute_and_validate( "inertia_rate" );
-
-   return;
 }
 
 /*!
@@ -360,8 +354,6 @@ void DynamicalEntityBase::pack()
 
    // Call the PhysicalEntityBase pack routine.
    PhysicalEntityBase::pack();
-
-   return;
 }
 
 /*!
@@ -387,8 +379,6 @@ void DynamicalEntityBase::unpack()
 
    // Call the PhysicalEntityBase unpack routine.
    PhysicalEntityBase::unpack();
-
-   return;
 }
 
 /*!
@@ -403,6 +393,4 @@ void DynamicalEntityBase::debug_print(
    de_packing_data.print_data();
 
    stream.precision( 15 );
-
-   return;
 }

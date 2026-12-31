@@ -65,7 +65,6 @@ ReportFormatText::ReportFormatText(
    : ReportFormatBase( service )
 {
    format = THLAReportFormatEnum::REPORT_FORMAT_TEXT;
-   return;
 }
 
 /*!
@@ -224,8 +223,6 @@ void ReportFormatText::generate_report()
    // Close the report files.
    text_file << "\n";
    close_report_files();
-
-   return;
 }
 
 /*!
@@ -239,8 +236,6 @@ void ReportFormatText::open_report_files()
                     + federate->get_federation_name() + "__"
                     + federate->get_federate_name() + ".txt";
    text_file.open( text_file_name );
-
-   return;
 }
 
 /*!
@@ -249,5 +244,4 @@ void ReportFormatText::open_report_files()
 void ReportFormatText::close_report_files()
 {
    text_file.close();
-   return;
 }

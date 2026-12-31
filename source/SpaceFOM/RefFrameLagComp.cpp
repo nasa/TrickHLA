@@ -111,9 +111,6 @@ void RefFrameLagComp::initialize()
 
    // Call the base class initialize function.l
    RefFrameLagCompInteg::initialize();
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -122,7 +119,6 @@ void RefFrameLagComp::initialize()
 void RefFrameLagComp::update_time()
 {
    this->lag_comp_data.time = this->integ_t;
-   return;
 }
 
 /*!
@@ -161,9 +157,6 @@ void RefFrameLagComp::load()
    this->integrator->deriv[istep][10] = 0.0;
    this->integrator->deriv[istep][11] = 0.0;
    this->integrator->deriv[istep][12] = 0.0;
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -182,9 +175,6 @@ void RefFrameLagComp::unload()
 
    // Normalize the propagated attitude quaternion.
    lag_comp_data.att.normalize();
-
-   // Return to calling routine.
-   return;
 }
 
 /*! @job_class{derivative} */
@@ -196,7 +186,5 @@ void RefFrameLagComp::derivative_first(
    // Compute the derivative of the attitude quaternion from the
    // angular velocity vector.
    Q_dot.derivative_first( this->lag_comp_data.att, this->lag_comp_data.ang_vel );
-
-   return;
 }
 #pragma GCC diagnostic pop

@@ -137,8 +137,6 @@ void QuaternionData::print_data(
           << "\t" << euler_angles[0] << ", "
           << "\t\t" << euler_angles[1] << ", "
           << "\t\t" << euler_angles[2] << "\n";
-
-   return;
 }
 
 /*!
@@ -151,7 +149,6 @@ void QuaternionData::initialize()
    this->vector[0] = 0.0;
    this->vector[1] = 0.0;
    this->vector[2] = 0.0;
-   return;
 }
 
 /*!
@@ -162,7 +159,6 @@ void QuaternionData::set_from_Euler(
    double const angles[3] )
 {
    euler_quat( const_cast< double * >( angles ), &( this->scalar ), 0, sequence );
-   return;
 }
 
 /*!
@@ -177,7 +173,6 @@ void QuaternionData::set_from_Euler_deg(
    angles[1] = angles_deg[1] * DTR;
    angles[2] = angles_deg[2] * DTR;
    euler_quat( angles, &( this->scalar ), 0, sequence );
-   return;
 }
 
 /*!
@@ -193,7 +188,6 @@ void QuaternionData::get_Euler(
    work[2] = this->vector[1];
    work[3] = this->vector[2];
    euler_quat( angles, work, 1, sequence );
-   return;
 }
 
 /*!
@@ -213,7 +207,6 @@ void QuaternionData::get_Euler_deg(
    angles_deg[0] = angles[0] * RTD;
    angles_deg[1] = angles[1] * RTD;
    angles_deg[2] = angles[2] * RTD;
-   return;
 }
 
 /*!
@@ -290,7 +283,6 @@ void QuaternionData::set_from_transfrom(
       vector[kk] = qix4_inv * ( T[ii][kk] + T[kk][ii] );
       scalar     = qix4_inv * di;
    }
-   return;
 }
 
 /*!
@@ -310,8 +302,6 @@ void QuaternionData::get_transfrom(
    T[2][0] = 2.0 * ( ( vector[0] * vector[2] ) - ( scalar * vector[1] ) );
    T[2][1] = 2.0 * ( ( vector[1] * vector[2] ) + ( scalar * vector[0] ) );
    T[2][2] = qsx2_2 + ( 2.0 * vector[2] * vector[2] ) - 1.0;
-
-   return;
 }
 
 /*!
@@ -324,7 +314,6 @@ void QuaternionData::scale(
    this->vector[0] *= factor;
    this->vector[1] *= factor;
    this->vector[2] *= factor;
-   return;
 }
 
 /*!
@@ -337,7 +326,6 @@ void QuaternionData::copy(
    this->vector[0] = source.vector[0];
    this->vector[1] = source.vector[1];
    this->vector[2] = source.vector[2];
-   return;
 }
 
 /*!
@@ -348,7 +336,6 @@ void QuaternionData::conjugate()
    this->vector[0] = -this->vector[0];
    this->vector[1] = -this->vector[1];
    this->vector[2] = -this->vector[2];
-   return;
 }
 
 /*!
@@ -361,7 +348,6 @@ void QuaternionData::conjugate(
    this->vector[0] = -source.vector[0];
    this->vector[1] = -source.vector[1];
    this->vector[2] = -source.vector[2];
-   return;
 }
 
 /*!
@@ -370,7 +356,6 @@ void QuaternionData::conjugate(
 void QuaternionData::normalize()
 {
    normalize( &scalar, vector );
-   return;
 }
 
 /*!
@@ -390,7 +375,6 @@ void QuaternionData::multiply(
    QuaternionData const &right )
 {
    multiply_sv( left.scalar, left.vector, right.scalar, right.vector, &( this->scalar ), this->vector );
-   return;
 }
 
 /*!
@@ -401,7 +385,6 @@ void QuaternionData::multiply(
    double                right[3] )
 {
    left_multiply_v( left.scalar, left.vector, right, &( this->scalar ), this->vector );
-   return;
 }
 
 /*!
@@ -412,7 +395,6 @@ void QuaternionData::multiply(
    QuaternionData const &right )
 {
    right_multiply_v( left, right.scalar, right.vector, &( this->scalar ), this->vector );
-   return;
 }
 
 /*!
@@ -423,7 +405,6 @@ void QuaternionData::derivative_first(
    double const          omega[3] )
 {
    compute_derivative( quat.scalar, quat.vector, omega, &( this->scalar ), this->vector );
-   return;
 }
 
 /*!
@@ -435,7 +416,6 @@ void QuaternionData::derivative_first(
    double const omega[3] )
 {
    compute_derivative( quat_scalar, quat_vector, omega, &( this->scalar ), this->vector );
-   return;
 }
 
 /*!
@@ -447,7 +427,6 @@ void QuaternionData::derivative_second(
    double const          omega_dot[3] )
 {
    compute_2nd_derivative( quat.scalar, quat.vector, omega, omega_dot, &( this->scalar ), this->vector );
-   return;
 }
 
 /*!
@@ -460,7 +439,6 @@ void QuaternionData::derivative_second(
    double const omega_dot[3] )
 {
    compute_2nd_derivative( quat_scalar, quat_vector, omega, omega_dot, &( this->scalar ), this->vector );
-   return;
 }
 
 /*!
@@ -471,7 +449,6 @@ void QuaternionData::compute_omega(
    double                omega[3] )
 {
    compute_omega( this->scalar, this->vector, att_quat.scalar, att_quat.vector, omega );
-   return;
 }
 
 /*!
@@ -508,8 +485,6 @@ void QuaternionData::transform_vector(
    v_out[0] += qv_cross_qv_cross_v[0];
    v_out[1] += qv_cross_qv_cross_v[1];
    v_out[2] += qv_cross_qv_cross_v[2];
-
-   return;
 }
 
 /*!
@@ -522,7 +497,6 @@ void QuaternionData::conjugate_transform_vector(
    QuaternionData q_star( *this );
    q_star.conjugate();
    q_star.transform_vector( v_in, v_out );
-   return;
 }
 
 /***********************************************************************
@@ -565,8 +539,6 @@ void QuaternionData::multiply_sv(
    pv[0] = wv[0];
    pv[1] = wv[1];
    pv[2] = wv[2];
-
-   return;
 }
 
 /*!
@@ -604,8 +576,6 @@ void QuaternionData::left_multiply_v(
    pv[0] = wv[0];
    pv[1] = wv[1];
    pv[2] = wv[2];
-
-   return;
 }
 
 /*!
@@ -643,8 +613,6 @@ void QuaternionData::right_multiply_v(
    pv[0] = wv[0];
    pv[1] = wv[1];
    pv[2] = wv[2];
-
-   return;
 }
 
 /*!
@@ -686,9 +654,6 @@ void QuaternionData::normalize(
    qv[0] *= norm_fact;
    qv[1] *= norm_fact;
    qv[2] *= norm_fact;
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -734,9 +699,6 @@ void QuaternionData::compute_derivative(
    qdot_vector[0] = ( ( -quat_scalar * omega[0] ) + ( -quat_vector[2] * omega[1] ) + ( quat_vector[1] * omega[2] ) ) * 0.5;
    qdot_vector[1] = ( ( quat_vector[2] * omega[0] ) + ( -quat_scalar * omega[1] ) + ( -quat_vector[0] * omega[2] ) ) * 0.5;
    qdot_vector[2] = ( ( -quat_vector[1] * omega[0] ) + ( quat_vector[0] * omega[1] ) + ( -quat_scalar * omega[2] ) ) * 0.5;
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -748,7 +710,6 @@ void QuaternionData::compute_derivative(
    QuaternionData       *q_dot )
 {
    compute_derivative( q->scalar, q->vector, omega, &( q_dot->scalar ), q_dot->vector );
-   return;
 }
 
 /*!
@@ -779,8 +740,6 @@ void QuaternionData::compute_omega(
    omega[0] = -2.0 * vector[0];
    omega[1] = -2.0 * vector[1];
    omega[2] = -2.0 * vector[2];
-
-   return;
 }
 
 /*!
@@ -796,7 +755,6 @@ void QuaternionData::compute_omega(
                   q_dot->scalar,
                   q_dot->vector,
                   omega );
-   return;
 }
 
 /*!
@@ -827,8 +785,6 @@ void QuaternionData::compute_2nd_derivative(
    multiply_sv( omega_quat_scalar, omega_quat_vector,
                 quat_scalar, quat_vector,
                 qdotdot_scalar, qdotdot_vector );
-
-   return;
 }
 
 /*!
@@ -841,7 +797,6 @@ void QuaternionData::compute_2nd_derivative(
    QuaternionData       *q_dotdot )
 {
    QuaternionData::compute_2nd_derivative( q->scalar, q->vector, omega, omega_dot, &( q_dotdot->scalar ), q_dotdot->vector );
-   return;
 }
 
 /*!
@@ -876,8 +831,6 @@ void QuaternionData::conjugate_multiply(
    // Decrement the vector by the cross product of the quaternion vectors.
    V_CROSS( qv_cross_qv, lq_vector, rq_vector );
    V_DECR( vector, qv_cross_qv );
-
-   return;
 }
 
 /*!
@@ -912,6 +865,4 @@ void QuaternionData::multiply_conjugate(
    // Decrement the vector by the cross product of the quaternion vectors.
    V_CROSS( qv_cross_qv, lq_vector, rq_vector );
    V_DECR( vector, qv_cross_qv );
-
-   return;
 }

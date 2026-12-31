@@ -85,9 +85,6 @@ void PhysicalInterfaceConditionalBase::initialize()
 {
    // Call the base class.
    Conditional::initialize();
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -116,8 +113,6 @@ void PhysicalInterfaceConditionalBase::initialize_callback(
 
    // Mark this Conditional instance as initialized.
    this->initialized = true;
-
-   return;
 }
 
 /*!

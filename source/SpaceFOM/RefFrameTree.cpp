@@ -91,7 +91,6 @@ void RefFrameTree::print_tree(
    if ( debug || DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
       print_paths( stream );
    }
-   return;
 }
 
 /*!

@@ -105,8 +105,6 @@ void DynamicalEntityData::copy( DynamicalEntityData const &source )
          this->inertia_rate[iinc][jinc] = source.inertia_rate[iinc][jinc];
       }
    }
-
-   return;
 }
 
 /*!
@@ -135,5 +133,4 @@ void DynamicalEntityData::print_data( std::ostream &stream ) const
           << "\t" << inertia_rate[0][0] << ", " << inertia_rate[1][0] << ", " << inertia_rate[2][0] << "\n"
           << "              \t" << inertia_rate[0][1] << ", " << inertia_rate[1][1] << ", " << inertia_rate[2][1] << "\n"
           << "              \t" << inertia_rate[0][2] << ", " << inertia_rate[1][2] << ", " << inertia_rate[2][2] << "\n";
-   return;
 }

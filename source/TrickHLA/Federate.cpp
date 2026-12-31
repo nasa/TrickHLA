@@ -829,8 +829,6 @@ void Federate::add_joined_federate(
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, summary.str() );
       }
    }
-
-   return;
 }
 
 void Federate::remove_joined_federate(
@@ -865,8 +863,6 @@ void Federate::remove_joined_federate(
          }
       }
    }
-
-   return;
 }
 
 /*! @brief Decode the specified encoded Federate Handle.
@@ -1016,7 +1012,6 @@ void Federate::set_MOM_HLAfederate_instance_attributes(
    ObjectInstanceHandle const    &instance_hndl,
    AttributeHandleValueMap const &values )
 {
-
    // Concurrency critical code section because joined-federate state used by
    // the blocking Federate::wait_for_required_federates_to_join() function.
    //
@@ -1286,8 +1281,6 @@ void Federate::determine_federate_MOM_object_instance_names()
          joined_federate->MOM_instance_name = get_federate_MOM_name( *joined_federate );
       }
    }
-
-   return;
 }
 
 bool Federate::is_required_federate(
@@ -1456,7 +1449,6 @@ void Federate::add_known_federate(
 {
    KnownFederate const known_fed( required, known_fed_name, known_fed_type );
    known_federates.push_back( known_fed );
-   return;
 }
 
 void Federate::add_known_federate(
@@ -1466,7 +1458,6 @@ void Federate::add_known_federate(
 {
    KnownFederate const known_fed( required, known_fed_name, known_fed_type );
    known_federates.push_back( known_fed );
-   return;
 }
 
 /*!
@@ -1759,8 +1750,6 @@ void Federate::update_joined_federates()
 
    // Deactivate the joined federate update process.
    federate_update_state = THLAFederateUpdateProcessEnum::FEDERATE_UPDATE_NONE;
-
-   return;
 }
 
 /*!
@@ -1805,8 +1794,6 @@ void Federate::wait_for_joined_federates_update()
           << joined_feds_str << "\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
    }
-
-   return;
 }
 
 /*!
@@ -2287,8 +2274,6 @@ void Federate::update_and_print_joined_federates()
    if ( DebugHandler::show( DEBUG_LEVEL_3_TRACE, DEBUG_SOURCE_SAVE_RESTORE_SERVICES ) ) {
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Done.\n" );
    }
-
-   return;
 }
 
 /*!
@@ -2317,8 +2302,6 @@ void Federate::get_joined_federate_handle_set(
       // Grab the federate handle from the joined federate entry.
       handle_set.insert( joined_federate.federate_handle );
    }
-
-   return;
 }
 
 /*!
@@ -2337,7 +2320,8 @@ void Federate::initialize_MOM_handles()
 
    // Get the MOM Federation Class handle.
    try {
-      this->MOM_HLAfederation_class_handle = RTI_ambassador->getObjectClassHandle( L"HLAmanager.HLAfederation" );
+      this->MOM_HLAfederation_class_handle = RTI_ambassador->getObjectClassHandle(
+         L"HLAmanager.HLAfederation" );
    } catch ( RTI1516_NAMESPACE::NameNotFound const &e ) {
       error_flag = true;
       DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
@@ -2355,8 +2339,9 @@ void Federate::initialize_MOM_handles()
 
    // Get the MOM Federates In Federation Attribute handle.
    try {
-      this->MOM_HLAfederatesInFederation_handle = RTI_ambassador->getAttributeHandle( MOM_HLAfederation_class_handle,
-                                                                                      L"HLAfederatesInFederation" );
+      this->MOM_HLAfederatesInFederation_handle = RTI_ambassador->getAttributeHandle(
+         MOM_HLAfederation_class_handle,
+         L"HLAfederatesInFederation" );
    } catch ( RTI1516_NAMESPACE::NameNotFound const &e ) {
       error_flag = true;
       DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
@@ -2377,8 +2362,9 @@ void Federate::initialize_MOM_handles()
 
    // Get the MOM Auto Provide Attribute handle.
    try {
-      this->MOM_HLAautoProvide_handle = RTI_ambassador->getAttributeHandle( MOM_HLAfederation_class_handle,
-                                                                            L"HLAautoProvide" );
+      this->MOM_HLAautoProvide_handle = RTI_ambassador->getAttributeHandle(
+         MOM_HLAfederation_class_handle,
+         L"HLAautoProvide" );
    } catch ( RTI1516_NAMESPACE::NameNotFound const &e ) {
       error_flag = true;
       DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
@@ -2399,7 +2385,8 @@ void Federate::initialize_MOM_handles()
 
    // Get the MOM Federate Class handle.
    try {
-      this->MOM_HLAfederate_class_handle = RTI_ambassador->getObjectClassHandle( L"HLAobjectRoot.HLAmanager.HLAfederate" );
+      this->MOM_HLAfederate_class_handle = RTI_ambassador->getObjectClassHandle(
+         L"HLAobjectRoot.HLAmanager.HLAfederate" );
    } catch ( RTI1516_NAMESPACE::NameNotFound const &e ) {
       error_flag = true;
       DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
@@ -2417,7 +2404,9 @@ void Federate::initialize_MOM_handles()
 
    // Get the MOM Federate Name Attribute handle.
    try {
-      this->MOM_HLAfederateName_handle = RTI_ambassador->getAttributeHandle( MOM_HLAfederate_class_handle, L"HLAfederateName" );
+      this->MOM_HLAfederateName_handle = RTI_ambassador->getAttributeHandle(
+         MOM_HLAfederate_class_handle,
+         L"HLAfederateName" );
    } catch ( RTI1516_NAMESPACE::NameNotFound const &e ) {
       error_flag = true;
       DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
@@ -2438,7 +2427,9 @@ void Federate::initialize_MOM_handles()
 
    // Get the MOM Federate Type Attribute handle.
    try {
-      this->MOM_HLAfederateType_handle = RTI_ambassador->getAttributeHandle( MOM_HLAfederate_class_handle, L"HLAfederateType" );
+      this->MOM_HLAfederateType_handle = RTI_ambassador->getAttributeHandle(
+         MOM_HLAfederate_class_handle,
+         L"HLAfederateType" );
    } catch ( RTI1516_NAMESPACE::NameNotFound const &e ) {
       error_flag = true;
       DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
@@ -2459,7 +2450,9 @@ void Federate::initialize_MOM_handles()
 
    // Get the MOM Federate Attribute handle.
    try {
-      this->MOM_HLAfederate_handle = RTI_ambassador->getAttributeHandle( MOM_HLAfederate_class_handle, L"HLAfederateHandle" );
+      this->MOM_HLAfederate_handle = RTI_ambassador->getAttributeHandle(
+         MOM_HLAfederate_class_handle,
+         L"HLAfederateHandle" );
    } catch ( RTI1516_NAMESPACE::NameNotFound const &e ) {
       error_flag = true;
       DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
@@ -2481,7 +2474,8 @@ void Federate::initialize_MOM_handles()
    // Interaction: HLAmanager.HLAfederation.HLAadjust.HLAsetSwitches
    //   Parameter: HLAautoProvide of type HLAswitches which is a HLAinteger32BE
    try {
-      this->MOM_HLAsetSwitches_class_handle = RTI_ambassador->getInteractionClassHandle( L"HLAmanager.HLAfederation.HLAadjust.HLAsetSwitches" );
+      this->MOM_HLAsetSwitches_class_handle = RTI_ambassador->getInteractionClassHandle(
+         L"HLAmanager.HLAfederation.HLAadjust.HLAsetSwitches" );
    } catch ( RTI1516_NAMESPACE::NameNotFound const &e ) {
       error_flag = true;
       DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
@@ -2498,7 +2492,9 @@ void Federate::initialize_MOM_handles()
    }
 
    try {
-      this->MOM_HLAautoProvide_param_handle = RTI_ambassador->getParameterHandle( MOM_HLAsetSwitches_class_handle, L"HLAautoProvide" );
+      this->MOM_HLAautoProvide_param_handle = RTI_ambassador->getParameterHandle(
+         MOM_HLAsetSwitches_class_handle,
+         L"HLAautoProvide" );
    } catch ( RTI1516_NAMESPACE::NameNotFound const &e ) {
       error_flag = true;
       DebugHandler::print_exception( __PRETTY_FUNCTION__, __LINE__, e );
@@ -2822,8 +2818,6 @@ void Federate::ask_MOM_for_federate_info()
 
    fedMomAttributes.clear();
    requestedAttributes.clear();
-
-   return;
 }
 
 void Federate::ask_MOM_for_federation_info()
@@ -2866,8 +2860,6 @@ void Federate::ask_MOM_for_federation_info()
 
    fedMomAttributes.clear();
    requestedAttributes.clear();
-
-   return;
 }
 
 void Federate::unsubscribe_from_MOM_federation_info()
@@ -2883,8 +2875,6 @@ void Federate::unsubscribe_from_MOM_federation_info()
 
    // Clear the attribute list before returning.
    attributes.clear();
-
-   return;
 }
 
 void Federate::unsubscribe_all_HLAfederate_class_attributes_from_MOM()
@@ -3224,8 +3214,6 @@ void Federate::freeze_check_mode()
       }
       return;
    }
-
-   return;
 }
 
 /*!
@@ -3233,13 +3221,10 @@ void Federate::freeze_check_mode()
  */
 void Federate::freeze_save()
 {
-
    // Call the ExecutionControl restore process executive.
    // This function tracks the progression of the Federate HLA Save process
    // through the HLA Save sequences.
    execution_control->save_process();
-
-   return;
 }
 
 /*!
@@ -3252,8 +3237,6 @@ void Federate::freeze_restore()
    // This function tracks the progression of the Federate HLA Restore process
    // through the HLA Restore sequence.
    execution_control->restore_process();
-
-   return;
 }
 
 /*!
@@ -3272,8 +3255,6 @@ void Federate::freeze_exit()
    execution_control->exit_freeze();
 
    execution_control->set_freeze_pending( false );
-
-   return;
 }
 
 /*!
@@ -3297,8 +3278,6 @@ void Federate::save(
 
    // Call the wstring version.
    this->save( label_wstr );
-
-   return;
 }
 
 /*!
@@ -3341,7 +3320,6 @@ void Federate::save_at_SET(
           << " Label:'" << label_str << "'\n"
           << " sim_time:" << sim_time << "\n";
    DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
-   return;
 }
 
 /*!
@@ -3360,7 +3338,6 @@ void Federate::save_at_SST(
           << " Label:'" << label_str << "'\n"
           << " scenario_time:" << sst << "\n";
    DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
-   return;
 }
 
 /*!
@@ -3381,7 +3358,6 @@ void Federate::save_at_HLT(
           << " Label:'" << label_str << "'\n"
           << " time:" << time_str << "\n";
    DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
-   return;
 }
 
 /*!
@@ -3397,8 +3373,6 @@ void Federate::restore(
 
    // Call the wstring version.
    this->restore( label_wstr );
-
-   return;
 }
 
 /*!
@@ -3446,8 +3420,6 @@ void Federate::convert_data_before_checkpoint()
    }
 
    // TODO: Convert other Federate data into data types Trick can checkpoint.
-
-   return;
 }
 
 /*!
@@ -3465,8 +3437,6 @@ void Federate::restore_data_after_checkpoint()
    if ( execution_control != nullptr ) {
       execution_control->restore_data_after_checkpoint();
    }
-
-   return;
 }
 
 /*!
@@ -3484,8 +3454,6 @@ void Federate::free_converted_data_for_checkpoint()
    if ( execution_control != nullptr ) {
       execution_control->free_converted_data_for_checkpoint();
    }
-
-   return;
 }
 
 /*!
@@ -3535,8 +3503,6 @@ void Federate::checkpoint_preload()
    if ( execution_control != nullptr ) {
       execution_control->checkpoint_preload();
    }
-
-   return;
 }
 
 /*!
@@ -3544,7 +3510,6 @@ void Federate::checkpoint_preload()
  */
 void Federate::checkpoint_after()
 {
-
    // Delegate to the Execution Control specific implementation.
    if ( execution_control != nullptr ) {
       execution_control->checkpoint_after();
@@ -3553,8 +3518,6 @@ void Federate::checkpoint_after()
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Cleaning up after a checkpoint.\n" );
    }
-
-   return;
 }
 
 /*!
@@ -3580,8 +3543,6 @@ void Federate::checkpoint_restart()
    if ( execution_control != nullptr ) {
       execution_control->checkpoint_restart();
    }
-
-   return;
 }
 
 //-------------------------------------------------------------------------
@@ -3594,7 +3555,6 @@ void Federate::add_report(
    THLAReportFormatEnum format )
 {
    reporting_service.add_report( format );
-   return;
 }
 
 /*!
@@ -3604,7 +3564,6 @@ void Federate::remove_report(
    THLAReportFormatEnum format )
 {
    reporting_service.remove_report( format );
-   return;
 }
 
 //-------------------------------------------------------------------------
@@ -4911,8 +4870,6 @@ void Federate::set_MOM_HLAfederation_instance_attributes(
          }
       }
    }
-
-   return;
 }
 
 void Federate::rebuild_federate_handles(

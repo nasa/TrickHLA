@@ -91,9 +91,6 @@ void PhysicalInterface::initialize()
 
    // Mark this as initialized.
    PhysicalInterfaceBase::initialize();
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -128,8 +125,6 @@ void PhysicalInterface::pack_from_working_data()
    for ( iinc = 0; iinc < 3; ++iinc ) {
       packing_data.attitude.vector[iinc] = interface_data->attitude.vector[iinc];
    }
-
-   return;
 }
 
 /*!
@@ -171,8 +166,6 @@ void PhysicalInterface::unpack_into_working_data()
          interface_data->attitude.vector[iinc] = packing_data.attitude.vector[iinc];
       }
    }
-
-   return;
 }
 
 /*!
@@ -186,8 +179,6 @@ void PhysicalInterface::set_name(
 
    // Make sure that the interface data is also set.
    this->interface_data->name = new_name;
-
-   return;
 }
 
 /*!
@@ -201,8 +192,6 @@ void PhysicalInterface::set_parent(
 
    // Make sure that the interface data is also set.
    this->interface_data->parent_name = new_parent_name;
-
-   return;
 }
 
 /*!
@@ -220,7 +209,4 @@ void PhysicalInterface::set_data(
       return;
    }
    this->interface_data = interface_data_ptr;
-
-   // Return to calling routine.
-   return;
 }

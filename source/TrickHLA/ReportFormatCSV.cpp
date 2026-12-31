@@ -67,7 +67,6 @@ ReportFormatCSV::ReportFormatCSV(
    : ReportFormatBase( service )
 {
    format = THLAReportFormatEnum::REPORT_FORMAT_CSV;
-   return;
 }
 
 /*!
@@ -154,8 +153,6 @@ void ReportFormatCSV::generate_report()
 
    // Close the report files.
    close_report_files();
-
-   return;
 }
 
 /*!
@@ -182,7 +179,6 @@ void ReportFormatCSV::open_report_files()
       interactions_file.open( inter_file_name );
       interactions_file_name = inter_file_name;
    }
-   return;
 }
 
 /*!
@@ -192,5 +188,4 @@ void ReportFormatCSV::close_report_files()
 {
    objects_file.close();
    interactions_file.close();
-   return;
 }

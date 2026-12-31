@@ -89,9 +89,6 @@ void RefFrameLagCompInteg::initialize()
 
    // Call the base class initialize routine.
    RefFrameLagCompBase::initialize();
-
-   // Return to calling routine.
-   return;
 }
 
 /*! @brief Sending side latency compensation callback interface from the
@@ -150,9 +147,6 @@ void RefFrameLagCompInteg::send_lag_compensation()
 
    // Copy the compensated state to the packing data.
    unload_lag_comp_data();
-
-   // Return to calling routine.
-   return;
 }
 
 /*! @brief Receive side latency compensation callback interface from the
@@ -219,7 +213,4 @@ void RefFrameLagCompInteg::receive_lag_compensation()
 
    // Move the unpacked data into the working data.
    ref_frame.unpack_into_working_data();
-
-   // Return to calling routine.
-   return;
 }

@@ -96,9 +96,6 @@ void DynamicalEntity::initialize()
    // Mark this as initialized.
    PhysicalEntity::initialize();
    DynamicalEntityBase::initialize();
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -119,9 +116,6 @@ void DynamicalEntity::set_data(
 
    // Set the Physical Entity data.
    PhysicalEntity::set_data( physical_data_ptr );
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -153,8 +147,6 @@ void DynamicalEntity::pack_from_working_data()
          de_packing_data.inertia_rate[iinc][jinc] = dynamical_data->inertia_rate[iinc][jinc];
       }
    }
-
-   return;
 }
 
 /*!
@@ -215,6 +207,4 @@ void DynamicalEntity::unpack_into_working_data()
          }
       }
    }
-
-   return;
 }

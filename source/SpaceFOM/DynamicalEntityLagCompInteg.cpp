@@ -84,7 +84,4 @@ void DynamicalEntityLagCompInteg::initialize()
 
    // Call the base class initialize routine.
    DynamicalEntityLagCompBase::initialize();
-
-   // Return to calling routine.
-   return;
 }

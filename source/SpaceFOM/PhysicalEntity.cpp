@@ -93,9 +93,6 @@ void PhysicalEntity::set_data(
       return;
    }
    this->physical_data = physical_data_ptr;
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -114,9 +111,6 @@ void PhysicalEntity::initialize()
 
    // Mark this as initialized.
    PhysicalEntityBase::initialize();
-
-   // Return to calling routine.
-   return;
 }
 
 /*!
@@ -179,9 +173,6 @@ void PhysicalEntity::pack_from_working_data()
    for ( iinc = 0; iinc < 3; ++iinc ) {
       pe_packing_data.body_wrt_struct.vector[iinc] = physical_data->body_wrt_struct.vector[iinc];
    }
-
-   // Return to the calling routine.
-   return;
 }
 
 /*!
@@ -263,6 +254,4 @@ void PhysicalEntity::unpack_into_working_data()
          physical_data->body_wrt_struct.vector[iinc] = pe_packing_data.body_wrt_struct.vector[iinc];
       }
    }
-
-   return;
 }
