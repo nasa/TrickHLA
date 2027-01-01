@@ -31,7 +31,6 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstdint>
-#include <sstream>
 #include <string>
 
 // TrickHLA includes.
@@ -137,13 +136,11 @@ bool Int64Interval::is_zero() const
    return hla_interval.isZero();
 }
 
-wstring Int64Interval::to_wstring() const
+string Int64Interval::to_string() const
 {
-   ostringstream msg;
-   msg << "Int64Interval<" << StringUtilities::format_time( hla_interval ) << ">";
-   wstring wstr;
-   wstr.assign( msg.str().begin(), msg.str().end() );
-   return wstr;
+   return ( string( "Int64Interval<" )
+               .append( StringUtilities::format_time( hla_interval ) )
+               .append( ">" ) );
 }
 
 void Int64Interval::set(

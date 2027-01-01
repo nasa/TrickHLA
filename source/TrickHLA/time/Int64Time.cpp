@@ -31,7 +31,6 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstdint>
-#include <sstream>
 #include <string>
 
 // TrickHLA includes.
@@ -146,9 +145,9 @@ double Int64Time::get_time_in_seconds() const
 
 string Int64Time::to_string() const
 {
-   ostringstream msg;
-   msg << "Int64Time<" << StringUtilities::format_time( hla_time ) << ">";
-   return msg.str();
+   return ( string( "Int64Time<" )
+               .append( StringUtilities::format_time( hla_time ) )
+               .append( ">" ) );
 }
 
 void Int64Time::set(

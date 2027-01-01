@@ -199,9 +199,9 @@ class Int64Interval : public TimeMultiplierChangeHandler
     *  @return True if zero, false otherwise. */
    bool is_zero() const;
 
-   /*! @brief Returns a summary of the time.
-    *  @return Summary of time as a wide string. */
-   std::wstring to_wstring() const;
+   /*! @brief Returns a summary of the time interval.
+    *  @return Summary of time interval as a string. */
+   std::string to_string() const;
 
    //
    // Mutator methods
