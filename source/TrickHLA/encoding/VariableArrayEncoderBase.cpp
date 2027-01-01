@@ -139,8 +139,9 @@ size_t VariableArrayEncoderBase::get_data_size()
             if ( is_dynamic_array() ) {
                wstring const *wstr_array = *static_cast< std::wstring ** >( address );
                for ( size_t i = 0; i < var_element_count; ++i ) {
-                  byte_count += sizeof( wchar_t ) * wstr_array[i].size(); // cppcheck-suppress [useStlAlgorithm]
+                  byte_count += wstr_array[i].size(); // cppcheck-suppress [useStlAlgorithm]
                }
+               byte_count *= sizeof( wchar_t );
             } else {
                byte_count = sizeof( wchar_t ) * var_element_count;
             }
