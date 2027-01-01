@@ -45,6 +45,9 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_SCENARIO_TIMELINE_HH
 #define TRICKHLA_SCENARIO_TIMELINE_HH
 
+// System includes.
+#include <string>
+
 // TrickHLA includes.
 #include "TrickHLA/time/Int64Time.hh"
 #include "TrickHLA/time/Timeline.hh"
@@ -162,6 +165,10 @@ class ScenarioTimeline : public Timeline
    {
       return &hlt_offset;
    }
+
+   /*! @brief Returns a string representing the time.
+    *  @return String representing the time. */
+   virtual std::string to_string() const override;
 
   protected:
    SimTimeline &sim_timeline; ///< @trick_io{**} Reference to simulation timeline.

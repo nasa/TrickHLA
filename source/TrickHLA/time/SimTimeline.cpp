@@ -17,6 +17,7 @@ NASA, Johnson Space Center\n
 @tldh
 @trick_link_dependency{SimTimeline.cpp}
 @trick_link_dependency{Timeline.cpp}
+@trick_link_dependency{../utils/StringUtilities.cpp}
 
 @revs_title
 @revs_begin
@@ -27,12 +28,17 @@ NASA, Johnson Space Center\n
 
 */
 
+// System includes.
+#include <string>
+
 // Trick includes.
 #include "trick/exec_proto.h"
 
 // TrickHLA includes.
 #include "TrickHLA/time/SimTimeline.hh"
+#include "TrickHLA/utils/StringUtilities.hh"
 
+using namespace std;
 using namespace TrickHLA;
 
 /*!
@@ -67,4 +73,15 @@ double SimTimeline::get_min_resolution() const
 {
    // Time resolution for the Trick Simulation Environment.
    return ( 1.0 / (double)exec_get_time_tic_value() );
+}
+
+/*!
+ * @brief Returns a string representing the time.
+ * @return String representing the time.
+ */
+string SimTimeline::to_string() const
+{
+   return ( std::string( "SimTimeline<" )
+               .append( StringUtilities::format_time( get_time() ) )
+               .append( ">" ) );
 }

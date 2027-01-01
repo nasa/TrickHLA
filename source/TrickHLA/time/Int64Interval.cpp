@@ -17,7 +17,9 @@ NASA, Johnson Space Center\n
 @tldh
 @trick_link_dependency{Int64BaseTime.cpp}
 @trick_link_dependency{Int64Interval.cpp}
+@trick_link_dependency{TimeMultiplierChangeHandler.cpp}
 @trick_link_dependency{../Types.cpp}
+@trick_link_dependency{../utils/StringUtilities.cpp}
 
 @revs_title
 @revs_begin
@@ -136,9 +138,9 @@ bool Int64Interval::is_zero() const
    return hla_interval.isZero();
 }
 
-string Int64Interval::to_string() const
+std::string Int64Interval::to_string() const
 {
-   return ( string( "Int64Interval<" )
+   return ( std::string( "Int64Interval<" )
                .append( StringUtilities::format_time( hla_interval ) )
                .append( ">" ) );
 }

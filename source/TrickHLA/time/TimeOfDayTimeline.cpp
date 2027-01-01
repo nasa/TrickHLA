@@ -17,6 +17,7 @@ NASA, Johnson Space Center\n
 @tldh
 @trick_link_dependency{Timeline.cpp}
 @trick_link_dependency{TimeOfDayTimeline.cpp}
+@trick_link_dependency{../utils/StringUtilities.cpp}
 
 @revs_title
 @revs_begin
@@ -28,11 +29,13 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <ctime>
+#include <string>
 #include <time.h> // IWYU pragma: keep
 // IWYU pragma: no_include <_time.h>
 
 // TrickHLA includes.
 #include "TrickHLA/time/TimeOfDayTimeline.hh"
+#include "TrickHLA/utils/StringUtilities.hh"
 
 using namespace TrickHLA;
 
@@ -71,4 +74,15 @@ double TimeOfDayTimeline::get_min_resolution() const
    struct timespec ts;
    clock_getres( CLOCK_REALTIME, &ts ); // NOLINT
    return ( (double)ts.tv_sec + ( (double)ts.tv_nsec * 0.000000001 ) );
+}
+
+/*!
+ * @brief Returns a string representing the time.
+ * @return String representing the time.
+ */
+std::string TimeOfDayTimeline::to_string() const
+{
+   return ( std::string( "TimeOfDayTimeline<" )
+               .append( StringUtilities::format_time( get_time() ) )
+               .append( ">" ) );
 }

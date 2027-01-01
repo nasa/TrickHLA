@@ -29,6 +29,7 @@ NASA, Johnson Space Center\n
 @tldh
 @trick_link_dependency{CTETimelineBase.cpp}
 @trick_link_dependency{Timeline.cpp}
+@trick_link_dependency{../utils/StringUtilities.cpp}
 
 @revs_title
 @revs_begin
@@ -49,6 +50,7 @@ NASA, Johnson Space Center\n
 
 // TrickHLA includes.
 #include "TrickHLA/time/CTETimelineBase.hh"
+#include "TrickHLA/utils/StringUtilities.hh"
 
 using namespace std;
 using namespace Trick;
@@ -83,4 +85,15 @@ int CTETimelineBase::clock_init()
    set_global_clock();
 
    return 0;
+}
+
+/*!
+ * @brief Returns a string representing the time.
+ * @return String representing the time.
+ */
+std::string CTETimelineBase::to_string() const
+{
+   return ( std::string( "CTETimelineBase<" )
+               .append( StringUtilities::format_time( get_time() ) )
+               .append( ">" ) );
 }

@@ -30,6 +30,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{CTETimelineBase.cpp}
 @trick_link_dependency{Timeline.cpp}
 @trick_link_dependency{TimeOfDayCTETimeline.cpp}
+@trick_link_dependency{../utils/StringUtilities.cpp}
 
 @revs_title
 @revs_begin
@@ -53,6 +54,7 @@ NASA, Johnson Space Center\n
 // TrickHLA includes.
 #include "TrickHLA/time/CTETimelineBase.hh"
 #include "TrickHLA/time/TimeOfDayCTETimeline.hh"
+#include "TrickHLA/utils/StringUtilities.hh"
 
 using namespace std;
 using namespace Trick;
@@ -178,4 +180,15 @@ void TimeOfDayCTETimeline::set_clock_ID(
 clockid_t TimeOfDayCTETimeline::get_clock_ID()
 {
    return this->clk_id;
+}
+
+/*!
+ * @brief Returns a string representing the time.
+ * @return String representing the time.
+ */
+std::string TimeOfDayCTETimeline::to_string() const
+{
+   return ( std::string( "TimeOfDayCTETimeline<" )
+               .append( StringUtilities::format_time( get_time() ) )
+               .append( ">" ) );
 }

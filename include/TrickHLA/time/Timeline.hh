@@ -33,6 +33,9 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_TIMELINE_HH
 #define TRICKHLA_TIMELINE_HH
 
+// System includes.
+#include <string>
+
 namespace TrickHLA
 {
 
@@ -94,6 +97,10 @@ class Timeline
    {
       return ( this->epoch );
    }
+
+   /*! @brief Returns a string representing the time.
+    *  @return String representing the time. */
+   virtual std::string to_string() const;
 
   protected:
    double epoch; /**<  @trick_units{s}

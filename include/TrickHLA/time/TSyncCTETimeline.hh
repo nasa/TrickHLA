@@ -113,6 +113,10 @@ class TSyncCTETimeline : public CTETimelineBase
     *  @return Default implementation always returns 0. */
    virtual int clock_stop() override;
 
+   /*! @brief Returns a string representing the time.
+    *  @return String representing the time. */
+   virtual std::string to_string() const override;
+
   private:
    // Do not allow the copy constructor or assignment operator.
    /*! @brief Copy constructor for TSyncCTETimeline class.

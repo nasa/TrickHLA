@@ -34,6 +34,9 @@ NASA, Johnson Space Center\n
 #ifndef TRICKHLA_SIM_TIMELINE_HH
 #define TRICKHLA_SIM_TIMELINE_HH
 
+// System includes.
+#include <string>
+
 // TrickHLA includes.
 #include "TrickHLA/time/Timeline.hh"
 
@@ -73,6 +76,10 @@ class SimTimeline : public Timeline
     *  time for the given timeline in seconds.
     *  @return Returns the minimum time resolution in seconds. */
    virtual double get_min_resolution() const override;
+
+   /*! @brief Returns a string representing the time.
+    *  @return String representing the time. */
+   virtual std::string to_string() const override;
 
   private:
    // Do not allow the copy constructor or assignment operator.

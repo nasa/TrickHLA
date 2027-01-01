@@ -25,6 +25,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{Timeline.cpp}
 @trick_link_dependency{TSyncCTETimeline.cpp}
 @trick_link_dependency{../DebugHandler.cpp}
+@trick_link_dependency{../utils/StringUtilities.cpp}
 
 @revs_title
 @revs_begin
@@ -48,6 +49,7 @@ NASA, Johnson Space Center\n
 #   include "TrickHLA/DebugHandler.hh"
 #   include "TrickHLA/time/CTETimelineBase.hh"
 #   include "TrickHLA/time/TSyncCTETimeline.hh"
+#   include "TrickHLA/utils/StringUtilities.hh"
 
 #   if !defined( SWIG )
 #      if !defined( __linux__ )
@@ -187,6 +189,15 @@ int TSyncCTETimeline::clock_stop()
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_ERROR );
    }
    return 0;
+}
+
+*!*@brief Returns a string representing the time.
+   * @ return String representing the       time.
+   * / std::string                          TSyncCTETimeline::to_string() const
+{
+   return ( std::string( "TSyncCTETimeline<" )
+               .append( StringUtilities::format_time( get_time() ) )
+               .append( ">" ) );
 }
 
 #endif // TSYNC_CTE

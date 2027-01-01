@@ -46,6 +46,7 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstdint>
+#include <string>
 
 // Trick includes.
 #include "trick/Clock.hh"
@@ -107,6 +108,10 @@ class CTETimelineBase : public Trick::Clock, public Timeline
    /*! @brief Stop the CTE clock.
     *  @return Default implementation always returns 0. */
    virtual int clock_stop() override = 0;
+
+   /*! @brief Returns a string representing the time.
+    *  @return String representing the time. */
+   virtual std::string to_string() const override;
 
   private:
    // Do not allow the copy constructor or assignment operator.

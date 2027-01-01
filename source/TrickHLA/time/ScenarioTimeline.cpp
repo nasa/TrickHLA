@@ -20,6 +20,7 @@ NASA, Johnson Space Center\n
 @trick_link_dependency{ScenarioTimeline.cpp}
 @trick_link_dependency{SimTimeline.cpp}
 @trick_link_dependency{Timeline.cpp}
+@trick_link_dependency{../util/StringUtilities.cpp}
 
 @revs_title
 @revs_begin
@@ -31,6 +32,7 @@ NASA, Johnson Space Center\n
 
 // System includes.
 #include <cstdint>
+#include <string>
 
 // TrickHLA includes.
 #include "TrickHLA/time/Int64BaseTime.hh"
@@ -38,7 +40,9 @@ NASA, Johnson Space Center\n
 #include "TrickHLA/time/ScenarioTimeline.hh"
 #include "TrickHLA/time/SimTimeline.hh"
 #include "TrickHLA/time/Timeline.hh"
+#include "TrickHLA/utils/StringUtilities.hh"
 
+using namespace std;
 using namespace TrickHLA;
 
 /*!
@@ -107,4 +111,15 @@ double ScenarioTimeline::get_time() const
 double ScenarioTimeline::get_min_resolution() const
 {
    return ( 1.0 / (double)Int64BaseTime::get_base_time_multiplier() );
+}
+
+/*!
+ * @brief Returns a string representing the time.
+ * @return String representing the time.
+ */
+std::string ScenarioTimeline::to_string() const
+{
+   return ( std::string( "ScenarioTimeline<" )
+               .append( StringUtilities::format_time( get_time() ) )
+               .append( ">" ) );
 }

@@ -17,7 +17,9 @@ NASA, Johnson Space Center\n
 @tldh
 @trick_link_dependency{Int64BaseTime.cpp}
 @trick_link_dependency{Int64Time.cpp}
+@trick_link_dependency{TimeMultiplierChangeHandler.cpp}
 @trick_link_dependency{../Types.cpp}
+@trick_link_dependency{../utils/StringUtilities.cpp}
 
 @revs_title
 @revs_begin
@@ -143,9 +145,9 @@ double Int64Time::get_time_in_seconds() const
    return ( seconds + fractional );
 }
 
-string Int64Time::to_string() const
+std::string Int64Time::to_string() const
 {
-   return ( string( "Int64Time<" )
+   return ( std::string( "Int64Time<" )
                .append( StringUtilities::format_time( hla_time ) )
                .append( ">" ) );
 }

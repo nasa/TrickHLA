@@ -46,6 +46,7 @@ NASA, Johnson Space Center\n
 #define TRICKHLA_TIMEOFDAY_CTE_TIMELINE_HH
 
 // System includes.
+#include <string>
 #include <time.h>
 
 // TrickHLA includes.
@@ -111,6 +112,10 @@ class TimeOfDayCTETimeline : public CTETimelineBase
    /*! @brief Gets the current clock ID (system clock type).
     *  @return The system clock type in use. */
    virtual clockid_t get_clock_ID();
+
+   /*! @brief Returns a string representing the time.
+    *  @return String representing the time. */
+   virtual std::string to_string() const override;
 
   protected:
    clockid_t clk_id; /**< @trick_io{**} System clock type used. The default clock ID is <i>CLOCK_MONOTONIC</i>. */
