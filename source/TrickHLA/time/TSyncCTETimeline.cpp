@@ -191,9 +191,11 @@ int TSyncCTETimeline::clock_stop()
    return 0;
 }
 
-*!*@brief Returns a string representing the time.
-   * @ return String representing the       time.
-   * / std::string                          TSyncCTETimeline::to_string() const
+/*!
+ * @brief Returns a string representing the time.
+ * @return String representing the time.
+ */
+std::string TSyncCTETimeline::to_string() const
 {
    return ( std::string( "TSyncCTETimeline<" )
                .append( StringUtilities::format_time( get_time() ) )
