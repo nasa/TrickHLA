@@ -202,7 +202,7 @@ void PhysicalInterfaceBase::initialize()
 {
    // Check for a nullptr object pointer.
    if ( this->object == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr TrickHLA Object pointer!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> TrickHLA Object pointer!\n" );
       return;
    }
 

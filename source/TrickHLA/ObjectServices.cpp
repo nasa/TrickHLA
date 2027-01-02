@@ -155,12 +155,12 @@ void ObjectServices::verify_object_arrays()
       return;
    }
 
-   // If we have a non-nullptr objects array but the object-count is invalid
+   // If we have a non-<nullpt>r objects array but the object-count is invalid
    // then let the user know.
    if ( ( obj_count <= 0 ) && ( objects != nullptr ) ) {
       ostringstream errmsg;
       errmsg << "Unexpected " << ( ( obj_count == 0 ) ? "zero" : "negative" )
-             << " obj_count:" << obj_count << " for a non-nullptr 'objects' array."
+             << " obj_count:" << obj_count << " for a non-<nullptr> 'objects' array."
              << " Please check your input or modified-data files to make sure"
              << " the 'ObjectServices::objects' array is correctly configured.\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );

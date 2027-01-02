@@ -121,7 +121,7 @@ void MTRInteractionHandler::send_interaction(
 {
    // Make sure that the interaction reference has been set.
    if ( this->interaction == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr Interaction!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> Interaction!\n" );
    }
 
    // Get the ExecutionControl object and cast it to an SpaceFOM::ExecutionControl.
@@ -212,13 +212,13 @@ void MTRInteractionHandler::receive_interaction(
 {
    // Make sure that the federate reference has been set.
    if ( this->interaction == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr Interaction!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> Interaction!\n" );
    }
 
    // Get the ExecutionControl object and cast it to an SpaceFOM::ExecutionControl.
    SpaceFOM::ExecutionControl *exco = dynamic_cast< ExecutionControl * >( interaction->get_federate()->get_execution_control() );
    if ( exco == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr SpaceFOM::ExecutionControl!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> SpaceFOM::ExecutionControl!\n" );
       std::exit( 1 );
    }
 

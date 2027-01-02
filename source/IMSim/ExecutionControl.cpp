@@ -465,7 +465,7 @@ void ExecutionControl::pre_multi_phase_init_processes()
             save_restore_service->inform_RTI_of_restore_completion();
 
             // Wait until we get a callback to inform us that the federation
-            // restore is complete. if a non-nullptr string is returned, there was
+            // restore is complete. if a non-<nullptr> string is returned, there was
             // an error so take appropriate action.
             string tStr = save_restore_service->wait_for_federation_restore_to_complete();
             if ( tStr.length() ) {
@@ -1106,7 +1106,7 @@ void ExecutionControl::setup_object_RTI_handles()
 {
    ExecutionConfiguration *ExCO = get_execution_configuration();
    if ( ExCO == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr SimConfig!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> SimConfig!\n" );
       return;
    }
    object_service->setup_object_RTI_handles( 1, ExCO );

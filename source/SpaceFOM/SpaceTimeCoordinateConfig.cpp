@@ -58,7 +58,7 @@ void SpaceTimeCoordinateConfig::configure(
    bool const           locally_owned )
 {
    if ( attribute == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr attribute specified!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> attribute specified!\n" );
       return;
    }
 
@@ -80,7 +80,7 @@ void SpaceTimeCoordinateConfig::configure(
    string const  &trick_root_name )
 {
    if ( rec_element == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr rec_element specified!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> rec_element specified!\n" );
       return;
    }
 

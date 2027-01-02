@@ -223,7 +223,7 @@ void Object::initialize(
    // services from the Federate instance.
    if ( federate == nullptr ) {
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
-                               "Unexpected nullptr TrickHLA::Federate!\n" );
+                               "Unexpected <nullptr> TrickHLA::Federate!\n" );
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
@@ -547,7 +547,7 @@ void Object::remove()
          TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
-                                      "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+                                      "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
          return;
       }
 
@@ -717,7 +717,7 @@ void Object::publish_object_attributes()
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
-                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+                                   "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -782,7 +782,7 @@ void Object::unpublish_all_object_attributes()
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
-                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+                                   "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -838,7 +838,7 @@ void Object::subscribe_to_object_attributes()
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
-                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+                                   "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -910,7 +910,7 @@ void Object::unsubscribe_all_object_attributes()
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
-                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+                                   "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -975,7 +975,7 @@ void Object::reserve_object_name_with_RTI()
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
-                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+                                   "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -1124,7 +1124,7 @@ void Object::register_object_with_RTI()
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
-                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+                                   "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -2695,7 +2695,7 @@ void Object::release_ownership()
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
-                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+                                   "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -2826,7 +2826,7 @@ void Object::pull_ownership()
    RTIambassador *rti_amb = federate->get_RTI_ambassador();
    if ( rti_amb == nullptr ) {
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
-                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+                                   "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -3069,7 +3069,7 @@ void Object::pull_ownership_at_init(
          TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
-                                      "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+                                      "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
          return;
       }
 
@@ -3243,7 +3243,7 @@ void Object::grant_pull_request()
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
-                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+                                   "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -3402,7 +3402,7 @@ void Object::grant_push_request()
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
-                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+                                   "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -3510,7 +3510,7 @@ void Object::negotiated_attribute_ownership_divestiture(
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
-                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+                                   "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -3591,7 +3591,7 @@ void Object::push_ownership()
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
-                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+                                   "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -4340,7 +4340,7 @@ void Object::pull_ownership_upon_rejoin()
       TRICKHLA_VALIDATE_FPU_CONTROL_WORD;
 
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
-                                   "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+                                   "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
       return;
    }
 

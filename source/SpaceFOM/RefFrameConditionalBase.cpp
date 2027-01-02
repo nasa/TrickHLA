@@ -138,7 +138,7 @@ bool RefFrameConditionalBase::should_send(
 
       // A reference frame must have a none empty name.
       if ( frame.packing_data.name.empty() ) {
-         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr Name for RefFrame!\n" );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> Name for RefFrame!\n" );
       }
 
       if ( frame.packing_data.name != prev_data.name ) {

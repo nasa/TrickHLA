@@ -161,12 +161,12 @@ void InteractionServices::verify_interaction_arrays()
       return;
    }
 
-   // If we have a non-nullptr interactions array but the interactions-count is
+   // If we have a non-<nullptr> interactions array but the interactions-count is
    // invalid then let the user know.
    if ( ( inter_count <= 0 ) && ( interactions != nullptr ) ) {
       ostringstream errmsg;
       errmsg << "Unexpected " << ( ( inter_count == 0 ) ? "zero" : "negative" )
-             << " inter_count:" << inter_count << " for a non-nullptr 'interactions'"
+             << " inter_count:" << inter_count << " for a non-<nullptr> 'interactions'"
              << " array. Please check your input or modified-data files to make"
              << " sure the 'InteractionServices::interactions' array is correctly configured."
              << "\n";

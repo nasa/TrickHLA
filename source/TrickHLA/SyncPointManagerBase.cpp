@@ -133,7 +133,7 @@ void SyncPointManagerBase::setup(
    this->federate = fed;
 
    if ( this->federate == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr federate pointer.\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> federate pointer.\n" );
    }
 }
 
@@ -401,11 +401,11 @@ bool SyncPointManagerBase::register_sync_point(
    SyncPoint *sp )
 {
    if ( sp == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr SyncPoint!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> SyncPoint!\n" );
       return false;
    }
    if ( this->federate == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr federate pointer!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> federate pointer!\n" );
       return false;
    }
 
@@ -454,11 +454,11 @@ bool SyncPointManagerBase::register_sync_point(
    RTI1516_NAMESPACE::FederateHandleSet const &handle_set )
 {
    if ( sp == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr SyncPoint!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> SyncPoint!\n" );
       return false;
    }
    if ( this->federate == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr federate pointer!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> federate pointer!\n" );
       return false;
    }
 
@@ -598,11 +598,11 @@ bool SyncPointManagerBase::wait_for_announced(
    SyncPoint *sp )
 {
    if ( sp == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr SyncPoint!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> SyncPoint!\n" );
       return false;
    }
    if ( this->federate == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr federate pointer!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> federate pointer!\n" );
       return false;
    }
 
@@ -758,11 +758,11 @@ bool SyncPointManagerBase::achieve_sync_point(
    SyncPoint *sp )
 {
    if ( sp == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr SyncPoint!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> SyncPoint!\n" );
       return false;
    }
    if ( this->federate == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr federate pointer!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> federate pointer!\n" );
       return false;
    }
 
@@ -989,11 +989,11 @@ bool SyncPointManagerBase::wait_for_synchronized(
    SyncPoint const *sp )
 {
    if ( sp == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr SyncPoint!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> SyncPoint!\n" );
       return false;
    }
    if ( this->federate == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr federate pointer!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> federate pointer!\n" );
       return false;
    }
 

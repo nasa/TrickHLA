@@ -108,7 +108,7 @@ void DynamicalEntityLagComp::initialize()
    this->integrator = Trick::getIntegrator( Euler, 26, this->integ_dt );
 
    if ( this->integrator == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr Trick integrator!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> Trick integrator!\n" );
    }
 
    // Call the base class initialize function.

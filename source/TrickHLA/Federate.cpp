@@ -380,7 +380,7 @@ void Federate::initialize()
    // Check to make sure we have a reference to the TrickHLA::ExecutionControlBase.
    if ( execution_control == nullptr ) {
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
-                               "Unexpected nullptr TrickHLA::ExecutionControlBase.\n" );
+                               "Unexpected <nullptr> TrickHLA::ExecutionControlBase.\n" );
       return;
    }
 
@@ -506,7 +506,7 @@ void Federate::restart_initialization()
    // we know if we are the "Master" federate or not.
    if ( this->execution_control == nullptr ) {
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
-                               "Unexpected nullptr 'execution_control' pointer!\n" );
+                               "Unexpected <nullptr> 'execution_control' pointer!\n" );
       return;
    }
 
@@ -964,7 +964,7 @@ wstring Federate::get_federate_MOM_name(
    // Sanity check to make sure we have an RTI ambassador.
    RTIambassador *rti_amb = get_RTI_ambassador();
    if ( rti_amb == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador.\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> RTIambassador.\n" );
       return ( federate_MOM_name );
    }
 
@@ -1150,7 +1150,7 @@ void Federate::set_all_federate_MOM_instance_handles_by_name()
 
    RTIambassador *rti_amb = get_RTI_ambassador();
    if ( rti_amb == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador.\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> RTIambassador.\n" );
       return;
    }
 
@@ -4551,7 +4551,7 @@ void Federate::destroy_orphaned_federation()
 
    // Print an error message if the RTI ambassador is nullptr.
    if ( RTI_ambassador.get() == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador.\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> RTIambassador.\n" );
    }
 
    // Create the wide-string version of the federation name.

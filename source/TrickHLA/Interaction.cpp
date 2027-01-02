@@ -151,7 +151,7 @@ void Interaction::initialize(
 
    this->federate = fed;
    if ( federate == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr TrickHLA-Federate!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> TrickHLA-Federate!\n" );
    }
 
    // Make sure we have a valid object FOM name.
@@ -356,7 +356,7 @@ void Interaction::setup_preferred_order_with_RTI()
 
    RTIambassador *rti_amb = federate->get_RTI_ambassador();
    if ( rti_amb == nullptr ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -420,7 +420,7 @@ void Interaction::publish_interaction()
 
    RTIambassador *rti_amb = federate->get_RTI_ambassador();
    if ( rti_amb == nullptr ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -463,7 +463,7 @@ void Interaction::unpublish_interaction()
 {
    RTIambassador *rti_amb = federate->get_RTI_ambassador();
    if ( rti_amb == nullptr ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -510,7 +510,7 @@ void Interaction::subscribe_to_interaction()
    // Get the RTI-Ambassador.
    RTIambassador *rti_amb = federate->get_RTI_ambassador();
    if ( rti_amb == nullptr ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -560,7 +560,7 @@ void Interaction::unsubscribe_from_interaction()
    RTIambassador *rti_amb = federate->get_RTI_ambassador();
 
    if ( rti_amb == nullptr ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
       return;
    }
 
@@ -616,7 +616,7 @@ bool Interaction::send(
    // Get the RTI-Ambassador.
    RTIambassador *rti_amb = federate->get_RTI_ambassador();
    if ( rti_amb == nullptr ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
       return ( false );
    }
 
@@ -685,7 +685,7 @@ bool Interaction::send(
 
    RTIambassador *rti_amb = federate->get_RTI_ambassador();
    if ( rti_amb == nullptr ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador.\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> RTIambassador.\n", MSG_WARNING );
       return ( false );
    }
 

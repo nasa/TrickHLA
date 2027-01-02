@@ -221,7 +221,7 @@ Parameter *InteractionHandler::get_parameter_and_validate(
    // Make sure the FOM name is not nullptr.
    if ( param_FOM_name.empty() ) {
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
-                               "Unexpected nullptr parameter FOM name specified.\n" );
+                               "Unexpected <nullptr> parameter FOM name specified.\n" );
    }
 
    // Get the parameter by FOM name.
