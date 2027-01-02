@@ -785,7 +785,6 @@ void ExecutionControl::role_determination_process()
             }
          }
       }
-
    } // End of check for Master federate.
 }
 
@@ -2335,7 +2334,6 @@ bool ExecutionControl::run_mode_transition()
          }
       }
    }
-
    return true;
 }
 
@@ -2672,7 +2670,6 @@ bool ExecutionControl::check_freeze_exit()
          federate->shutdown();
       }
    }
-
    return ( true );
 }
 
@@ -2859,7 +2856,6 @@ void ExecutionControl::epoch_and_root_frame_discovery_process()
  */
 void ExecutionControl::send_init_root_ref_frame()
 {
-
    // Late joining federates cannot be root frame publishers so just return.
    if ( federate->is_late_joining_federate() ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {

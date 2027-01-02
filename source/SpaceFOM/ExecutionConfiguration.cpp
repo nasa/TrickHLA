@@ -455,7 +455,6 @@ void ExecutionConfiguration::print_execution_configuration() const
 
 bool ExecutionConfiguration::wait_for_update() // RETURN: -- None.
 {
-
    // We can only receive the exec-configuration if we are not the master.
    if ( execution_control->is_master() ) {
       return false;

@@ -134,7 +134,6 @@ void SyncPointManagerBase::setup(
 
    if ( this->federate == nullptr ) {
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr federate pointer.\n" );
-      return;
    }
 }
 
@@ -159,7 +158,6 @@ SyncPtStateEnum SyncPointManagerBase::get_sync_point_state(
 bool SyncPointManagerBase::add_sync_point_list(
    string const &list_name )
 {
-
    MutexProtection const auto_unlock_mutex( &mutex );
 
    // Create the named list only if it does not already exist.

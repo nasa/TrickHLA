@@ -206,7 +206,6 @@ bool ReportingServices::check_for_report(
  */
 void ReportingServices::generate_reports()
 {
-
    ostringstream report_msg;
 
    // Check to see if any reports are being generated.
