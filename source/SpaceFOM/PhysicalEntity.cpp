@@ -87,7 +87,7 @@ void PhysicalEntity::set_data(
    // Set the reference to the PhysicalEntity data.
    if ( physical_data_ptr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr PhysicalEntityData: "
+      errmsg << "Unexpected <nullptr> PhysicalEntityData: "
              << pe_packing_data.name << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
@@ -103,7 +103,7 @@ void PhysicalEntity::initialize()
    // Check to make sure the PhysicalEntity data is set.
    if ( physical_data == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr PhysicalEntityData: "
+      errmsg << "Unexpected <nullptr> PhysicalEntityData: "
              << pe_packing_data.name << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;

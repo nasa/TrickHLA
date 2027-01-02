@@ -790,7 +790,7 @@ bool Federate::is_RTI_ready(
    bool rti_valid = true;
    if ( get_RTI_ambassador() == nullptr ) {
       ostringstream msg;
-      msg << "From calling function '" << method_name << "', unexpected nullptr RTIambassador!\n";
+      msg << "From calling function '" << method_name << "', unexpected <nullptr> RTIambassador!\n";
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
 
       rti_valid = false;
@@ -3580,7 +3580,7 @@ void Federate::create_federation()
 
    // Sanity check.
    if ( RTI_ambassador.get() == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "nullptr pointer to RTIambassador!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "<nullptr> pointer to RTIambassador!\n" );
    }
 
    if ( DebugHandler::show( DEBUG_LEVEL_4_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
@@ -3708,7 +3708,7 @@ void Federate::join_federation(
 
    // Sanity check.
    if ( RTI_ambassador.get() == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "nullptr pointer to RTIambassador!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "<nullptr> pointer to RTIambassador!\n" );
    }
    if ( this->federation_joined ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_FEDERATE ) ) {
@@ -3886,7 +3886,7 @@ void Federate::enable_async_delivery()
 
    // Sanity check.
    if ( RTI_ambassador.get() == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "nullptr pointer to RTIambassador!" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "<nullptr> pointer to RTIambassador!" );
    }
 
    try {

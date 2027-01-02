@@ -120,7 +120,7 @@ void DynamicalEntityBase::base_config(
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
          ostringstream errmsg;
          errmsg << "\n"
-                << "\tThe TrickHLA::Object associated with object \'" << entity_fed_name << "\' is nullptr.\n"
+                << "\tThe TrickHLA::Object associated with object \'" << entity_fed_name << "\' is <nullptr>.\n"
                 << "\tEither of the two things are possible:\n"
                 << "\t1). We are configuring in the input file, which is okay.\n"
                 << "\t2). We are configuring in default_data but forgot to allocate and\n"

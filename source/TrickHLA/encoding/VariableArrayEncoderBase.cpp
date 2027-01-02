@@ -69,7 +69,7 @@ VariableArrayEncoderBase::VariableArrayEncoderBase(
 {
    if ( this->address == nullptr ) {
       ostringstream errmsg;
-      errmsg << "The variable address is nullptr for variable '"
+      errmsg << "The variable address is <nullptr> for variable '"
              << data_name << "'. Please make sure the Trick variable"
              << " is allocated memory by the Trick Memory Manager.\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
@@ -77,7 +77,7 @@ VariableArrayEncoderBase::VariableArrayEncoderBase(
 
    if ( attr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr Trick attributes. Please make sure the"
+      errmsg << "Unexpected <nullptr> Trick attributes. Please make sure the"
              << " variable is allocated memory by the Trick Memory Manager.\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;

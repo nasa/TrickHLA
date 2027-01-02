@@ -102,7 +102,8 @@ JEODPhysicalInterface::~JEODPhysicalInterface()
 
    if ( this->vehicle_point_id != nullptr ) {
       if ( !MemoryServices::delete_var( this->vehicle_point_id ) ) {
-         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to delete Trick memory for 'this->vehicle_point_id'\n", MSG_WARNING );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "Failed to delete Trick memory for 'this->vehicle_point_id'\n", MSG_WARNING );
       }
       this->vehicle_point_id = nullptr;
    }
@@ -116,7 +117,7 @@ void JEODPhysicalInterface::initialize()
    // Check if the DynBody is set.
    if ( this->dyn_body == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr dyn_body reference: for interface '"
+      errmsg << "Unexpected <nullptr> dyn_body reference: for interface '"
              << this->packing_data.name << "'.\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
@@ -124,7 +125,7 @@ void JEODPhysicalInterface::initialize()
    // Make sure that we have a vehicle point ID to work with.
    if ( this->vehicle_point_id == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr vehicle_point_id for interface '"
+      errmsg << "Unexpected <nullptr> vehicle_point_id for interface '"
              << this->packing_data.name << "'.\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
@@ -138,7 +139,7 @@ void JEODPhysicalInterface::initialize()
    // Make sure that we found the vehicle point.
    if ( this->vehicle_point_data == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr vehicle_point_data for interface '"
+      errmsg << "Unexpected <nullptr> vehicle_point_data for interface '"
              << vehicle_point_id << "'.\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
@@ -154,7 +155,8 @@ void JEODPhysicalInterface::pack_from_working_data()
    // Check for nullptr vehicle point.
    // Note: This should never be true, but just in case.
    if ( this->vehicle_point_data == nullptr ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr vehicle point data!\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "<nullptr> vehicle point data!\n", MSG_WARNING );
       return;
    }
 
@@ -163,7 +165,8 @@ void JEODPhysicalInterface::pack_from_working_data()
 
    // Check for initialization.
    if ( !initialized ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "The initialize() function has not been called!\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "The initialize() function has not been called!\n", MSG_WARNING );
    }
 
    // NOTE: Because TrickHLA handles the bundling of locally owned attributes
@@ -194,7 +197,8 @@ void JEODPhysicalInterface::unpack_into_working_data()
    // Check for nullptr vehicle point.
    // Note: This should never be true, but just in case.
    if ( this->vehicle_point_data == nullptr ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr vehicle point data!\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "<nullptr> vehicle point data!\n", MSG_WARNING );
       return;
    }
 
@@ -253,7 +257,8 @@ void JEODPhysicalInterface::set_vehicle_point_id(
 {
    if ( this->vehicle_point_id != nullptr ) {
       if ( !MemoryServices::delete_var( this->vehicle_point_id ) ) {
-         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to delete Trick Memory for 'this->vehicle_point_id'\n", MSG_WARNING );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "Failed to delete Trick Memory for 'this->vehicle_point_id'\n", MSG_WARNING );
       }
    }
    vehicle_point_id = MemoryServices::cstrdup( new_id );
@@ -268,7 +273,7 @@ void JEODPhysicalInterface::set_data(
    // Make sure that we have a vehicle point ID to work with.
    if ( this->vehicle_point_id == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr vehicle_point_id for interface "
+      errmsg << "Unexpected <nullptr> vehicle_point_id for interface "
              << this->packing_data.name << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
@@ -276,7 +281,7 @@ void JEODPhysicalInterface::set_data(
    // Look up the vehicle point by name.
    if ( dyn_body_ptr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr dyn_body_ptr: for interface "
+      errmsg << "Unexpected <nullptr> dyn_body_ptr: for interface "
              << this->packing_data.name << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    } else {
@@ -286,7 +291,7 @@ void JEODPhysicalInterface::set_data(
    // Make sure that we found the vehicle point.
    if ( this->vehicle_point_data == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr vehicle_point_data for interface "
+      errmsg << "Unexpected <nullptr> vehicle_point_data for interface "
              << vehicle_point_id << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
@@ -301,7 +306,7 @@ void JEODPhysicalInterface::set_data(
    // Set the reference to the JEODPhysicalInterface data.
    if ( vehicle_point_ptr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr vehicle_point_ptr: "
+      errmsg << "Unexpected <nullptr> vehicle_point_ptr: "
              << this->packing_data.name << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
@@ -318,7 +323,7 @@ void JEODPhysicalInterface::set_data(
    // Make sure that we have a dyn_body pointer to assign.
    if ( dyn_body_ptr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr dyn_body_ptr: for interface "
+      errmsg << "Unexpected <nullptr> dyn_body_ptr: for interface "
              << this->packing_data.name << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    } else {
@@ -328,7 +333,7 @@ void JEODPhysicalInterface::set_data(
    // Set the reference to the JEODPhysicalInterface data.
    if ( vehicle_point_ptr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr vehicle_point_ptr: "
+      errmsg << "Unexpected <nullptr> vehicle_point_ptr: "
              << this->packing_data.name << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    } else {

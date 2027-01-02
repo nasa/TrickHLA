@@ -179,7 +179,7 @@ void ItemQueue::print_linked_list(
    for ( Item const *item = head; item != nullptr; item = item->next ) {
       msg << item << "->";
    }
-   msg << "nullptr\n";
+   msg << "<nullptr>\n";
 
    DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
 }

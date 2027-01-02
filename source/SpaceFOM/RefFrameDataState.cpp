@@ -147,17 +147,20 @@ bool RefFrameDataState::transform_to_parent(
 
    // Check for null reference to transformed frame data.
    if ( frame_out == nullptr ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr transformed frame reference!\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "<nullptr> transformed frame reference!\n", MSG_WARNING );
       return ( false );
    }
    // You cannot call this function on itself.
    if ( frame_out == this ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Computation on itself is not allowed!\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Computation on itself is not allowed!\n", MSG_WARNING );
       return ( false );
    }
    // You cannot write into the 'to' frame.
    if ( frame_out == &frame_to ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Not safe to compute into the 'to' frame!\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Not safe to compute into the 'to' frame!\n", MSG_WARNING );
       return ( false );
    }
 
@@ -275,17 +278,20 @@ bool RefFrameDataState::transform_to_child(
 
    // Check for null reference to transformed frame data.
    if ( frame_out == nullptr ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr transformed frame reference!\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "<nullptr> transformed frame reference!\n", MSG_WARNING );
       return ( false );
    }
    // You cannot call this function on itself.
    if ( frame_out == this ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Computation on itself is not allowed!\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Computation on itself is not allowed!\n", MSG_WARNING );
       return ( false );
    }
    // You cannot write into the 'to' frame.
    if ( frame_out == &frame_to ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Not safe to compute into the 'to' frame!\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Not safe to compute into the 'to' frame!\n", MSG_WARNING );
       return ( false );
    }
 

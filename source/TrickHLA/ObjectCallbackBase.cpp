@@ -156,7 +156,7 @@ Attribute *ObjectCallbackBase::get_attribute_and_validate(
    if ( attr == nullptr ) {
       ostringstream errmsg;
       errmsg << "For FOM object '"
-             << ( ( object != nullptr ) ? object->get_FOM_name() : "nullptr" )
+             << ( ( object != nullptr ) ? object->get_FOM_name() : "<nullptr>" )
              << "', failed to find the TrickHLA Attribute for an attribute named"
              << " '" << attr_FOM_name << "'. Make sure the FOM attribute name is"
              << " correct, the FOM contains an attribute named '"

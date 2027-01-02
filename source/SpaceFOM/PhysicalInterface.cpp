@@ -83,7 +83,7 @@ void PhysicalInterface::initialize()
    // Check to make sure the PhysicalInterface data is set.
    if ( interface_data == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr PhysicalInterfaceData: "
+      errmsg << "Unexpected <nullptr> PhysicalInterfaceData: "
              << packing_data.name << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
@@ -203,7 +203,7 @@ void PhysicalInterface::set_data(
    // Set the reference to the PhysicalInterface data.
    if ( interface_data_ptr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr PhysicalInterfaceData: "
+      errmsg << "Unexpected <nullptr> PhysicalInterfaceData: "
              << packing_data.name << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;

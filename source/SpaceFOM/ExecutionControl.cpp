@@ -393,7 +393,7 @@ void ExecutionControl::setup_object_RTI_handles()
 {
    ExecutionConfiguration *ExCO = get_execution_configuration();
    if ( ExCO == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr ExCO!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> ExCO!\n" );
       return;
    }
    object_service->setup_object_RTI_handles( 1, ExCO );
@@ -1062,13 +1062,13 @@ void ExecutionControl::pre_multi_phase_init_processes()
 
    // The User Must specify an ExCO.
    if ( ExCO == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr THLA.federate.exec_config object.\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> THLA.federate.exec_config object.\n" );
       return;
    }
 
    // Make sure the ExCO has at least a FOM-name to be valid.
    if ( ExCO->get_FOM_name().empty() ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr FOM-name for the THLA.federate.exec_config object.\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> FOM-name for the THLA.federate.exec_config object.\n" );
       return;
    }
 
@@ -1091,7 +1091,7 @@ void ExecutionControl::pre_multi_phase_init_processes()
       // must have the root_ref_frame reference set.
       if ( is_master() || is_root_frame_publisher() ) {
          ostringstream errmsg;
-         errmsg << "Unexpected nullptr THLA.federate.root_ref_frame object."
+         errmsg << "Unexpected <nullptr> THLA.federate.root_ref_frame object."
                 << " The Master federate or the Root Reference Frame Publisher"
                 << " federate must have the root_ref_frame reference set.\n";
          DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );

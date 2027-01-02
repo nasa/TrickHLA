@@ -118,7 +118,7 @@ InteractionServices::~InteractionServices()
 void InteractionServices::restart_initialization()
 {
    if ( this->federate == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr 'federate' pointer!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> 'federate' pointer!\n" );
       return;
    }
 
@@ -153,7 +153,7 @@ void InteractionServices::verify_interaction_arrays()
    // interactions array.
    if ( ( inter_count > 0 ) && ( interactions == nullptr ) ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr 'interactions' array for a non zero"
+      errmsg << "Unexpected <nullptr> 'interactions' array for a non zero"
              << " inter_count:" << inter_count << ". Please check your input or"
              << " modified-data files to make sure the 'InteractionServices::interactions'"
              << " array is correctly configured.\n";
@@ -326,7 +326,7 @@ void InteractionServices::setup_interaction_RTI_handles(
    Interaction *in_interactions )
 {
    if ( this->federate == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr 'federate' pointer!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> 'federate' pointer!\n" );
       return;
    }
 
@@ -335,7 +335,7 @@ void InteractionServices::setup_interaction_RTI_handles(
 
    RTIambassador *rti_amb = federate->get_RTI_ambassador();
    if ( rti_amb == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> RTIambassador!\n" );
       return;
    }
 

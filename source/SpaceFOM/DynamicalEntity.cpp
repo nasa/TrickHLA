@@ -87,7 +87,7 @@ void DynamicalEntity::initialize()
    // Check to make sure the DynamicalEntity data is set.
    if ( dynamical_data == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr DynamicalEntityData: "
+      errmsg << "Unexpected <nullptr> DynamicalEntityData: "
              << pe_packing_data.name << "\n";
       // Print message and terminate.
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
@@ -108,7 +108,7 @@ void DynamicalEntity::set_data(
    // Set the reference to the reference frame.
    if ( dynamical_data_ptr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr DynamicalEntityData: "
+      errmsg << "Unexpected <nullptr> DynamicalEntityData: "
              << pe_packing_data.name << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }

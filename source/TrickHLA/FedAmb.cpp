@@ -686,7 +686,7 @@ void FedAmb::discoverObjectInstance(
          string name_str;
          StringUtilities::to_string( name_str, objectInstanceName );
          ostringstream errmsg;
-         errmsg << "Unexpected nullptr ObjectServices! Can't do anything with discovered object '"
+         errmsg << "Unexpected <nullptr> ObjectServices! Can't do anything with discovered object '"
                 << name_str << "' Instance-ID:" << id_str << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
@@ -734,7 +734,7 @@ void FedAmb::discoverObjectInstance(
          string name_str;
          StringUtilities::to_string( name_str, objectInstanceName );
          ostringstream errmsg;
-         errmsg << "Unexpected nullptr ObjectServices! Can't do anything with discovered object '"
+         errmsg << "Unexpected <nullptr> ObjectServices! Can't do anything with discovered object '"
                 << name_str << "' Instance-ID:" << id_str << "\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, errmsg.str(), MSG_WARNING );
       }
@@ -982,7 +982,7 @@ void FedAmb::receiveInteraction(
 #endif // IEEE_1516_2025
 {
    if ( object_service == nullptr ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr ObjectServices!\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> ObjectServices!\n", MSG_WARNING );
    } else {
       Int64Time const dummyTime;
 
@@ -1057,7 +1057,7 @@ void FedAmb::receiveInteraction(
 #endif // IEEE_1516_2025
 {
    if ( object_service == nullptr ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr ObjectServices!\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> ObjectServices!\n", MSG_WARNING );
    } else {
       if ( DebugHandler::show( DEBUG_LEVEL_8_TRACE, DEBUG_SOURCE_FED_AMB ) ) {
          Int64Time i64time;

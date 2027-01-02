@@ -147,7 +147,7 @@ void ObjectServices::verify_object_arrays()
    // objects array.
    if ( ( obj_count > 0 ) && ( objects == nullptr ) ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr 'objects' array for a non zero"
+      errmsg << "Unexpected <nullptr> 'objects' array for a non zero"
              << " obj_count:" << obj_count << ". Please check your input or"
              << " modified-data files to make sure the 'ObjectServices::objects'"
              << " array is correctly configured.\n";
@@ -792,7 +792,7 @@ void ObjectServices::setup_object_RTI_handles(
    Object   *data_objects )
 {
    if ( this->federate == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr 'federate' pointer!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> 'federate' pointer!\n" );
       return;
    }
 
@@ -801,7 +801,7 @@ void ObjectServices::setup_object_RTI_handles(
 
    RTIambassador *rti_amb = federate->get_RTI_ambassador();
    if ( rti_amb == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> RTIambassador!\n" );
       return;
    }
 
@@ -1382,7 +1382,7 @@ void ObjectServices::set_object_instance_handles_by_name(
    Object   *data_objects )
 {
    if ( this->federate == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr 'federate' pointer!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> 'federate' pointer!\n" );
       return;
    }
 
@@ -1391,7 +1391,7 @@ void ObjectServices::set_object_instance_handles_by_name(
 
    RTIambassador *rti_amb = federate->get_RTI_ambassador();
    if ( rti_amb == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr RTIambassador!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> RTIambassador!\n" );
       return;
    }
 

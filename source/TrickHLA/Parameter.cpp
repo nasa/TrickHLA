@@ -155,7 +155,7 @@ void Parameter::initialize(
 
    if ( this->encoder == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr encoder for Trick variable '"
+      errmsg << "Unexpected <nullptr> encoder for Trick variable '"
              << get_trick_name() << "' with an 'rti_encoding' value of "
              << rti_encoding << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
@@ -191,13 +191,13 @@ void Parameter::initialize(
    if ( address == nullptr ) {
       ostringstream errmsg;
       errmsg << "For FOM Interaction Parameter '" << interaction_fom_name
-             << "'. Unexpected nullptr trick variable address.\n";
+             << "'. Unexpected <nullptr> trick variable address.\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
    if ( attr == nullptr ) {
       ostringstream errmsg;
       errmsg << "For FOM Interaction Parameter '" << interaction_fom_name
-             << "'. Unexpected nullptr ATTRIBUTES pointer.\n";
+             << "'. Unexpected <nullptr> ATTRIBUTES pointer.\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
@@ -209,7 +209,7 @@ void Parameter::initialize(
 
    if ( this->encoder == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr encoder for Trick variable '"
+      errmsg << "Unexpected <nullptr> encoder for Trick variable '"
              << attr->name << "' with an 'rti_encoding' value of "
              << rti_encoding << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );

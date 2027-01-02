@@ -90,7 +90,7 @@ void JEODPhysicalEntity::initialize()
    // Check to make sure the JEODPhysicalEntity data is set.
    if ( dyn_body_data == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr dyn_body_data: "
+      errmsg << "Unexpected <nullptr> dyn_body_data: "
              << this->pe_packing_data.name << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
@@ -245,7 +245,7 @@ void JEODPhysicalEntity::set_data(
    // Set the reference to the JEODPhysicalEntity data.
    if ( dyn_body_data_ptr == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr JEODPhysicalEntityData: "
+      errmsg << "Unexpected <nullptr> JEODPhysicalEntityData: "
              << this->pe_packing_data.name << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }

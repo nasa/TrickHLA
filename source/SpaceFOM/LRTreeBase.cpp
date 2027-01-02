@@ -103,14 +103,16 @@ bool LRTreeBase::add_node(
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
          ostringstream msg;
          msg << "Node '" << node_ptr->name << "' is already in the tree.\n";
-         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      msg.str(), MSG_WARNING );
       }
       return ( false );
    }
 
    // Check for nullptr node name. The node must have a name.
    if ( node_ptr->name.empty() ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Empty node name.\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Empty node name.\n", MSG_WARNING );
       return ( false );
    }
 
@@ -143,13 +145,15 @@ bool LRTreeBase::build_tree()
 {
    // Start by allocating the paths matrix for the tree.
    if ( !allocate_paths() ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Failed to allocate the tree paths matrix!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                               "Failed to allocate the tree paths matrix!\n" );
    }
 
    // Find the root node for this tree.
    LRTreeNodeBase const *root_node = find_root();
    if ( root_node == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Root node not found!\n" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
+                               "Root node not found!\n" );
    }
 
    // Sweep through the nodes vector to populate the paths matrix.
@@ -207,9 +211,10 @@ bool LRTreeBase::check_tree()
       if ( node_ptr->node_id != iinc ) {
          if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
             ostringstream msg;
-            msg << "Node ID (" << iinc << ") mismatch with index [" << node_ptr->node_id
-                << "]: '" << node_ptr->name << "'!\n";
-            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
+            msg << "Node ID (" << iinc << ") mismatch with index ["
+                << node_ptr->node_id << "]: '" << node_ptr->name << "'!\n";
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                         msg.str(), MSG_WARNING );
          }
          // Mark check state false since node ID does not match index.
          check_state = false;
@@ -222,8 +227,9 @@ bool LRTreeBase::check_tree()
          if ( !( node_ptr->is_root_node ) ) {
             if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
                ostringstream msg;
-               msg << "Root node not marked as root node:" << node_ptr->name << "'!\n";
-               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
+               msg << "Root node not marked as root node:'" << node_ptr->name << "'!\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                            msg.str(), MSG_WARNING );
             }
             // Mark check state false since this root node is not marked as a root node.
             check_state = false;
@@ -233,15 +239,16 @@ bool LRTreeBase::check_tree()
          if ( found_root ) {
             if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
                ostringstream msg;
-               msg << "More than one root node found:" << node_ptr->name << "'!\n";
-               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
+               msg << "More than one root node found:'" << node_ptr->name << "'!\n";
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                            msg.str(), MSG_WARNING );
             }
             // Mark check state false since we already found a root node.
             check_state = false;
          } else {
             if ( DebugHandler::show( DEBUG_LEVEL_6_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
                ostringstream msg;
-               msg << "Root node found:" << node_ptr->name << "'!\n";
+               msg << "Root node found:'" << node_ptr->name << "'!\n";
                DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
             }
             found_root = true;
@@ -262,7 +269,8 @@ bool LRTreeBase::check_tree()
                ostringstream msg;
                msg << "Parent '" << node_ptr->parent->name
                    << "' not found for node '" << node_ptr->name << "'\n";
-               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                            msg.str(), MSG_WARNING );
             }
             // Mark check state false since parent node is not in tree.
             check_state = false;
@@ -273,7 +281,8 @@ bool LRTreeBase::check_tree()
             if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
                ostringstream msg;
                msg << "Branch node marked as root node: '" << node_ptr->name << "'\n";
-               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                            msg.str(), MSG_WARNING );
             }
             // Mark check state false since branch node marked as root node.
             check_state = false;
@@ -284,7 +293,8 @@ bool LRTreeBase::check_tree()
             if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
                ostringstream msg;
                msg << "Branch node is part of a cyclic segment: '" << node_ptr->name << "'\n";
-               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                            msg.str(), MSG_WARNING );
             }
             // Mark check state false since branch node marked as root node.
             check_state = false;
@@ -295,7 +305,8 @@ bool LRTreeBase::check_tree()
    // Return false if no root node found.
    if ( !found_root ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
-         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "No root node found!\n", MSG_WARNING );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "No root node found!\n", MSG_WARNING );
       }
       // Mark check state false since no root node was found.
       check_state = false;
@@ -320,7 +331,8 @@ bool LRTreeBase::has_node(
 {
    if ( name == nullptr ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
-         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr node name.\n", MSG_WARNING );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "<nullptr> node name.\n", MSG_WARNING );
       }
       return ( false );
    }
@@ -368,7 +380,8 @@ LRTreeNodeBase *LRTreeBase::find_node(
    char const *name )
 {
    if ( name == nullptr ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr node name.\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "<nullptr> node name.\n", MSG_WARNING );
       return ( nullptr );
    }
    return ( find_node( string( name ) ) );
@@ -416,7 +429,8 @@ void LRTreeBase::print_path(
    if ( paths != nullptr ) {
       print_path( start.node_id, end.node_id, stream );
    } else {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "No path matrix allocated.\n" );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "No path matrix allocated.\n" );
    }
 }
 
@@ -464,9 +478,9 @@ void LRTreeBase::print_path(
             }
          }
       }
-
    } else {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "No path matrix allocated.\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "No path matrix allocated.\n", MSG_WARNING );
    }
 }
 
@@ -519,13 +533,12 @@ void LRTreeBase::print_paths(
                   stream << "None";
                }
                stream << "\n";
-
             } // End column iteration.
          }
-
       } // End row iteration.
    } else {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "No path matrix allocated.\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "No path matrix allocated.\n", MSG_WARNING );
    }
 }
 
@@ -545,7 +558,8 @@ bool LRTreeBase::allocate_paths()
 
    // Check for successful allocation.
    if ( this->paths == nullptr ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed allocation of paths matrix rows.\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "Failed allocation of paths matrix rows.\n", MSG_WARNING );
       return ( false );
 
    } else { // Row allocation succeeded.
@@ -561,7 +575,8 @@ bool LRTreeBase::allocate_paths()
          if ( this->paths[iinc] == nullptr ) {
             ostringstream msg;
             msg << "Failed allocation of paths matrix columns for row " << iinc << "\n";
-            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
+            DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                         msg.str(), MSG_WARNING );
             return ( false );
          }
       }
@@ -639,7 +654,8 @@ LRTreeNodeBase *LRTreeBase::find_root()
             if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
                ostringstream msg;
                msg << "More than one root node found: '" << node_ptr->name << "'\n";
-               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str(), MSG_WARNING );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                            msg.str(), MSG_WARNING );
             }
             // Return nullptr since we already found a root node.
             return ( nullptr );
@@ -659,7 +675,8 @@ LRTreeNodeBase *LRTreeBase::find_root()
    // Return nullptr if no root node found.
    if ( !found_root ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_ALL_MODULES ) ) {
-         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "No root node found!\n", MSG_WARNING );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "No root node found!\n", MSG_WARNING );
       }
       return ( nullptr );
    }
@@ -688,7 +705,8 @@ bool LRTreeBase::is_cyclic(
 
    // Check for degenerate case.
    if ( node == nullptr ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr node pointer!\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "<nullptr> node pointer!\n", MSG_WARNING );
       return ( true );
    }
 
@@ -723,7 +741,7 @@ bool LRTreeBase::is_cyclic(
       }
 
       // Increment the tree node level count.
-      level++;
+      ++level;
    }
    return ( cyclic );
 }
@@ -765,7 +783,8 @@ LRTreeNodeVector *LRTreeBase::get_path_to_root(
 {
    // Protect against nullptr pointers.
    if ( node == nullptr ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr node pointer!\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "<nullptr> node pointer!\n", MSG_WARNING );
       return ( nullptr );
    }
 
@@ -830,7 +849,9 @@ LRTreeNodeVector *LRTreeBase::find_path(
             // Check for an aberrant condition where the common node isn't found.
             // This should NEVER happen!
             if ( down_itr == down_path->end() ) {
-               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Failed to find common node in down path search.\n", MSG_WARNING );
+               DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                            "Failed to find common node in down path search.\n",
+                                            MSG_WARNING );
                return_path->clear();
                delete return_path;
                return_path = nullptr;
@@ -872,10 +893,12 @@ LRTreeNodeVector *LRTreeBase::find_path(
    // Protect against nullptr pointers.
    if ( ( local == nullptr ) || ( wrt == nullptr ) ) {
       if ( local == nullptr ) {
-         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr 'local' pointer.\n", MSG_WARNING );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "<nullptr> 'local' pointer.\n", MSG_WARNING );
       }
       if ( wrt == nullptr ) {
-         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr 'wrt' pointer.\n", MSG_WARNING );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "<nullptr> 'wrt' pointer.\n", MSG_WARNING );
       }
       return ( nullptr );
    }
@@ -923,10 +946,12 @@ LRTreeNodeBase *LRTreeBase::find_common_node(
    // Protect against nullptr pointers.
    if ( ( up_path == nullptr ) || ( down_path == nullptr ) ) {
       if ( up_path == nullptr ) {
-         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr 'up_path' pointer.\n", MSG_WARNING );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "<nullptr> 'up_path' pointer.\n", MSG_WARNING );
       }
       if ( down_path == nullptr ) {
-         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr 'down_path' pointer.\n", MSG_WARNING );
+         DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                      "<nullptr> 'down_path' pointer.\n", MSG_WARNING );
       }
       return ( nullptr );
    }

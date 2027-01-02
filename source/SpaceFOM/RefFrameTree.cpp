@@ -156,7 +156,7 @@ bool RefFrameTree::build_transform(
 
    // Check for a nullptr allocation.
    if ( transform_data == nullptr ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr transform data!\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "<nullptr> transform data!\n", MSG_WARNING );
       return ( false );
    }
 

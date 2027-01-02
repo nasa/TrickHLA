@@ -117,7 +117,7 @@ void PhysicalInterfaceBase::base_config(
          ostringstream errmsg;
          errmsg << "\n"
                 << "\tThe TrickHLA::Object associated with object \'"
-                << interface_fed_name << "\' is nullptr.\n"
+                << interface_fed_name << "\' is <nullptr>.\n"
                 << "\tEither of the two things are possible:\n"
                 << "\t1). We are configuring in the input file, which is okay.\n"
                 << "\t2). We are configuring in default_data but forgot to allocate and\n"

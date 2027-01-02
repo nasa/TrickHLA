@@ -2289,7 +2289,7 @@ void ExecutionControl::start_federation_save_at_SST(
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_EXECUTION_CONTROL ) ) {
          ostringstream msg;
          msg << "freeze_sst:" << freeze_sst << ", save_label:'" << save_label
-             << "' freeze_interaction's HANLDER is nullptr! Request was ignored!\n";
+             << "' freeze_interaction's HANLDER is <nullptr>! Request was ignored!\n";
          DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, msg.str() );
       }
    }

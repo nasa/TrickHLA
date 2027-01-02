@@ -147,7 +147,8 @@ void PhysicalEntityBase::base_config(
    if ( mngr_object == nullptr ) {
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
          ostringstream msg;
-         msg << "\n\tThe TrickHLA::Object associated with object '" << entity_fed_name << "' is a nullptr.\n"
+         msg << "\n\tThe TrickHLA::Object associated with object '" << entity_fed_name
+             << "' is a <nullptr>.\n"
              << "\tEither of the two things are possible:\n"
              << "\t1). We are configuring in the input file, which is okay.\n"
              << "\t2). We are configuring in default_data but forgot to allocate and\n"
@@ -298,7 +299,7 @@ void PhysicalEntityBase::initialize()
    // Must have federation instance parent_ref_frame.
    if ( pe_packing_data.parent_frame.empty() ) {
       ostringstream errmsg;
-      errmsg << " Unexpected nullptr entity parent_ref_frame!"
+      errmsg << " Unexpected <nullptr> entity parent_ref_frame!"
              << " Setting parent_ref_frame to empty string.\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }

@@ -797,7 +797,7 @@ void TimeManagementServices::setup_time_constrained()
    // Sanity check.
    if ( federate->RTI_ambassador.get() == nullptr ) {
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__,
-                               "nullptr pointer to RTIambassador!" );
+                               "<nullptr> pointer to RTIambassador!" );
       return;
    }
 
@@ -932,7 +932,7 @@ void TimeManagementServices::setup_time_regulation()
 
    // Sanity check.
    if ( federate->RTI_ambassador.get() == nullptr ) {
-      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "nullptr pointer to RTIambassador!" );
+      DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "<nullptr> pointer to RTIambassador!" );
       return;
    }
 

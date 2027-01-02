@@ -89,7 +89,7 @@ void RefFrameState::set_data(
    // Set the reference to the reference frame.
    if ( ref_frame_data_ptr == nullptr ) {
       ostringstream errmsg;
-      errmsg << " Unexpected nullptr reference frame: "
+      errmsg << " Unexpected <nullptr> reference frame: "
              << this->packing_data.name << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;
@@ -105,7 +105,7 @@ void RefFrameState::initialize()
    // Set the reference to the reference frame.
    if ( ref_frame_data == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr reference frame: "
+      errmsg << "Unexpected <nullptr> reference frame: "
              << this->packing_data.name << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
       return;

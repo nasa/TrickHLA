@@ -197,7 +197,7 @@ void TrickThreadCoordinator::initialize_thread_coordinator(
       ostringstream errmsg;
       errmsg << "This function can only be called once. Detected the"
              << " this->thread_state variable is already allocated memory and"
-             << " is not nullptr.\n";
+             << " is not <nullptr>.\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 

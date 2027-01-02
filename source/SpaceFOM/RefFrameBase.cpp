@@ -114,7 +114,8 @@ void RefFrameBase::base_config(
       if ( DebugHandler::show( DEBUG_LEVEL_2_TRACE, DEBUG_SOURCE_OBJECT ) ) {
          ostringstream errmsg;
          errmsg << "\n"
-                << "\tThe TrickHLA::Object associated with object \'" << ref_frame_fed_name << "\' is nullptr.\n"
+                << "\tThe TrickHLA::Object associated with object \'" << ref_frame_fed_name
+                << "\' is <nullptr>.\n"
                 << "\tEither of the two things are possible:\n"
                 << "\t1). We are configuring in the input file, which is okay.\n"
                 << "\t2). We are configuring in default_data but forgot to allocate and\n"
@@ -208,7 +209,7 @@ void RefFrameBase::initialize()
              << ( ( object != nullptr ) ? object->get_name() : "" )
              << "' with Attribute Trick name '" << trick_name
              << "' and FOM name '" << fom_name
-             << "', detected unexpected nullptr federation instance name!\n";
+             << "', detected unexpected <nullptr> federation instance name!\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
@@ -253,14 +254,14 @@ void RefFrameBase::initialize()
              << ( ( object != nullptr ) ? object->get_name() : "" )
              << "' with Attribute Trick name '" << trick_name
              << "' and FOM name '" << fom_name
-             << "', detected unexpected nullptr parent frame reference!\n";
+             << "', detected unexpected <nullptr> parent frame reference!\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
 
    // Associate the instantiated Manager object with this packing object.
    if ( this->object == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr THLAManager object for ReferenceFrame '"
+      errmsg << "Unexpected <nullptr> THLAManager object for ReferenceFrame '"
              << this->packing_data.name << "'!\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
    }
@@ -422,13 +423,13 @@ void RefFrameBase::publish()
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Ignoring, reference frame already initialized!\n", MSG_WARNING );
    } else {
       if ( object == nullptr ) {
-         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr Object reference!\n" );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> Object reference!\n" );
          return;
       }
       if ( object->attributes == nullptr ) {
          ostringstream errmsg;
          errmsg << "For Object '" << object->get_name()
-                << "', unexpected nullptr object attribute reference!\n";
+                << "', unexpected <nullptr> object attribute reference!\n";
          DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return;
       }
@@ -459,13 +460,13 @@ void RefFrameBase::subscribe()
       DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "Ignoring, reference frame already initialized!\n", MSG_WARNING );
    } else {
       if ( object == nullptr ) {
-         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected nullptr Object reference!\n" );
+         DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, "Unexpected <nullptr> Object reference!\n" );
          return;
       }
       if ( object->attributes == nullptr ) {
          ostringstream errmsg;
          errmsg << "For Object '" << object->get_name()
-                << "', unexpected nullptr object attribute reference!\n";
+                << "', unexpected <nullptr> object attribute reference!\n";
          DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
          return;
       }

@@ -273,7 +273,7 @@ void Object::initialize(
    if ( ( lag_comp_type != LAG_COMPENSATION_NONE ) && ( lag_comp == nullptr ) ) {
       ostringstream errmsg;
       errmsg << "Object '" << name << "', Lag-Compensation 'lag_comp_type'"
-             << " is specified, but 'lag_comp' is nullptr! Please check your input"
+             << " is specified, but 'lag_comp' is <nullptr>! Please check your input"
              << " or modified-data files to make sure the Lag-Compensation type"
              << " and object are correctly specified.\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );

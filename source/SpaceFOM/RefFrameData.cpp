@@ -120,7 +120,8 @@ bool RefFrameData::transform_to_parent(
 {
    // Check for null reference to transformed frame data.
    if ( frame_out == nullptr ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr transformed frame reference!\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "<nullptr> transformed frame reference!\n", MSG_WARNING );
       return ( false );
    }
 
@@ -168,7 +169,8 @@ bool RefFrameData::transform_to_child(
 {
    // Check for null reference to transformed frame data.
    if ( frame_out == nullptr ) {
-      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__, "nullptr transformed frame reference!\n", MSG_WARNING );
+      DebugHandler::print_message( __PRETTY_FUNCTION__, __LINE__,
+                                   "<nullptr> transformed frame reference!\n", MSG_WARNING );
       return ( false );
    }
 

@@ -127,7 +127,7 @@ void Attribute::initialize(
    // Make sure we have a valid Object FOM name.
    if ( obj_FOM_name.empty() ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr Object FOM-Name argument passed to this"
+      errmsg << "Unexpected <nullptr> Object FOM-Name argument passed to this"
              << " function.";
       if ( !get_FOM_name().empty() ) {
          errmsg << " For FOM Attribute Named '" << get_FOM_name() << "'.";
@@ -229,7 +229,7 @@ void Attribute::initialize(
 
    if ( this->encoder == nullptr ) {
       ostringstream errmsg;
-      errmsg << "Unexpected nullptr encoder for Trick variable '"
+      errmsg << "Unexpected <nullptr> encoder for Trick variable '"
              << get_trick_name() << "' with an 'rti_encoding' value of "
              << encoding_enum_to_string( rti_encoding ) << "\n";
       DebugHandler::terminate( __PRETTY_FUNCTION__, __LINE__, errmsg.str() );
