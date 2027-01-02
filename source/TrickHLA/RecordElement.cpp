@@ -94,11 +94,13 @@ RecordElement::~RecordElement()
 
 string RecordElement::to_string()
 {
-   ostringstream msg;
-   msg << "RecordElement[" << get_trick_name()
-       << ", " << encoding_enum_to_string( rti_encoding )
-       << ", element_count:" << element_count << "]";
-   return msg.str();
+   return ( string( "RecordElement[" )
+               .append( get_trick_name() )
+               .append( ", " )
+               .append( encoding_enum_to_string( rti_encoding ) )
+               .append( ", element_count:" )
+               .append( std::to_string( element_count ) )
+               .append( "]" ) );
 }
 
 void RecordElement::initialize_element_encoder()
